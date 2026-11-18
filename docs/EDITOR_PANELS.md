@@ -215,6 +215,7 @@ Each step ends with something to try in the editor, and a checkpoint before the 
    Source, with undo.
 5. **Creating, duplicating, renaming, deleting**; adding and removing components.
 6. **Script parameters.**
+7. **Edits during Play**, and keeping them on Stop (D5).
 
 Later, each a step of its own: entities inside entities (D2), asset pickers (with the Assets
 panel), selecting several at once, picking in 3D (it needs ray casts — FUTURE_PLANS §11, the
@@ -257,12 +258,27 @@ them typed, as Unity's public fields and Godot's `@export`.
 caught instead of read as nothing; and the script stays the one place its behaviour is written —
 the file only sets values.
 
-**D5 — The Inspector while the scene plays. Decided: (a), read only while playing; Stop brings the
-scene back as it was before Play, which the editor already does.**
-(a) **read only** while playing, editable again on Stop; (b) **editable**, changes lost on Stop
-(as Unity does).
-*Recommended: (a)* for now. Losing changes on Stop is the best-known surprise of Unity's editor;
-editing during Play can come later, with a clear mark that the changes will not stay.
+**D5 — The Inspector while the scene plays. Decided: editable, and on Stop the editor asks
+whether to keep what was changed** — better than Unity, which drops it silently, and close to
+Unreal's *Keep Simulation Changes*.
+
+While a scene plays the game changes it too: physics moves bodies, scripts change values,
+bullets are made and enemies destroyed. Keeping the whole state on Stop would keep all that, so
+what is kept is **only what the user edited**:
+
+- Edits made during Play are recorded as they are at any time, as `UndoableEdit`s, but in a list
+  of their own.
+- On Stop the scene comes back as it was before Play, as it does today. If the list is not
+  empty, a dialog lists each change — *WallNorth — Collider › Size: 10 → 12* — each with a box
+  ticked, and offers **Keep** and **Discard**. Keep applies the ticked ones to the restored
+  scene, as edits the undo history holds; Discard drops them.
+- Edits find their entities **by id** (D1): after the restore the entities' numbers change, their
+  ids do not. An edit on an entity that existed only during Play — a bullet — is listed, but
+  cannot be kept.
+- While playing, the editor is visibly marked — a tint or a border — so it is plain that what is
+  being edited is a test.
+
+This needs ids (step 2) and the Inspector (step 4); it is a step of its own after them.
 
 **D6 — Where this proposal lives. Decided: (a), this document.**
 (a) its own document, this one, updated as steps are done; (b) a section of
