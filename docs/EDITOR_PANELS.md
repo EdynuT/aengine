@@ -1,6 +1,6 @@
 # Hierarchy and Inspector — proposal
 
-> **Status:** decisions taken (§7); the editor-only file of §5 awaits one answer. Nothing built yet.
+> **Status:** decisions taken (§7); the grouping criterion (§2) awaits confirmation. Nothing built yet.
 
 The Hierarchy and the Inspector are what turn the editor from a viewport into a tool: with them
 a wall is made, placed and given its behaviour **without touching a file or a line of code**.
@@ -47,22 +47,30 @@ and Inspector — and forgetting one loses data silently.
 ```
 ┌ Hierarquia ─────────────────────┐
 │ [+ Criar ▾]  [ filtrar…       ] │
-│ ▾ Level                         │  ← a group
-│     Floor                       │
-│   ▾ Walls                       │
-│     ▌ WallNorth                 │  ← selected
-│       WallSouth                 │
-│ ▸ Props                         │  ← a group, folded
+│ Agrupar por [prefab ▾]          │
+│ ▾ Box                           │  ← instances of box.entity
+│     Box                         │
+│     Box (2)                     │
+│ ▾ Wall                          │  ← instances of wall.entity
+│   ▌ WallNorth                   │  ← selected
+│     WallSouth                   │
+│ ▸ Câmeras                       │  ← no prefab: grouped by kind
 │   Player                        │
 └─────────────────────────────────┘
 ```
 
 - **Lists every entity of the scene** by name only; its id is shown in the Inspector. The
   editor's own entities (its camera) are not shown.
-- **Groups** organise the list: an entity is put in a group, groups hold groups, and a group
-  folds open and closed. A group is the editor's way of keeping a scene tidy and nothing else —
-  it has no position, and moving an entity into one does not move it in the world. (Entities that
-  move with another are parenting, D2, a different thing.)
+- **Groups are made automatically** (decided by the owner), and are only the editor's way of
+  showing the list: they are not entities, the ECS never knows of them, and nothing about them
+  is saved in the scene. A group folds open and closed, and has no position — entities that move
+  with another are parenting, D2, a different thing.
+- **The grouping criterion** is chosen in *Agrupar por*. Proposed: **prefab** — the instances of
+  one prefab together — by default, an entity made without a prefab falling into the group of its
+  **kind**, read from its components (cameras, lights, audio, physics bodies, static colliders);
+  **kind** alone; or **none**, a plain list. The choice is kept with the view state (§5).
+- Not offered: groups made by hand, such as "Puzzle room 2". They can be added later without
+  changing the rest, if they are missed.
 - **Selection is one**, shared with the viewport and the Inspector: picking in the viewport
   selects the row, selecting a row shows it in the Inspector.
 - **Create** (the *Criar* button and the context menu): an empty entity, a sprite, or one of the
@@ -169,35 +177,16 @@ writes them on the next save.
 
 ### What belongs to the game, and what only to the editor
 
-Two kinds of data come out of the editor, and they belong in different places:
-
 | Data | Who needs it | Where it goes |
 |---|---|---|
 | Entities and their components | the game | the scene file — shipped with the game |
-| **Groups** in the Hierarchy, and their order | everyone editing the scene, never the game | the scene file, in an `"editor"` section the export leaves out |
-| What is folded, what is selected, where the editor's camera stood | one person's editor | `.aengine/` in the project — never shipped, never versioned |
+| Groups in the Hierarchy | nobody: worked out from the entities each time | nowhere |
+| The view: what is folded, what is selected, the grouping chosen, where the editor's camera stood | one person's editor | the user's data directory: `~/.local/share/AEngine/projects/<project id>/` on Linux, `%LOCALAPPDATA%\AEngine\projects\<project id>\` on Windows |
 
-Groups are shared by the team, so they travel with the scene — a teammate opening it sees the
-same folders — but the game never reads them, and exporting it (FUTURE_PLANS §12) strips them.
-This is how Unreal keeps its Outliner's folders in the level as editor-only data, removed when
-the game is cooked; Godot keeps its editor's view state in `.godot/editor/`, Unity in `Library/`.
-
-```json
-{
-  "name": "Forest",
-  "entities": [ … ],
-  "editor": {
-    "groups": [
-      { "name": "Level", "entities": ["a41c0f2e"], "groups": [
-        { "name": "Walls", "entities": ["7f3c9a12", "b2d48e01"] } ] },
-      { "name": "Props", "entities": ["…"] }
-    ]
-  }
-}
-```
-
-The groups name entities by **id**, which is why ids are needed even before scripts refer to
-anything. Neither file appears in the editor's Assets panel: the editor manages them.
+The view state lives with the user, as the editor's own settings do, so the project's folder
+stays clean and needs nothing ignored for it. It is kept by **project id**, written in the
+project's manifest when the project is made, not by its path: moving or renaming the project's
+folder keeps it. No file of either kind appears in the editor's Assets panel.
 
 ---
 
@@ -229,7 +218,7 @@ menus, which reuses this Inspector.
 Each with the options and a recommendation. Nothing is built before they are answered.
 
 **D1 — How an entity is known. Decided: (b), a name and an id; the Hierarchy shows names only,
-grouped, and the id is shown in the Inspector.**
+in groups made automatically, and the id is shown in the Inspector.**
 (a) by its **name** only; (b) by a **name** and a stable **id** written in the file.
 *Recommended: (b).* Names repeat (three "Box"), and change when renamed; the undo history, a
 prefab's instances and a reference from one entity to another need something that does neither.
