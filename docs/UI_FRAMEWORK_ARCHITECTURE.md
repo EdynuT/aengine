@@ -2333,7 +2333,8 @@ Seen working on Wayland (KDE) at 100 % and 150 %, switching while open, and movi
 2560×1440 monitor at 150 % and a 1920×1080 TV at 100 %. Not yet seen on Windows, where the
 pointer path differs (ratio 1); the formula covers it, a run there will tell.
 
-- **The panels themselves**, as they are decided, with what each asks of the framework.
+- **The panels themselves**, as they are decided, with what each asks of the framework. The
+  Hierarchy and the Inspector are proposed, with their decisions, in `EDITOR_PANELS.md`.
 - **Settings**: `editor.json` in the user's directory, the language, the theme list with the
   development option, *Restore default layout*.
 
