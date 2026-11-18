@@ -281,6 +281,18 @@ public final class Registry {
     }
 
     /**
+     * Every entity alive, in the order they were created — a destroyed ID that was reused comes
+     * where its new entity was made. A new array each call: for the editor, not the frame loop.
+     *
+     * @return the entity IDs
+     */
+    public int[] getEntities() {
+        int[] out = new int[activeEntities.size()];
+        for (int i = 0; i < out.length; i++) out[i] = activeEntities.get(i);
+        return out;
+    }
+
+    /**
      * Returns the total amount of instantiated entities currently active in the ECS.
      *
      * @return the number of live entities

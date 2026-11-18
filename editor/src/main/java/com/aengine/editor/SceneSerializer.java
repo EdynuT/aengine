@@ -1,11 +1,8 @@
 package com.aengine.editor;
 
 import com.aengine.ecs.Registry;
-import com.aengine.ecs.components.ColliderComponent;
-import com.aengine.ecs.components.ScriptComponent;
-import com.aengine.ecs.components.RigidbodyComponent;
-import com.aengine.ecs.components.SpriteComponent;
-import com.aengine.ecs.components.TransformComponent;
+import com.aengine.ecs.components.CameraComponent;
+import com.aengine.ecs.serialization.ComponentRegistry;
 import com.aengine.utils.FileSystem;
 import com.aengine.utils.Logger;
 import com.google.gson.GsonBuilder;
@@ -20,13 +17,11 @@ import java.io.IOException;
  * Serialises the live ECS state back to the scene JSON format understood by
  * {@link com.aengine.ecs.serialization.SceneLoader}.
  *
- * <p>Only entities that possess both a {@link TransformComponent} and a
- * {@link SpriteComponent} are written out — camera entities and other
- * infrastructure entities are intentionally excluded.</p>
- *
- * <p>Entities are written as inline component blocks (not prefab references)
- * to preserve any runtime mutations (colour changes, texture assignments, etc.)
- * that differ from the original prefab definition.</p>
+ * <p>Every entity is written, with every component {@link ComponentRegistry#engine()} knows and
+ * every field of it the user sets — except the editor's camera, the one entity with a
+ * {@link CameraComponent}, which belongs to the editor and not to the scene. Entities are
+ * written inline, not as prefab references, so whatever was changed after they were made is
+ * kept.</p>
  */
 public final class SceneSerializer {
 
@@ -40,11 +35,8 @@ public final class SceneSerializer {
     // =========================================================================
 
     /**
-     * Serializes the ECS state directly into a memory JSON Object. Used for RAM backups.
-     *
-     * <p>Each entity is written inline with its transform, sprite, collider, script and
-     * rigidbody (without velocity). Note that {@code SceneLoader} does not read the sprite
-     * back yet — see {@code docs/KNOWN_ISSUES.md}, item 1.</p>
+     * Serializes the ECS state directly into a memory JSON Object, as a file holds it. Used for
+     * RAM backups — the scene kept before Play — and by {@link #save}.
      *
      * @param registry  the world to write
      * @param sceneName the value of the scene's {@code "name"}
@@ -55,65 +47,11 @@ public final class SceneSerializer {
         root.addProperty("name", sceneName);
 
         JsonArray entities = new JsonArray();
-
-        var view = registry.getEntitiesWith(TransformComponent.class, SpriteComponent.class);
-        for (int i = 0; i < view.size(); i++) {
-            int entityId = view.get(i);
+        ComponentRegistry components = ComponentRegistry.engine();
+        for (int entityId : registry.getEntities()) {
+            if (registry.hasComponent(entityId, CameraComponent.class)) continue;   // the editor's own
             JsonObject entityObj = new JsonObject();
-            JsonObject components = new JsonObject();
-
-            // --- TransformComponent ---
-            TransformComponent t = registry.getComponent(entityId, TransformComponent.class);
-            if (t != null) {
-                JsonObject tObj = new JsonObject();
-                tObj.add("position", toArray(t.position.x, t.position.y, t.position.z));
-                tObj.add("rotation", toArray(t.rotation.x, t.rotation.y, t.rotation.z));
-                tObj.add("scale",    toArray(t.scale.x,    t.scale.y,    t.scale.z));
-                components.add("TransformComponent", tObj);
-            }
-
-            // --- SpriteComponent ---
-            SpriteComponent s = registry.getComponent(entityId, SpriteComponent.class);
-            if (s != null) {
-                JsonObject sObj = new JsonObject();
-                if (s.texturePath != null && !s.texturePath.isEmpty()) {
-                    sObj.addProperty("texture", s.texturePath);
-                }
-                sObj.add("color", toArray(s.color.x, s.color.y, s.color.z, s.color.w));
-                components.add("SpriteComponent", sObj);
-            }
-
-            // --- ColliderComponent ---
-            ColliderComponent c = registry.getComponent(entityId, ColliderComponent.class);
-            if (c != null) {
-                JsonObject cObj = new JsonObject();
-                cObj.addProperty("type", c.type.name());
-                cObj.add("size", toArray(c.size.x, c.size.y, c.size.z));
-                cObj.add("offset", toArray(c.offset.x, c.offset.y, c.offset.z));
-                cObj.addProperty("isTrigger", c.isTrigger);
-                components.add("ColliderComponent", cObj);
-            }
-
-            // --- RigidbodyComponent ---
-            RigidbodyComponent rb = registry.getComponent(entityId, RigidbodyComponent.class);
-
-            ScriptComponent scriptCmp = registry.getComponent(entityId, ScriptComponent.class);
-            if (scriptCmp != null && scriptCmp.scriptPath != null && !scriptCmp.scriptPath.isEmpty()) {
-                JsonObject scriptObj = new JsonObject();
-                scriptObj.addProperty("scriptPath", scriptCmp.scriptPath);
-                components.add("ScriptComponent", scriptObj);
-            }
-
-            if (rb != null) {
-                JsonObject rbObj = new JsonObject();
-                rbObj.addProperty("mass", rb.mass);
-                rbObj.addProperty("friction", rb.friction);
-                rbObj.addProperty("restitution", rb.restitution);
-                rbObj.addProperty("isKinematic", rb.isKinematic);
-                components.add("RigidbodyComponent", rbObj);
-            }
-
-            entityObj.add("components", components);
+            entityObj.add("components", components.write(registry, entityId));
             entities.add(entityObj);
         }
 
@@ -122,7 +60,7 @@ public final class SceneSerializer {
     }
 
     /**
-     * Writes the current state of all renderable ECS entities to {@code virtualPath}.
+     * Writes the scene's entities to {@code virtualPath}, as {@link #serializeScene} gives them.
      *
      * @param registry    the active ECS registry
      * @param virtualPath VFS path such as {@code "assets://data/scenes/level_01.scene"}
@@ -144,13 +82,4 @@ public final class SceneSerializer {
         }
     }
 
-    // =========================================================================
-    // Helpers
-    // =========================================================================
-
-    private static JsonArray toArray(float... values) {
-        JsonArray a = new JsonArray(values.length);
-        for (float v : values) a.add(v);
-        return a;
-    }
 }

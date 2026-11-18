@@ -1,6 +1,6 @@
 # Hierarchy and Inspector — proposal
 
-> **Status:** decisions taken (§7); the grouping criterion (§2) awaits confirmation. Nothing built yet.
+> **Status:** decisions taken (§7). Step 1 of §6 done; the rest to build.
 
 The Hierarchy and the Inspector are what turn the editor from a viewport into a tool: with them
 a wall is made, placed and given its behaviour **without touching a file or a line of code**.
@@ -194,8 +194,13 @@ folder keeps it. No file of either kind appears in the editor's Assets panel.
 
 Each step ends with something to try in the editor, and a checkpoint before the next.
 
-1. **The component registry**, with `SceneLoader`, `PrefabLoader` and `SceneSerializer` going
+1. ✅ **The component registry**, with `SceneLoader`, `PrefabLoader` and `SceneSerializer` going
    through it. No interface yet. Tested by writing and reading back every component.
+   `ComponentRegistry.engine()` holds transform, sprite, collider, rigidbody, script and audio
+   source; fields are marked `@Editable(label, key, min, max)`. Reading is strict, value by
+   value. The serializer writes every entity but the editor's camera. A rigidbody's velocity,
+   which only prefabs used to read, is runtime state now and is no longer read; the audio
+   source, read nowhere before, is read and written.
 2. **Names and ids** in the scene file; selection and names kept across Play and Stop — which also
    lets the undo history survive a Play, cleared today because entities come back under other
    numbers.

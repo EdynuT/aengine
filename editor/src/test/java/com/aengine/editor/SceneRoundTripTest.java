@@ -41,4 +41,21 @@ class SceneRoundTripTest {
         SceneLoader.load(registry, again);
         assertEquals(1, registry.getEntitiesWith(TransformComponent.class, SpriteComponent.class).size());
     }
+
+    @Test
+    void anEntityWithoutASpriteIsSavedTooAndTheEditorsCameraIsNot() {
+        // The serializer used to write only entities with a sprite: a collider alone was lost.
+        Registry registry = new Registry();
+        int camera = registry.createEntity();
+        registry.addComponent(camera, new TransformComponent());
+        registry.addComponent(camera, new com.aengine.ecs.components.CameraComponent(60.0f, 800, 600, 0.1f, 100.0f, true));
+        int wall = registry.createEntity();
+        registry.addComponent(wall, new TransformComponent());
+        registry.addComponent(wall, new com.aengine.ecs.components.ColliderComponent());
+
+        JsonObject scene = SceneSerializer.serializeScene(registry, "Test");
+        assertEquals(1, scene.getAsJsonArray("entities").size(), "the wall, not the camera");
+        assertEquals(true, scene.getAsJsonArray("entities").get(0).getAsJsonObject()
+            .getAsJsonObject("components").has("ColliderComponent"));
+    }
 }
