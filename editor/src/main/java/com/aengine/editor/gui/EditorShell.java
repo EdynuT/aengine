@@ -16,6 +16,8 @@ import com.aengine.editor.UndoHistory;
 import com.aengine.utils.Logger;
 
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.function.IntFunction;
 import java.util.List;
 
 /**
@@ -117,6 +119,16 @@ public final class EditorShell {
     // Widgets the editor acts on.
     private final int menuItemSaveScene;
     private final int menuItemQuit;
+    /**
+     * Hierarchy: the tree, and the entity each of its items stands for, item {@code i} being
+     * {@code itemEntity[i]}; and what the user chose in it this frame.
+     */
+    private final int treeScene;
+    private int[] itemEntity = new int[64];
+    private int itemCount;
+    private boolean hierarchyChanged;
+    private int hierarchyChoice = -1;
+
     /** Create: a cube (3D only) and a quad. */
     private final int menuItemCreateCube, menuItemCreateQuad;
     private final int surfaceScene;
@@ -264,8 +276,15 @@ public final class EditorShell {
         layout.setNodeName(spaceAfter, "boxSpaceAfter");
         layout.setGrow(spaceAfter, 1.0f);
 
-        // The docks. Empty for now, each showing its title on its tab.
-        emptyDock(screens, "hierarchy", "Hierarchy");
+        // The hierarchy: the scene's entities, in a tree that scrolls when they outgrow it.
+        int hierarchy = screens.columnPanel("hierarchy");
+        layout.setPadding(hierarchy, 4.0f);
+        layout.setAlignX(hierarchy, AegisLayout.Align.STRETCH);
+        layout.setScrollable(hierarchy, true);
+        screens.setPanelTitle("hierarchy", "Hierarchy");
+        treeScene = ae.treeView(hierarchy, "treeScene");
+
+        // The other docks. Empty for now, each showing its title on its tab.
         emptyDock(screens, "assets",    "Assets");
         emptyDock(screens, "console",   "Console");
         emptyDock(screens, "output",    "Output");
@@ -664,6 +683,7 @@ public final class EditorShell {
         playAsked = false;
         stopAsked = false;
         createAsked = null;
+        hierarchyChanged = false;
         escapeInViewport = false;
         viewportPressed = false;
         viewportWheel = 0.0f;
@@ -745,6 +765,11 @@ public final class EditorShell {
 
         if (ae.wasActivated(menuItemSaveScene)) saveAsked = true;
         if (ae.wasActivated(menuItemQuit))      quitAsked = true;
+        if (ae.wasChanged(treeScene)) {
+            int item = ae.selectedTreeItem(treeScene);
+            hierarchyChoice = item == AegisWidgets.NO_ITEM ? -1 : itemEntity[item];
+            hierarchyChanged = true;
+        }
         if (ae.wasActivated(menuItemCreateCube)) createAsked = CREATE_CUBE;
         if (ae.wasActivated(menuItemCreateQuad)) createAsked = CREATE_QUAD;
 
@@ -845,6 +870,42 @@ public final class EditorShell {
 
     /** @return whether Save scene was asked for this frame, from the menu or Ctrl+S */
     public boolean saveAsked() { return saveAsked; }
+
+    /**
+     * Shows the scene's entities in the hierarchy, and which is selected. Call every frame,
+     * before {@link #frame}: the tree is rebuilt only when the entities listed change, and an
+     * item renamed only when its name does.
+     *
+     * @param entities the entities to list, in the order shown; only the first {@code count}
+     * @param count    how many
+     * @param names    the name of an entity, by its ID
+     * @param selected the selected entity, or -1
+     */
+    public void showScene(int[] entities, int count, IntFunction<String> names, int selected) {
+        if (count != itemCount || !Arrays.equals(itemEntity, 0, count, entities, 0, count)) {
+            ae.clearTreeItems(treeScene);
+            if (itemEntity.length < count) itemEntity = new int[Math.max(count, itemEntity.length * 2)];
+            for (int i = 0; i < count; i++) {
+                ae.addTreeItem(treeScene, AegisWidgets.NO_ITEM, names.apply(entities[i]));
+            }
+            System.arraycopy(entities, 0, itemEntity, 0, count);
+            itemCount = count;
+        } else {
+            for (int i = 0; i < count; i++) ae.setTreeItemText(treeScene, i, names.apply(entities[i]));
+        }
+
+        int item = AegisWidgets.NO_ITEM;
+        for (int i = 0; i < itemCount; i++) {
+            if (itemEntity[i] == selected) { item = i; break; }
+        }
+        if (ae.selectedTreeItem(treeScene) != item) ae.selectTreeItem(treeScene, item);
+    }
+
+    /** @return whether the user chose an entity in the hierarchy this frame; see {@link #hierarchyChoice()} */
+    public boolean hierarchyChanged() { return hierarchyChanged; }
+
+    /** @return the entity chosen in the hierarchy, when {@link #hierarchyChanged()} */
+    public int hierarchyChoice() { return hierarchyChoice; }
 
     /** {@link #createAsked()}'s answer for Create &gt; Cube. */
     public static final String CREATE_CUBE = "cube";

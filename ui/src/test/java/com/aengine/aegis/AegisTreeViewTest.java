@@ -178,4 +178,34 @@ class AegisTreeViewTest {
         assertTrue(rowTop + rowHeight() <= layout.y(pane) + layout.height(pane) + 0.5f, "the last row is in view");
         assertDoesNotThrow(shell::draw);
     }
+
+    @Test
+    void anItemCanBeRenamedInPlace() {
+        build();
+        ae.selectTreeItem(treeScene, camera);
+        ae.setTreeItemText(treeScene, camera, "Editor Camera");
+        shell.frame();
+        assertEquals("Editor Camera", ae.treeItemText(treeScene, camera));
+        assertEquals(camera, ae.selectedTreeItem(treeScene), "still selected");
+        assertEquals(world, ae.treeItemParent(treeScene, camera), "still where it was");
+    }
+
+    @Test
+    void clearingEmptiesTheTreeAndItCanBeFilledAgain() {
+        build();
+        ae.selectTreeItem(treeScene, sun);
+        ae.clearTreeItems(treeScene);
+        shell.frame();
+        assertEquals(AegisWidgets.NO_ITEM, ae.selectedTreeItem(treeScene), "nothing selected");
+        assertEquals(rowHeight(), layout.height(treeScene), "no rows: an empty tree keeps one row's height");
+
+        int cube = ae.addTreeItem(treeScene, AegisWidgets.NO_ITEM, "Cube #1");
+        int quad = ae.addTreeItem(treeScene, AegisWidgets.NO_ITEM, "Quad #2");
+        shell.frame();
+        assertEquals(0, cube, "numbering starts again");
+        assertEquals("Quad #2", ae.treeItemText(treeScene, quad));
+        assertEquals(2 * rowHeight(), layout.height(treeScene));
+        pressRow(1, 20.0f);
+        assertEquals(quad, ae.selectedTreeItem(treeScene), "the new items take the pointer");
+    }
 }

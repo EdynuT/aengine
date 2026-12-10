@@ -1866,6 +1866,38 @@ public final class AegisWidgets {
     public String treeItemText(int treeView, int item) { return itemsOf[treeView].text[item]; }
 
     /**
+     * Changes what an item says, as when the entity it stands for is renamed. The item keeps
+     * its place, its children and whether it is open or selected.
+     *
+     * @param treeView the tree
+     * @param item     the item, as {@link #addTreeItem} returned it
+     * @param text     what it says now
+     */
+    public void setTreeItemText(int treeView, int item, String text) {
+        TreeItems t = itemsOf[treeView];
+        if (text.equals(t.text[item])) return;
+        t.text[item] = text;
+        if (isShown(t, item)) fitToContent(treeView);   // a longer name may need a wider tree
+    }
+
+    /**
+     * Removes every item, so the tree can be filled again — as a scene's hierarchy is when
+     * the scene changes. Nothing is selected afterwards, and the handles of the items removed
+     * mean nothing any more: the next {@link #addTreeItem} starts again from the first.
+     *
+     * @param treeView the tree
+     */
+    public void clearTreeItems(int treeView) {
+        TreeItems t = itemsOf[treeView];
+        Arrays.fill(t.text, 0, t.count, null);   // let the strings go
+        t.count = 0;
+        t.firstTop = NO_ITEM;
+        t.lastTop = NO_ITEM;
+        t.selected = NO_ITEM;
+        fitToContent(treeView);
+    }
+
+    /**
      * The item a tree item was added under.
      *
      * @param treeView the tree

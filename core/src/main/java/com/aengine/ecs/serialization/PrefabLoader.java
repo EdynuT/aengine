@@ -4,6 +4,7 @@ import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.MeshComponent;
+import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.components.ColliderComponent;
 import com.aengine.ecs.components.ColliderType;
 import com.aengine.ecs.components.RigidbodyComponent;
@@ -93,6 +94,11 @@ public class PrefabLoader {
                     activeRegistry.addComponent(entityId, readSprite(components.getAsJsonObject("SpriteComponent")));
                 }
                 
+                // Parse Name
+                if (components.has("NameComponent")) {
+                    activeRegistry.addComponent(entityId, readName(components.getAsJsonObject("NameComponent")));
+                }
+
                 // Parse Mesh
                 if (components.has("MeshComponent")) {
                     activeRegistry.addComponent(entityId, readMesh(components.getAsJsonObject("MeshComponent")));
@@ -171,6 +177,11 @@ public class PrefabLoader {
             sprite.color.w = colorArray.get(3).getAsFloat();
         }
         return sprite;
+    }
+
+    /** A name from its JSON, {@code {"name": "..."}}; without {@code "name"}, the empty name. */
+    static NameComponent readName(JsonObject nameData) {
+        return new NameComponent(nameData.has("name") ? nameData.get("name").getAsString() : "");
     }
 
     /**

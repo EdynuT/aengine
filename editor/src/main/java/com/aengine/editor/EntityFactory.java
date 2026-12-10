@@ -2,6 +2,7 @@ package com.aengine.editor;
 
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.MeshComponent;
+import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import org.joml.Vector3f;
@@ -31,7 +32,7 @@ public final class EntityFactory {
 
     /**
      * Creates a coloured 1×1 quad at {@code (x, y, 0)} — intended for 2D mode.
-     * It gets a transform, a sprite and the display name {@code "Quad #<id>"}.
+     * It gets a transform, a sprite and the name ({@link NameComponent}) {@code "Quad #<id>"}.
      *
      * @param registry the world to create it in
      * @param x        world X
@@ -48,7 +49,7 @@ public final class EntityFactory {
         SpriteComponent s = new SpriteComponent(new Vector4f(COLOR_QUAD));
         registry.addComponent(id, s);
 
-        EditorState.setEntityName(id, "Quad #" + id);
+        registry.addComponent(id, new NameComponent("Quad #" + id));
         return id;
     }
 
@@ -58,7 +59,7 @@ public final class EntityFactory {
 
     /**
      * Creates a coloured, lit 1×1×1 cube at {@code (x, y, z)}: a transform and a
-     * {@link MeshComponent} naming the built-in cube, and the display name
+     * {@link MeshComponent} naming the built-in cube, and the name ({@link NameComponent})
      * {@code "Cube #<id>"}. Only the 3D renderer draws meshes, so in 2D it is not seen.
      *
      * @param registry the world to create it in
@@ -76,7 +77,7 @@ public final class EntityFactory {
 
         registry.addComponent(id, new MeshComponent(MeshComponent.CUBE, COLOR_CUBE));
 
-        EditorState.setEntityName(id, "Cube #" + id);
+        registry.addComponent(id, new NameComponent("Cube #" + id));
         return id;
     }
 }

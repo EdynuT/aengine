@@ -13,6 +13,7 @@ import com.aengine.core.Keys;
 import com.aengine.core.RenderMode;
 import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.MeshComponent;
+import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.ecs.serialization.SceneLoader;
@@ -389,7 +390,10 @@ public class Main extends Engine {
         // the viewport's size from the next frame, in pixels: the viewport is measured in
         // interface units, which on a screen scaled above 100 % are larger than a pixel.
         shell.showStats(FPSTracker.getCurrentFPS(), registry.getEntityCount());
+        showHierarchy();
         shell.frame(getWindow().getWidth(), getWindow().getHeight(), sceneTexture);
+        // A choice in the hierarchy selects, as a click in the viewport does.
+        if (shell.hierarchyChanged()) EditorState.select(shell.hierarchyChoice());
         setSceneSize(Math.round(shell.viewportWidth()  * shell.pixelScale()),
                      Math.round(shell.viewportHeight() * shell.pixelScale()));
 
@@ -486,6 +490,44 @@ public class Main extends Engine {
         EditorState.select(hit); // hit == -1 deselects
         isDraggingEntity = (hit != -1); // Locks the state machine in Dragging mode if something is hit
         if (hit != -1) dragFrom.set(registry.getComponent(hit, TransformComponent.class).position);
+    }
+
+    // =========================================================================
+    // Hierarchy — the scene's entities, listed in the dock
+    // =========================================================================
+
+    /** The entities the hierarchy lists, reused every frame; the first {@link #hierarchyCount}. */
+    private int[] hierarchyIds = new int[64];
+    private int hierarchyCount;
+
+    /** An entity's name, for the hierarchy. A field, so it is made once and not every frame. */
+    private final java.util.function.IntFunction<String> nameOf =
+        id -> registry.getComponent(id, NameComponent.class).name;
+
+    /**
+     * Hands the hierarchy the scene's entities — those that are drawn, a sprite or a mesh, as
+     * Save scene writes them — by ID, lowest first, and the selection. An entity
+     * with no name, as a scene saved before names were, is given {@code "Entity #<id>"}.
+     */
+    private void showHierarchy() {
+        hierarchyCount = 0;
+        synchronized (physicsThread.getSyncLock()) {
+            var view = registry.getEntitiesWith(TransformComponent.class);
+            for (int i = 0; i < view.size(); i++) {
+                int id = view.get(i);
+                if (!registry.hasComponent(id, SpriteComponent.class) && !registry.hasComponent(id, MeshComponent.class)) continue;
+                if (hierarchyCount == hierarchyIds.length) hierarchyIds = java.util.Arrays.copyOf(hierarchyIds, hierarchyCount * 2);
+                hierarchyIds[hierarchyCount++] = id;
+            }
+            for (int i = 0; i < hierarchyCount; i++) {
+                if (!registry.hasComponent(hierarchyIds[i], NameComponent.class)) {
+                    registry.addComponent(hierarchyIds[i], new NameComponent("Entity #" + hierarchyIds[i]));
+                }
+            }
+        }
+        // Lower IDs first: the view's own order is not guaranteed, and the list must not jump.
+        java.util.Arrays.sort(hierarchyIds, 0, hierarchyCount);
+        shell.showScene(hierarchyIds, hierarchyCount, nameOf, EditorState.getSelectedEntity());
     }
 
     // =========================================================================
@@ -622,7 +664,7 @@ public class Main extends Engine {
             }
         }
         EditorState.select(created);
-        Logger.info(Logger.System.CORE, "Created %s", EditorState.getEntityName(created));
+        Logger.info(Logger.System.CORE, "Created %s", registry.getComponent(created, NameComponent.class).name);
     }
 
     /**

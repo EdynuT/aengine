@@ -6,6 +6,7 @@ import com.aengine.ecs.components.ScriptComponent;
 import com.aengine.ecs.components.RigidbodyComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.MeshComponent;
+import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.utils.FileSystem;
 import com.aengine.utils.Logger;
@@ -44,7 +45,7 @@ public final class SceneSerializer {
      * Serializes the ECS state directly into a memory JSON Object. Used for RAM backups.
      *
      * <p>Each entity with a transform and a sprite or a mesh is written inline with its
-     * transform, sprite, mesh, collider, script and rigidbody (without velocity).</p>
+     * name, transform, sprite, mesh, collider, script and rigidbody (without velocity).</p>
      *
      * @param registry  the world to write
      * @param sceneName the value of the scene's {@code "name"}
@@ -84,6 +85,14 @@ public final class SceneSerializer {
                 }
                 sObj.add("color", toArray(s.color.x, s.color.y, s.color.z, s.color.w));
                 components.add("SpriteComponent", sObj);
+            }
+
+            // --- NameComponent ---
+            NameComponent n = registry.getComponent(entityId, NameComponent.class);
+            if (n != null) {
+                JsonObject nObj = new JsonObject();
+                nObj.addProperty("name", n.name);
+                components.add("NameComponent", nObj);
             }
 
             // --- MeshComponent ---

@@ -2,6 +2,7 @@ package com.aengine.editor;
 
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.MeshComponent;
+import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.ecs.serialization.SceneLoader;
@@ -62,6 +63,7 @@ class SceneRoundTripTest {
         assertEquals(0.2f, mesh.color.y);
         assertEquals(-2.0f, registry.getComponent(back, TransformComponent.class).position.z);
         assertFalse(registry.hasComponent(back, SpriteComponent.class), "a cube is not a sprite");
+        assertEquals("Cube #" + cube, registry.getComponent(back, NameComponent.class).name, "its name comes back with it");
     }
 
     @Test
