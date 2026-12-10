@@ -1,8 +1,8 @@
 # Ængine
 
-A high-performance, multi-API capable graphics engine built in Java, running as a single self-contained process.
+A 2D/3D graphics engine and editor written in Java, running as a single process.
 
-The engine is engineered strictly as a decoupled reusable runtime infrastructure. The structural abstraction layer between application logic and the graphics hardware backend (`RendererAPI`, `ShaderAPI`, `TextureAPI`, `BufferAPI`) guarantees absolute isolation, allowing a seamless future migration from OpenGL to Vulkan without mutating game-space code blocks.
+The engine is a reusable runtime, separate from the editor that hosts it. Game code talks to the graphics hardware only through an abstraction layer (`RendererAPI`, `ShaderAPI`, `TextureAPI`, `BufferAPI`), so a second backend, such as Vulkan, can be added later without changing game code. Today the only backend is OpenGL.
 
 ---
 
@@ -13,10 +13,10 @@ The engine is engineered strictly as a decoupled reusable runtime infrastructure
 | **Core Language** | Java 25 (OpenJDK) |
 | **Editor Interface** | Aegis, the engine's own UI framework — see [docs/UI_FRAMEWORK_ARCHITECTURE.md](docs/UI_FRAMEWORK_ARCHITECTURE.md) |
 | **Build System** | Gradle 9.1+ (Wrapper orchestrated, 3-module graph) |
-| **Graphics Platform** | OpenGL 3.3 Core Profile minimum (newer versions work; Mesa/ACO optimized) via LWJGL 3.3.4 |
-| **Windowing / Input** | GLFW Native Layer (Wayland & Win32 native hardware deltas) |
-| **Math Engine** | JOML 1.10.5 (SIMD aligned vector transformations) |
-| **Asset Decoding** | STB Image via LWJGL (Direct native heap zero-copy extraction) |
+| **Graphics Platform** | OpenGL 3.3 Core Profile minimum (newer versions work; tested on Mesa radeonsi) via LWJGL 3.4.3 |
+| **Windowing / Input** | GLFW (Wayland, X11 and Win32; chosen automatically at startup) |
+| **Math Engine** | JOML 1.10.9 (vectors, matrices, quaternions) |
+| **Asset Decoding** | STB Image via LWJGL (decoded into native memory, off the Java heap) |
 
 ---
 
@@ -44,10 +44,10 @@ The engine, editor and interface run inside one JVM process, sharing one address
 The interface is drawn by Aegis, the engine's own UI framework, through the same renderer as the scene. Its design is in [docs/UI_FRAMEWORK_ARCHITECTURE.md](docs/UI_FRAMEWORK_ARCHITECTURE.md); how to write its theme and layout files is in [docs/THEME_GUIDE.md](docs/THEME_GUIDE.md) and [docs/LAYOUT_GUIDE.md](docs/LAYOUT_GUIDE.md).
 
 ### Virtual File System (VFS) & Sandboxing
-All hardware asset paths are evaluated via `FileSystem.resolve()`. It enforces strict boundary sandboxing using system path normalization to prevent directory traversal vulnerabilities. Native asset allocations bypass the JVM heap, using `MemoryUtil.memAlloc` and direct `FileChannel` streams to achieve zero-copy transfers straight to the GPU driver pipelines.
+Every asset path goes through `FileSystem.resolve()`, which normalizes it and rejects any path that leaves the project folder, so `../` cannot reach files outside it. Asset files are read with a `FileChannel` into native memory allocated with `MemoryUtil.memAlloc`, off the Java heap, and handed from there to the graphics driver.
 
-### Performance Diagnostic Logger
-An asynchronous, per-system structured logging engine featuring compile-time priority filtering (`TRACE` to `ERROR`). It dynamically extracts runtime stack trace contexts down to the invocation site (`FileName.java:LineNumber`) using precise frame-skipping optimizations.
+### Logger
+A structured logger with a minimum level per subsystem (`TRACE` to `ERROR`), set at runtime. Each printed line carries the time, level, subsystem and the call site (`FileName.java:LineNumber`), found by walking the stack. A line below the subsystem's level is dropped after a single level check, so disabled `DEBUG` lines cost almost nothing.
 
 ### Project Wizard Infrastructure
 The initial bootstrap deploys a standardized layout blueprint for game development environments. Project segregation isolates source assets from engine library binaries:
@@ -57,8 +57,8 @@ ProjectRoot/
 ├── .aengine/               # Local cache, metadata and system descriptors
 │   └── cache/
 ├── assets/                 
-│   ├── baked/              # Comompressed development assets
-│   │   ├── textures/       # Source bitmaps (.atex)
+│   ├── baked/              # Compressed assets, produced by the Asset Baker
+│   │   ├── textures/       # Baked textures (.atex)
 │   │   ├── shaders/        
 │   │   ├── models/         
 │   │   └── audio/          # Compiled audio (.aaud)
@@ -105,7 +105,7 @@ Everything else — LWJGL, GLFW, OpenGL, OpenAL and the native binaries for your
 The framework dynamically switches execution pipelines at startup using JVM command-line arguments. You can pass these parameters straight through Gradle using the `--args` flag.
 
 * **1. Standard 3D Pipeline (Default)**
-  This initializes native hardware depth testing (`glEnable(GL_DEPTH_TEST)`), binds the custom isolated static VRAM geometry allocations, and deploys the infinite screen-space analytic wireframe grid.
+  Starts the editor with the 3D renderer: depth testing on, the scene's static meshes uploaded to the GPU, and the infinite reference grid on the ground plane.
 
   ```bash
   ./gradlew :editor:run
@@ -117,7 +117,7 @@ The framework dynamically switches execution pipelines at startup using JVM comm
   ```
 
 * **2. Hybrid Core 2D Perspective Pipeline**
-    Spawns the application inside the multi-API agnostic 2D batching renderer ecosystem. Optimal for flat sprites, UI layouts, and standard 2D ECS validation layouts.
+    Starts the editor with the batched 2D renderer, for sprites and 2D scenes.
 
   ```bash
   ./gradlew :editor:run --args="--2d"
