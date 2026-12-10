@@ -16,7 +16,7 @@
 // what actually enforces it, and it runs as part of compileJava.
 //
 // Text starts on stb_truetype, the first stage of the text stack in §6 of the design
-// document. FreeType, HarfBuzz and msdfgen (all published for LWJGL 3.3.4) come later, when
+// document. FreeType, HarfBuzz and msdfgen (all published for LWJGL 3.4.3) come later, when
 // shaping and scale-independent glyphs are needed, not before.
 
 plugins {
@@ -35,18 +35,19 @@ dependencies {
 
     // Reading theme.json and layout.json (§7). The same version the rest of the project uses;
     // :core has it too, but as its own implementation detail, not on this module's classpath.
-    implementation 'com.google.code.gson:gson:2.10.1'
+    implementation "com.google.code.gson:gson:${gsonVersion}"
 
     // Tests only: none of this reaches the published jar. They run without a window — see
     // Aegis.headless() — so `./gradlew test` works on a machine with no display.
-    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation platform("org.junit:junit-bom:${junitVersion}")
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly    'org.junit.platform:junit-platform-launcher'
 }
 
 tasks.named('test') {
     useJUnitPlatform()
-    jvmArgs '--enable-native-access=ALL-UNNAMED'   // LWJGL loads stb_truetype, which measures text
+    jvmArgs '--enable-native-access=ALL-UNNAMED',   // LWJGL loads stb_truetype, which measures text
+            '--sun-misc-unsafe-memory-access=allow' // LWJGL's fast memory backend, without Java 24+'s warning
     testLogging {
         events 'failed', 'skipped'
         exceptionFormat = 'full'

@@ -5,10 +5,11 @@
 // installation's files — gui/ and lang/ from src/dist. Nothing needs Java installed to run it.
 // jpackage builds for the system it runs on only: a Windows package is built on Windows.
 
-// The JVM options the editor needs, the same `run` passes: LWJGL's native access and the
-// reflection it does into java.lang and java.nio.
+// The JVM options the editor needs, the same `run` passes: LWJGL's native access, its
+// Unsafe-based memory backend, and the reflection it does into java.lang and java.nio.
 def editorJvmOptions = [
     '--enable-native-access=ALL-UNNAMED',
+    '--sun-misc-unsafe-memory-access=allow',
     '--add-opens=java.base/java.lang=ALL-UNNAMED',
     '--add-opens=java.base/java.nio=ALL-UNNAMED'
 ]

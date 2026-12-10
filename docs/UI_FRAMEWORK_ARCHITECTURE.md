@@ -753,7 +753,7 @@ Writing the UI in Java does not make that boundary fast. It removes it.
 The serious case for C++ was the native text stack: FreeType, HarfBuzz and msdfgen are C/C++
 libraries, and text is 30–40% of this project.
 
-That case is closed. LWJGL 3.3.4 — the version already in `build.gradle` — ships bindings
+That case is closed. LWJGL 3.4.3 — the version now in `build.gradle` — ships bindings
 for all three, with prebuilt natives for Linux, Windows, macOS (x64 and ARM64), FreeBSD and
 several other architectures:
 

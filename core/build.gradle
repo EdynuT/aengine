@@ -26,7 +26,7 @@ dependencies {
     implementation 'org.luaj:luaj-jse:3.0.1'
 
     // Scene and prefab serialization
-    implementation 'com.google.code.gson:gson:2.10.1'
+    implementation "com.google.code.gson:gson:${gsonVersion}"
 
     // Native platform resolvers
     runtimeOnly "org.lwjgl:lwjgl:${lwjglVersion}:${lwjglNatives}"
@@ -36,7 +36,7 @@ dependencies {
     runtimeOnly "org.lwjgl:lwjgl-openal:${lwjglVersion}:${lwjglNatives}"
 
     // Tests only: what the core does without a window — the physics, for a start.
-    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation platform("org.junit:junit-bom:${junitVersion}")
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly    'org.junit.platform:junit-platform-launcher'
 }

@@ -16,10 +16,10 @@ dependencies {
     implementation "org.lwjgl:lwjgl-opengl:${lwjglVersion}"
 
     // Scene save/load from the editor
-    implementation 'com.google.code.gson:gson:2.10.1'
+    implementation "com.google.code.gson:gson:${gsonVersion}"
 
     // Tests only, for what the editor does apart from its window — the undo history.
-    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation platform("org.junit:junit-bom:${junitVersion}")
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly    'org.junit.platform:junit-platform-launcher'
 }
@@ -40,6 +40,7 @@ tasks.named('run') {
     standardInput = System.in
     jvmArgs += [
         '--enable-native-access=ALL-UNNAMED',
+        '--sun-misc-unsafe-memory-access=allow',   // LWJGL's fast memory backend, without Java 24+'s warning
         '--add-opens', 'java.base/java.lang=ALL-UNNAMED',
         '--add-opens', 'java.base/java.nio=ALL-UNNAMED'
     ]
