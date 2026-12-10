@@ -33,7 +33,7 @@ void main() {
     float alpha32 = getGrid(coord, 32.0, deriv) * smoothstep(2000.0, 800.0, depth);
 
     // Accumulate the grid lines
-    float totalAlpha = clamp(alpha1 + alpha4 + alpha16 + alpha32, 0.0, 1.0);
+    float totalAlpha = clamp(alpha1 + alpha4 + alpha8 + alpha16 + alpha32, 0.0, 1.0);
     finalColor = mix(finalColor, vec4(0.0, 0.0, 0.0, 1.0), totalAlpha * 0.5);
 
     // World Axis Origin lines

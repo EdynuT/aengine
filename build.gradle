@@ -40,8 +40,10 @@ subprojects {
     }
 
     ext {
-        lwjglVersion = '3.3.4'
-        jomlVersion  = '1.10.5'
+        lwjglVersion = '3.4.3'
+        jomlVersion  = '1.10.9'
+        gsonVersion  = '2.15.0'
+        junitVersion = '5.14.5'
 
         String osName = System.getProperty('os.name').toLowerCase()
         if (osName.contains('win')) {
