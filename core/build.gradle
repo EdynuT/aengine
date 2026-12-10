@@ -43,6 +43,7 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    jvmArgs '--sun-misc-unsafe-memory-access=allow'   // JOML's and LWJGL's Unsafe paths, without Java 24+'s warning
     testLogging {
         events 'failed', 'skipped'
         exceptionFormat = 'full'

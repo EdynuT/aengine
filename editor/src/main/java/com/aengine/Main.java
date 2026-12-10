@@ -26,6 +26,7 @@ import com.aengine.editor.MoveEntityEdit;
 import com.aengine.editor.UndoHistory;
 import com.aengine.editor.SceneSerializer;
 import com.aengine.graphics.Camera;
+import com.aengine.graphics.Picking;
 import com.aengine.graphics.Renderer2D;
 import com.aengine.graphics.Renderer3D;
 import com.aengine.physics.PhysicsThread;
@@ -217,10 +218,14 @@ public class Main extends Engine {
         boolean boundsChanged = (currentW > 0 && currentH > 0 && (currentW != lastWindowWidth || currentH != lastWindowHeight));
         boolean fovChanged = false;
 
-        // The wheel over the viewport changes the field of view.
+        // The wheel over the viewport changes the field of view — or, while an entity is held,
+        // how far from the camera it is held.
         if (RenderMode.active() == RenderMode.MODE_3D) {
             float scroll = shell.viewportWheel();
-            if (scroll != 0.0f) {
+            if (scroll != 0.0f && isDraggingEntity) {
+                holdDistance = Math.clamp(holdDistance * (float) Math.pow(HOLD_WHEEL_FACTOR, scroll),
+                                          HOLD_MIN_DISTANCE, HOLD_MAX_DISTANCE);
+            } else if (scroll != 0.0f) {
                 // Roll up (positive) decreases FOV (Zoom In). Roll down (negative) increases FOV (Zoom Out).
                 // The scroll sensitivity is 10% of the current FOV, ensuring a minimum step of 0.5 degrees
                 // to prevent the zoom from getting mathematically stuck when approaching 1.0f.
@@ -336,6 +341,15 @@ public class Main extends Engine {
                     var mesh      = registry.getComponent(entityID, MeshComponent.class);
                     Renderer3D.drawMesh(mesh.mesh, transform.position, transform.rotation, transform.scale, mesh.color);
                 }
+
+                // The selected entity, outlined.
+                int selected = EditorState.getSelectedEntity();
+                MeshComponent selectedMesh = selected == -1 ? null : registry.getComponent(selected, MeshComponent.class);
+                TransformComponent selectedAt = selected == -1 ? null : registry.getComponent(selected, TransformComponent.class);
+                if (selectedMesh != null && selectedAt != null) {
+                    Renderer3D.drawOutline(selectedMesh.mesh, selectedAt.position, selectedAt.rotation,
+                                           selectedAt.scale, SELECTION_COLOR, SELECTION_WIDTH);
+                }
             }
 
             // Sprites, in both modes: flat quads. (The view above is reused by this query.)
@@ -386,8 +400,8 @@ public class Main extends Engine {
         if (shell.quitAsked() || shell.escapeInViewport()) stop();
 
         // ── Entity Picking ────────────────────────────────────────────────────
-        // A press on the scene → unproject to world space and hit-test every entity's AABB.
-        // Only meaningful in 2D orthographic mode.
+        // A press on the scene → in 2D, unproject to world space and hit-test every sprite's
+        // rectangle; in 3D, cast a ray from the camera and hit-test every mesh's box.
         // The pointer in interface units, as the viewport's size is measured.
         float mouseX = shell.pointerX(), mouseY = shell.pointerY();
         if (shell.viewportPressed()) {
@@ -397,7 +411,9 @@ public class Main extends Engine {
         }
 
         if (isDraggingEntity && EditorState.hasSelection()) {
-            if (Input.isMouseButtonPressed(0)) {
+            if (Input.isMouseButtonPressed(0) && RenderMode.active() == RenderMode.MODE_3D) {
+                dragHeld();
+            } else if (Input.isMouseButtonPressed(0)) {
                 Camera camera = getActiveCamera();
                 float dxPixels = mouseX - dragLastX;
                 float dyPixels = mouseY - dragLastY;
@@ -439,6 +455,10 @@ public class Main extends Engine {
     private void handleViewportPick(float ndcX, float ndcY) {
         Camera camera = getActiveCamera();
         if (camera == null) return;
+        if (RenderMode.active() == RenderMode.MODE_3D) {
+            pick3D(camera, ndcX, ndcY);
+            return;
+        }
 
         // Unproject NDC to world space using the inverse view-projection matrix
         Matrix4f invVP = new Matrix4f(camera.getViewProjection()).invert();
@@ -466,6 +486,83 @@ public class Main extends Engine {
         EditorState.select(hit); // hit == -1 deselects
         isDraggingEntity = (hit != -1); // Locks the state machine in Dragging mode if something is hit
         if (hit != -1) dragFrom.set(registry.getComponent(hit, TransformComponent.class).position);
+    }
+
+    // =========================================================================
+    // Picking and dragging in 3D — a ray from the camera through the pointer
+    // =========================================================================
+
+    /** The selection outline's colour and how far it reaches past the mesh, in world units. */
+    private static final Vector4f SELECTION_COLOR = new Vector4f(1.0f, 0.6f, 0.1f, 1.0f);
+    private static final float SELECTION_WIDTH = 0.04f;
+
+    /**
+     * Holding in 3D: the wheel multiplies the distance by this per notch, up taking the entity
+     * away and down bringing it closer; and the distance is kept within these limits.
+     */
+    private static final float HOLD_WHEEL_FACTOR = 1.1f;
+    private static final float HOLD_MIN_DISTANCE = 1.0f, HOLD_MAX_DISTANCE = 500.0f;
+
+    private final Vector3f rayOrigin = new Vector3f(), rayDirection = new Vector3f();
+    private final Matrix4f pickModel = new Matrix4f();
+    /**
+     * While holding in 3D: how far along the pointer's ray the grabbed point is held, and the
+     * entity's centre relative to that point, so the point grabbed stays under the pointer.
+     */
+    private float holdDistance;
+    private final Vector3f holdOffset = new Vector3f();
+
+    /**
+     * Selects the mesh nearest the camera under the pointer, or nothing, and starts dragging
+     * it. Each mesh is tested as its box — the unit cube under its transform — which for the
+     * built-in cube is the mesh itself.
+     */
+    private void pick3D(Camera camera, float ndcX, float ndcY) {
+        Picking.ray(camera.getViewProjection(), ndcX, ndcY, rayOrigin, rayDirection);
+
+        int hit = -1;
+        float nearest = Float.POSITIVE_INFINITY;
+        var entities = registry.getEntitiesWith(TransformComponent.class, MeshComponent.class);
+        for (int i = 0; i < entities.size(); i++) {
+            int eid = entities.get(i);
+            TransformComponent t = registry.getComponent(eid, TransformComponent.class);
+            float distance = Picking.intersectBox(t.modelMatrix(pickModel), rayOrigin, rayDirection);
+            if (distance >= 0.0f && distance < nearest) {
+                nearest = distance;
+                hit = eid;
+            }
+        }
+
+        EditorState.select(hit);   // -1 deselects
+        isDraggingEntity = false;
+        if (hit == -1) return;
+
+        // Held at the distance it was grabbed at: the point grabbed, and the entity's centre
+        // from it, which the drag keeps.
+        Vector3f at = registry.getComponent(hit, TransformComponent.class).position;
+        dragFrom.set(at);
+        holdDistance = Math.max(nearest, HOLD_MIN_DISTANCE);
+        holdOffset.set(rayDirection).mul(nearest).add(rayOrigin);   // the point grabbed
+        holdOffset.negate().add(at);                                // centre minus that point
+        isDraggingEntity = true;
+    }
+
+    /**
+     * One frame of holding in 3D: the grabbed point stays on the pointer's ray at
+     * {@link #holdDistance} from the camera, so the entity moves on a sphere around it, and the
+     * wheel changes the sphere's size (see onUpdate).
+     */
+    private void dragHeld() {
+        Camera camera = getActiveCamera();
+        if (camera == null) return;
+        Picking.ray(camera.getViewProjection(), shell.pointerNdcX(), shell.pointerNdcY(), rayOrigin, rayDirection);
+
+        TransformComponent t = registry.getComponent(EditorState.getSelectedEntity(), TransformComponent.class);
+        if (t != null) {
+            synchronized (physicsThread.getSyncLock()) {
+                t.position.set(rayDirection).mul(holdDistance).add(rayOrigin).add(holdOffset);
+            }
+        }
     }
 
     // =========================================================================

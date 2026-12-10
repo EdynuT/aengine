@@ -46,6 +46,9 @@ public class Renderer3D {
     /** Scratch model matrix for {@link #drawPlane} and {@link #drawMesh}; GL thread only. */
     private static final Matrix4f TRANSFORM = new Matrix4f();
 
+    /** Scratch scale for {@link #drawOutline}; GL thread only. */
+    private static final Vector3f OUTLINE_SCALE = new Vector3f();
+
     // Direct hardware pointers for isolated static geometry
     private static int gridVAO, gridVBO, gridEBO;
 
@@ -185,7 +188,49 @@ public class Renderer3D {
     public static void drawMesh(String mesh, Vector3f position, Vector3f rotation, Vector3f scale, Vector4f color) {
         MeshAPI drawn = meshes.get(mesh);
         if (drawn == null) return;
+        modelMatrix(position, rotation, scale);
+        drawLit(drawn, color, AMBIENT);
+    }
 
+    /**
+     * Draws an outline around a mesh, as the editor marks the selected entity: the mesh,
+     * grown by {@code width} on every side, with only its back faces drawn, in a flat colour.
+     * Seen from outside, it shows as a rim around the mesh drawn with {@link #drawMesh}.
+     *
+     * <p>Growing by scale suits convex meshes such as the built-in cube; a concave mesh would
+     * need its vertices pushed out along their normals instead.</p>
+     *
+     * @param mesh     a built-in mesh's name; an unknown name draws nothing
+     * @param position centre in world units
+     * @param rotation rotation in degrees, applied X then Y then Z
+     * @param scale    the mesh's own scale, which the outline grows from
+     * @param color    the outline's colour, unlit
+     * @param width    how far the outline reaches past the mesh, in world units
+     */
+    public static void drawOutline(String mesh, Vector3f position, Vector3f rotation, Vector3f scale,
+                                   Vector4f color, float width) {
+        MeshAPI drawn = meshes.get(mesh);
+        if (drawn == null) return;
+        OUTLINE_SCALE.set(Math.abs(scale.x) + 2.0f * width,
+                          Math.abs(scale.y) + 2.0f * width,
+                          Math.abs(scale.z) + 2.0f * width);
+        modelMatrix(position, rotation, OUTLINE_SCALE);
+        // Front faces culled: of the grown mesh only the far side is drawn, which the mesh
+        // itself hides except at its edges. OpenGL here until pipelines carry their culling.
+        glEnable(GL_CULL_FACE);
+        glCullFace(GL_FRONT);
+        drawLit(drawn, color, 1.0f);   // full ambient: the colour as given, unshaded
+        glCullFace(GL_BACK);
+        glDisable(GL_CULL_FACE);
+    }
+
+    /** Sets {@link #TRANSFORM} to the model matrix: translate, rotate X then Y then Z, scale. */
+    private static void modelMatrix(Vector3f position, Vector3f rotation, Vector3f scale) {
+        com.aengine.ecs.components.TransformComponent.modelMatrix(position, rotation, scale, TRANSFORM);
+    }
+
+    /** Draws a mesh through the lit shader with {@link #TRANSFORM} as its model matrix. */
+    private static void drawLit(MeshAPI mesh, Vector4f color, float ambient) {
         // Force the 2D renderer to clear its queue to preserve depth testing order
         Renderer2D.flush();
 
@@ -193,18 +238,10 @@ public class Renderer3D {
         litShader.setMat4("u_ViewProjection", activeCameraContext.getViewProjection());
         litShader.setVec4("u_Color", color);
         litShader.setVec3("u_LightDirection", LIGHT_DIRECTION);
-        litShader.setFloat("u_Ambient", AMBIENT);
+        litShader.setFloat("u_Ambient", ambient);
+        litShader.setMat4("u_Transform", TRANSFORM);
 
-        Matrix4f transform = TRANSFORM.identity()
-            .translate(position)
-            .rotateX((float) Math.toRadians(rotation.x))
-            .rotateY((float) Math.toRadians(rotation.y))
-            .rotateZ((float) Math.toRadians(rotation.z))
-            .scale(scale);
-
-        litShader.setMat4("u_Transform", transform);
-
-        drawn.draw();
+        mesh.draw();
 
         litShader.unbind();
     }

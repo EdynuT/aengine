@@ -55,4 +55,34 @@ public final class TransformComponent {
         this.rotation.set(rotation);
         this.scale.set(scale);
     }
+
+    /**
+     * The model matrix of a position, rotation and scale, in the engine's one convention:
+     * translate, then rotate about X, then Y, then Z (degrees), then scale. What is drawn and
+     * what is picked both use it, so they cannot disagree.
+     *
+     * @param position where
+     * @param rotation rotation in degrees, about X then Y then Z
+     * @param scale    size on each axis
+     * @param dest     set to the matrix
+     * @return {@code dest}
+     */
+    public static Matrix4f modelMatrix(Vector3f position, Vector3f rotation, Vector3f scale, Matrix4f dest) {
+        return dest.identity()
+            .translate(position)
+            .rotateX((float) Math.toRadians(rotation.x))
+            .rotateY((float) Math.toRadians(rotation.y))
+            .rotateZ((float) Math.toRadians(rotation.z))
+            .scale(scale);
+    }
+
+    /**
+     * This transform's model matrix; see {@link #modelMatrix(Vector3f, Vector3f, Vector3f, Matrix4f)}.
+     *
+     * @param dest set to the matrix
+     * @return {@code dest}
+     */
+    public Matrix4f modelMatrix(Matrix4f dest) {
+        return modelMatrix(position, rotation, scale, dest);
+    }
 }

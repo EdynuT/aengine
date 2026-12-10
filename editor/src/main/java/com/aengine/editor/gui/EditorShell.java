@@ -957,6 +957,20 @@ public final class EditorShell {
     /** @return the pointer across the window, in interface units, as this frame read it */
     public float pointerX() { return pointerX; }
 
+    /**
+     * @return where the pointer is over the viewport, in its normalised coordinates: X from -1
+     *         at its left edge to 1 at its right, as {@link #pressNdcX()}; past -1 or 1 when the
+     *         pointer is outside it, as it can be during a drag
+     */
+    public float pointerNdcX() {
+        return ((pointerX - layout.x(surfaceScene)) / layout.width(surfaceScene)) * 2.0f - 1.0f;
+    }
+
+    /** @return the pointer's Y over the viewport, -1 at its bottom to 1 at its top; see {@link #pointerNdcX()} */
+    public float pointerNdcY() {
+        return -((pointerY - layout.y(surfaceScene)) / layout.height(surfaceScene)) * 2.0f + 1.0f;
+    }
+
     /** @return the pointer down the window, in interface units */
     public float pointerY() { return pointerY; }
 
