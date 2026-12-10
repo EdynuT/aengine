@@ -12,6 +12,7 @@ import com.aengine.core.Input;
 import com.aengine.core.Keys;
 import com.aengine.core.RenderMode;
 import com.aengine.ecs.components.CameraComponent;
+import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.ecs.serialization.SceneLoader;
@@ -20,6 +21,7 @@ import com.aengine.ecs.systems.CameraSystem;
 import com.aengine.ecs.systems.PhysicsSystem;
 import com.aengine.ecs.systems.ScriptSystem;
 import com.aengine.editor.EditorState;
+import com.aengine.editor.EntityFactory;
 import com.aengine.editor.MoveEntityEdit;
 import com.aengine.editor.UndoHistory;
 import com.aengine.editor.SceneSerializer;
@@ -157,6 +159,9 @@ public class Main extends Engine {
             Logger.info(Logger.System.RENDERER, "Enforcing Core 3D Perspective execution pipeline.");
             // Use the editorFov variable instead of the hardcoded value
             registry.addComponent(cameraEntity, new CameraComponent(editorFov, getWindow().getWidth(), getWindow().getHeight(), 0.1f, 1000.0f, true));
+
+            // The scene Save scene wrote last time, if there is one: a new project has none.
+            if (FileSystem.resolve(SCENE_3D).exists()) SceneLoader.load(registry, SCENE_3D);
         } else {
             Logger.info(Logger.System.RENDERER, "Enforcing Core 2D Orthographic execution pipeline. Z-Axis dropped.");
             
@@ -164,7 +169,7 @@ public class Main extends Engine {
             registry.addComponent(cameraEntity, new CameraComponent(0.0f, getWindow().getWidth(), getWindow().getHeight(), -1.0f, 100.0f, false));
             
             // HARDWARE CONTEXT: Data-Driven Instantiation
-            SceneLoader.load(registry, "assets://data/scenes/level_01.scene");
+            SceneLoader.load(registry, SCENE_2D);
         }
     }
 
@@ -322,6 +327,18 @@ public class Main extends Engine {
             }
 
             // --- RENDER ECS DYNAMIC ENTITIES SET ---
+            // Meshes, in 3D: lit, with the entity's real position, rotation and scale.
+            if (RenderMode.active() == RenderMode.MODE_3D) {
+                var meshEntities = registry.getEntitiesWith(TransformComponent.class, MeshComponent.class);
+                for (int i = 0; i < meshEntities.size(); i++) {
+                    int entityID = meshEntities.get(i);
+                    var transform = registry.getComponent(entityID, TransformComponent.class);
+                    var mesh      = registry.getComponent(entityID, MeshComponent.class);
+                    Renderer3D.drawMesh(mesh.mesh, transform.position, transform.rotation, transform.scale, mesh.color);
+                }
+            }
+
+            // Sprites, in both modes: flat quads. (The view above is reused by this query.)
             var entities = registry.getEntitiesWith(
                 TransformComponent.class,
                 SpriteComponent.class
@@ -331,13 +348,7 @@ public class Main extends Engine {
                 int entityID = entities.get(i);
                 var transform = registry.getComponent(entityID, TransformComponent.class);
                 var sprite    = registry.getComponent(entityID, SpriteComponent.class);
-
-                if (RenderMode.active() == RenderMode.MODE_3D) {
-                    // Volumetric mesh path — respects the entity's real position/rotation/scale.
-                    Renderer3D.drawCube(transform.position, transform.rotation, transform.scale, sprite.color);
-                } else {
-                    Renderer2D.drawEntityQuad(transform, sprite);
-                }
+                Renderer2D.drawEntityQuad(transform, sprite);
             }
 
             Renderer3D.endScene();
@@ -369,6 +380,7 @@ public class Main extends Engine {
                      Math.round(shell.viewportHeight() * shell.pixelScale()));
 
         if (shell.saveAsked()) saveCurrentScene();
+        if (shell.createAsked() != null) createEntity(shell.createAsked());
         // Esc leaves the editor while the scene has focus, as it did before; anywhere else it
         // closes what is open, or leaves the field being typed into.
         if (shell.quitAsked() || shell.escapeInViewport()) stop();
@@ -471,13 +483,49 @@ public class Main extends Engine {
         return null;
     }
 
+    /** The scene file of each mode: loaded at startup if it exists, written by Save scene. */
+    private static final String SCENE_2D = "assets://data/scenes/level_01.scene";
+    private static final String SCENE_3D = "assets://data/scenes/scene_3d.scene";
+
+    /** How far ahead of the camera, along the ground, Create puts a new entity. */
+    private static final float CREATE_DISTANCE = 5.0f;
+
     private void saveCurrentScene() {
-        // In 2D mode, save back to the loaded scene file.
-        // In 3D mode, no scene file exists by default — save to a default path.
-        String scenePath = (RenderMode.active() == RenderMode.MODE_2D)
-            ? "assets://data/scenes/level_01.scene"
-            : "assets://data/scenes/scene_3d.scene";
+        String scenePath = (RenderMode.active() == RenderMode.MODE_2D) ? SCENE_2D : SCENE_3D;
         SceneSerializer.save(registry, scenePath, "Edited Scene");
+    }
+
+    /**
+     * Creates what the Create menu asked for and selects it. In 3D a cube is put on the
+     * ground, {@link #CREATE_DISTANCE} ahead of where the camera looks, snapped to whole units
+     * so it lines up with the grid; in 2D a quad is put where the camera is.
+     *
+     * @param what {@link com.aengine.editor.gui.EditorShell#CREATE_CUBE} or {@code CREATE_QUAD}
+     */
+    private void createEntity(String what) {
+        Camera camera = getActiveCamera();
+        if (camera == null) return;
+        Vector3f eye = camera.getPosition();
+        int created;
+        synchronized (physicsThread.getSyncLock()) {
+            if (RenderMode.active() == RenderMode.MODE_3D) {
+                double yaw = Math.toRadians(camera.getYaw());
+                float x = Math.round(eye.x + (float) Math.cos(yaw) * CREATE_DISTANCE);
+                float z = Math.round(eye.z + (float) Math.sin(yaw) * CREATE_DISTANCE);
+                // The ground's top is at its Y; a 1-unit entity's centre sits half a unit above.
+                float y = GROUND_POSITION.y + 0.5f;
+                if (com.aengine.editor.gui.EditorShell.CREATE_CUBE.equals(what)) {
+                    created = EntityFactory.createCube(registry, x, y, z);
+                } else {
+                    created = EntityFactory.createQuad(registry, x, y);
+                    registry.getComponent(created, TransformComponent.class).position.z = z;
+                }
+            } else {
+                created = EntityFactory.createQuad(registry, eye.x, eye.y);
+            }
+        }
+        EditorState.select(created);
+        Logger.info(Logger.System.CORE, "Created %s", EditorState.getEntityName(created));
     }
 
     /**

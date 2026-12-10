@@ -60,7 +60,7 @@ public class SceneLoader {
      *       {@code position}, {@code rotation} or {@code scale} under {@code "transform"}
      *       replaces the prefab's value.</li>
      *   <li><b>Inline</b> — {@code {"components": {...}}}, as written by the editor.
-     *       {@code TransformComponent}, {@code SpriteComponent}, {@code ScriptComponent},
+     *       {@code TransformComponent}, {@code SpriteComponent}, {@code MeshComponent}, {@code ScriptComponent},
      *       {@code ColliderComponent} and {@code RigidbodyComponent} are read; rigidbody
      *       velocity is not.</li>
      * </ul>
@@ -140,6 +140,12 @@ public class SceneLoader {
                     if (components.has("SpriteComponent")) {
                         activeRegistry.addComponent(entityId,
                             PrefabLoader.readSprite(components.getAsJsonObject("SpriteComponent")));
+                    }
+
+                    // Read MeshComponent, as a prefab's is read.
+                    if (components.has("MeshComponent")) {
+                        activeRegistry.addComponent(entityId,
+                            PrefabLoader.readMesh(components.getAsJsonObject("MeshComponent")));
                     }
 
                     // Read ScriptComponent

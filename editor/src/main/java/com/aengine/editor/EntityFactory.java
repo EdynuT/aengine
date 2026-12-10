@@ -1,6 +1,7 @@
 package com.aengine.editor;
 
 import com.aengine.ecs.Registry;
+import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import org.joml.Vector3f;
@@ -9,9 +10,9 @@ import org.joml.Vector4f;
 /**
  * Convenience factory for runtime entity creation inside the editor.
  *
- * <p>Every entity gets a {@link TransformComponent} (1×1×1 default scale) and a
- * {@link SpriteComponent} with a distinguishable solid colour so it is immediately
- * visible without a texture. The caller is responsible for holding the physics
+ * <p>Every entity gets a {@link TransformComponent} (1×1×1 default scale) and something to
+ * draw it — a {@link SpriteComponent} for a quad, a {@link MeshComponent} for a cube — with a
+ * distinguishable solid colour so it is immediately visible without a texture. The caller is responsible for holding the physics
  * sync-lock before invoking these methods if the physics thread is running.</p>
  */
 public final class EntityFactory {
@@ -56,14 +57,9 @@ public final class EntityFactory {
     // =========================================================================
 
     /**
-     * Creates a coloured 1×1×1 cube at {@code (x, y, z)} — intended for 3D mode.
-     *
-     * <p>The active {@code RenderMode} decides how this entity is drawn: in
-     * {@code MODE_3D} the render loop dispatches it to {@code Renderer3D.drawCube} as a
-     * real volumetric mesh; in {@code MODE_2D} it falls back to a flat quad exactly like
-     * {@link #createQuad}. The mesh path currently ignores {@link SpriteComponent#texture}
-     * (solid colour only) — textured cubes require UV coordinates on the cube mesh, not
-     * yet implemented.</p>
+     * Creates a coloured, lit 1×1×1 cube at {@code (x, y, z)}: a transform and a
+     * {@link MeshComponent} naming the built-in cube, and the display name
+     * {@code "Cube #<id>"}. Only the 3D renderer draws meshes, so in 2D it is not seen.
      *
      * @param registry the world to create it in
      * @param x        world X
@@ -78,8 +74,7 @@ public final class EntityFactory {
         t.scale.set(1.0f, 1.0f, 1.0f);
         registry.addComponent(id, t);
 
-        SpriteComponent s = new SpriteComponent(new Vector4f(COLOR_CUBE));
-        registry.addComponent(id, s);
+        registry.addComponent(id, new MeshComponent(MeshComponent.CUBE, COLOR_CUBE));
 
         EditorState.setEntityName(id, "Cube #" + id);
         return id;

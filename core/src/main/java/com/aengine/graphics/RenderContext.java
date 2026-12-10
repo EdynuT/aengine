@@ -83,6 +83,25 @@ public class RenderContext {
     }
 
     /**
+     * Uploads a static mesh: vertices and indices given once, drawn many times.
+     *
+     * @param vertices interleaved vertex data, laid out as {@code layout} says
+     * @param indices  three per triangle, counter-clockwise seen from the front
+     * @param layout   the attributes of one vertex, in shader-location order
+     * @return the mesh, for the active graphics API
+     */
+    public static MeshAPI createMesh(float[] vertices, int[] indices, VertexAttribute[] layout) {
+        switch (activeAPI) {
+            case OPENGL: return new com.aengine.graphics.opengl.OpenGLMesh(vertices, indices, layout);
+            case VULKAN:
+                throw new UnsupportedOperationException("Vulkan Mesh implementation not implemented yet.");
+            case DIRECTX12:
+                throw new UnsupportedOperationException("DirectX 12 Mesh implementation not implemented yet.");
+            default: throw new IllegalStateException("Unknown Graphics API target.");
+        }
+    }
+
+    /**
      * Compiles and links a shader from two classpath resources.
      *
      * @param vertexPath   classpath path of the vertex shader, e.g. {@code "/shaders/opengl/texture.vert"}

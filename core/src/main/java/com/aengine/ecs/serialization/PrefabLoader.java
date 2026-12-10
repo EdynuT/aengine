@@ -3,6 +3,7 @@ package com.aengine.ecs.serialization;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.ecs.components.SpriteComponent;
+import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.ColliderComponent;
 import com.aengine.ecs.components.ColliderType;
 import com.aengine.ecs.components.RigidbodyComponent;
@@ -92,6 +93,11 @@ public class PrefabLoader {
                     activeRegistry.addComponent(entityId, readSprite(components.getAsJsonObject("SpriteComponent")));
                 }
                 
+                // Parse Mesh
+                if (components.has("MeshComponent")) {
+                    activeRegistry.addComponent(entityId, readMesh(components.getAsJsonObject("MeshComponent")));
+                }
+
                 // Parse Collider
                 if (components.has("ColliderComponent")) {
                     JsonObject colData = components.getAsJsonObject("ColliderComponent");
@@ -165,6 +171,23 @@ public class PrefabLoader {
             sprite.color.w = colorArray.get(3).getAsFloat();
         }
         return sprite;
+    }
+
+    /**
+     * A mesh from its JSON — {@code "mesh"} and {@code "color"}, both optional — as a prefab
+     * and a scene saved by the editor write it. Without {@code "mesh"} it is the cube.
+     */
+    static MeshComponent readMesh(JsonObject meshData) {
+        MeshComponent mesh = new MeshComponent();
+        if (meshData.has("mesh")) {
+            mesh.mesh = meshData.get("mesh").getAsString();
+        }
+        if (meshData.has("color")) {
+            JsonArray colorArray = meshData.getAsJsonArray("color");
+            mesh.color.set(colorArray.get(0).getAsFloat(), colorArray.get(1).getAsFloat(),
+                           colorArray.get(2).getAsFloat(), colorArray.get(3).getAsFloat());
+        }
+        return mesh;
     }
 
     private static void fillVector3(JsonObject source, String key, Vector3f targetVector) {

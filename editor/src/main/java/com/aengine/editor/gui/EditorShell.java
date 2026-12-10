@@ -10,6 +10,7 @@ import com.aengine.aegis.AegisTree;
 import com.aengine.aegis.AegisWidgets;
 import com.aengine.core.Input;
 import com.aengine.core.Keys;
+import com.aengine.core.RenderMode;
 import com.aengine.core.Window;
 import com.aengine.editor.UndoHistory;
 import com.aengine.utils.Logger;
@@ -116,6 +117,8 @@ public final class EditorShell {
     // Widgets the editor acts on.
     private final int menuItemSaveScene;
     private final int menuItemQuit;
+    /** Create: a cube (3D only) and a quad. */
+    private final int menuItemCreateCube, menuItemCreateQuad;
     private final int surfaceScene;
     private final int toggleSelect, toggleMove, toggleRotate, toggleScale;
     private final int togglePlay, togglePause, buttonStop;
@@ -138,6 +141,8 @@ public final class EditorShell {
     private boolean saveAsked;
     private boolean quitAsked;
     private boolean playAsked, stopAsked;
+    /** What Create asked for this frame: {@link #CREATE_CUBE}, {@link #CREATE_QUAD}, or null. */
+    private String createAsked;
     private boolean escapeInViewport;
     private boolean viewportPressed;
     private float pressNdcX, pressNdcY;
@@ -186,6 +191,13 @@ public final class EditorShell {
         int menuEdit = ae.menu(menuBarMain, "menuEdit", "Edit");
         menuItemUndo = ae.menuItem(menuEdit, "menuItemUndo", "Undo", "Ctrl+Z");
         menuItemRedo = ae.menuItem(menuEdit, "menuItemRedo", "Redo", "Ctrl+Y");
+
+        // Create: new entities, put in front of the camera. A cube is a mesh, which only the
+        // 3D renderer draws, so in 2D its item is there but disabled.
+        int menuCreate = ae.menu(menuBarMain, "menuCreate", "Create");
+        menuItemCreateCube = ae.menuItem(menuCreate, "menuItemCreateCube", "Cube");
+        menuItemCreateQuad = ae.menuItem(menuCreate, "menuItemCreateQuad", "Quad");
+        ae.setEnabled(menuItemCreateCube, RenderMode.active() == RenderMode.MODE_3D);
 
         menuView = ae.menu(menuBarMain, "menuView", "View");
         menuItemDocks[0] = ae.menuCheckItem(menuView, "menuItemHierarchy", "Hierarchy");
@@ -651,6 +663,7 @@ public final class EditorShell {
         quitAsked = false;
         playAsked = false;
         stopAsked = false;
+        createAsked = null;
         escapeInViewport = false;
         viewportPressed = false;
         viewportWheel = 0.0f;
@@ -732,6 +745,8 @@ public final class EditorShell {
 
         if (ae.wasActivated(menuItemSaveScene)) saveAsked = true;
         if (ae.wasActivated(menuItemQuit))      quitAsked = true;
+        if (ae.wasActivated(menuItemCreateCube)) createAsked = CREATE_CUBE;
+        if (ae.wasActivated(menuItemCreateQuad)) createAsked = CREATE_QUAD;
 
         // View: a dock's item closes it or opens it again; the item has already flipped.
         for (int i = 0; i < DOCKS.length; i++) {
@@ -831,6 +846,18 @@ public final class EditorShell {
     /** @return whether Save scene was asked for this frame, from the menu or Ctrl+S */
     public boolean saveAsked() { return saveAsked; }
 
+    /** {@link #createAsked()}'s answer for Create &gt; Cube. */
+    public static final String CREATE_CUBE = "cube";
+
+    /** {@link #createAsked()}'s answer for Create &gt; Quad. */
+    public static final String CREATE_QUAD = "quad";
+
+    /**
+     * @return what Create asked for this frame — {@link #CREATE_CUBE} or {@link #CREATE_QUAD} —
+     *         or null when nothing was asked
+     */
+    public String createAsked() { return createAsked; }
+
     /** @return whether Play was pressed this frame, to start the scene */
     public boolean playAsked() { return playAsked; }
 
@@ -857,6 +884,9 @@ public final class EditorShell {
         ae.setChecked(togglePause, playing && paused);
         ae.setEnabled(togglePause, playing);
         ae.setEnabled(buttonStop, playing);
+        // What is created while the scene plays would vanish at Stop, with the rest of the play.
+        ae.setEnabled(menuItemCreateCube, !playing && RenderMode.active() == RenderMode.MODE_3D);
+        ae.setEnabled(menuItemCreateQuad, !playing);
     }
 
     /**
