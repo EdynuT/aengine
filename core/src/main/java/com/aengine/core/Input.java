@@ -308,6 +308,25 @@ public class Input {
     }
 
     /**
+     * Moves the cursor to a point of the window's content area, as an interface does to wrap
+     * it around while something is dragged. The move is not counted as movement:
+     * {@link #getMouseDeltaX()} and {@link #getMouseDeltaY()} do not see the jump.
+     *
+     * <p>Wayland does not let a program move the cursor, so there it stays where it is.</p>
+     *
+     * @param x where, from the left edge, in GLFW screen coordinates as {@link #getMouseX()}
+     * @param y where, from the top edge
+     */
+    public static void setMousePosition(double x, double y) {
+        if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) return;
+        glfwSetCursorPos(activeWindowHandle, x, y);
+        mouseX = x;
+        mouseY = y;
+        lastMouseX = x;
+        lastMouseY = y;
+    }
+
+    /**
      * Returns the cursor's horizontal position, measured from the left edge of the window's
      * content area. The units are GLFW screen coordinates, which on a scaled display may
      * differ from framebuffer pixels.

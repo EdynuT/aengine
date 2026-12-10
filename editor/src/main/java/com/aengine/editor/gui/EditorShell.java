@@ -124,6 +124,9 @@ public final class EditorShell {
      * {@code itemEntity[i]}; and what the user chose in it this frame.
      */
     private final int treeScene;
+
+    /** The Inspector dock: the selected entity's fields. */
+    private final InspectorPanel inspector;
     private int[] itemEntity = new int[64];
     private int itemCount;
     private boolean hierarchyChanged;
@@ -288,7 +291,7 @@ public final class EditorShell {
         emptyDock(screens, "assets",    "Assets");
         emptyDock(screens, "console",   "Console");
         emptyDock(screens, "output",    "Output");
-        emptyDock(screens, "inspector", "Inspector");
+        inspector = new InspectorPanel(screens, ae, layout, tree);
 
         // Viewport: a surface showing the scene, filling the panel. A press on it focuses it,
         // and while it has focus the camera takes the keys.
@@ -762,9 +765,14 @@ public final class EditorShell {
         }
 
         ae.update(root);
+        // A drag that reached the window's edge wraps the pointer round to the other side.
+        if (ae.pointerWarpAsked()) {
+            Input.setMousePosition(ae.pointerWarpX() / toUnits, ae.pointerWarpY() / toUnits);
+        }
 
         if (ae.wasActivated(menuItemSaveScene)) saveAsked = true;
         if (ae.wasActivated(menuItemQuit))      quitAsked = true;
+        inspector.readChanges();
         if (ae.wasChanged(treeScene)) {
             int item = ae.selectedTreeItem(treeScene);
             hierarchyChoice = item == AegisWidgets.NO_ITEM ? -1 : itemEntity[item];
@@ -900,6 +908,26 @@ public final class EditorShell {
         }
         if (ae.selectedTreeItem(treeScene) != item) ae.selectTreeItem(treeScene, item);
     }
+
+    /**
+     * Shows the selected entity in the inspector — call every frame, before {@link #frame} —
+     * or, with {@code entity} -1, that nothing is selected.
+     *
+     * @param entity   the selected entity, or -1
+     * @param name     its name
+     * @param position its position, or null if it has no transform
+     * @param rotation its rotation in degrees
+     * @param scale    its scale
+     * @param color    its colour, or null if it has none
+     */
+    public void showInspector(int entity, String name, org.joml.Vector3f position, org.joml.Vector3f rotation,
+                              org.joml.Vector3f scale, org.joml.Vector4f color) {
+        inspector.show(entity, name, position, rotation, scale);
+        inspector.showColor(color);
+    }
+
+    /** @return the inspector, to read after {@link #frame} what the user changed in it */
+    public InspectorPanel inspector() { return inspector; }
 
     /** @return whether the user chose an entity in the hierarchy this frame; see {@link #hierarchyChoice()} */
     public boolean hierarchyChanged() { return hierarchyChanged; }

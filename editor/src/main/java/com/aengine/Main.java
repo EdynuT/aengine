@@ -23,6 +23,7 @@ import com.aengine.ecs.systems.PhysicsSystem;
 import com.aengine.ecs.systems.ScriptSystem;
 import com.aengine.editor.EditorState;
 import com.aengine.editor.EntityFactory;
+import com.aengine.editor.InspectorEdit;
 import com.aengine.editor.MoveEntityEdit;
 import com.aengine.editor.UndoHistory;
 import com.aengine.editor.SceneSerializer;
@@ -391,7 +392,9 @@ public class Main extends Engine {
         // interface units, which on a screen scaled above 100 % are larger than a pixel.
         shell.showStats(FPSTracker.getCurrentFPS(), registry.getEntityCount());
         showHierarchy();
+        showInspector();
         shell.frame(getWindow().getWidth(), getWindow().getHeight(), sceneTexture);
+        applyInspector();
         // A choice in the hierarchy selects, as a click in the viewport does.
         if (shell.hierarchyChanged()) EditorState.select(shell.hierarchyChoice());
         setSceneSize(Math.round(shell.viewportWidth()  * shell.pixelScale()),
@@ -528,6 +531,64 @@ public class Main extends Engine {
         // Lower IDs first: the view's own order is not guaranteed, and the list must not jump.
         java.util.Arrays.sort(hierarchyIds, 0, hierarchyCount);
         shell.showScene(hierarchyIds, hierarchyCount, nameOf, EditorState.getSelectedEntity());
+    }
+
+    // =========================================================================
+    // Inspector — the selected entity's fields, shown and edited
+    // =========================================================================
+
+    /** Scratch values for an inspector change: the value before, and after. */
+    private final Vector3f inspectorBefore = new Vector3f(), inspectorAfter = new Vector3f();
+    private final Vector4f colorBefore = new Vector4f(), colorAfter = new Vector4f();
+
+    /** Hands the inspector the selected entity's values, or that nothing is selected. */
+    private void showInspector() {
+        synchronized (physicsThread.getSyncLock()) {
+            int selected = EditorState.getSelectedEntity();
+            TransformComponent t = selected == -1 ? null : registry.getComponent(selected, TransformComponent.class);
+            if (t == null) {
+                shell.showInspector(-1, null, null, null, null, null);
+                return;
+            }
+            NameComponent n = registry.getComponent(selected, NameComponent.class);
+            shell.showInspector(selected, n == null ? null : n.name, t.position, t.rotation, t.scale,
+                                InspectorEdit.colorOf(registry, selected));
+        }
+    }
+
+    /** Applies what the user changed in the inspector this frame, as an edit Undo takes back. */
+    private void applyInspector() {
+        var inspector = shell.inspector();
+        InspectorEdit.Field field = inspector.changed();
+        if (field == null) return;
+        int entity = inspector.entity();
+        synchronized (physicsThread.getSyncLock()) {
+            switch (field) {
+                case NAME -> {
+                    NameComponent n = registry.getComponent(entity, NameComponent.class);
+                    if (n == null) return;
+                    String before = n.name;
+                    n.name = inspector.name();
+                    history.record(new InspectorEdit(registry, entity, before, n.name));
+                }
+                case POSITION, ROTATION, SCALE -> {
+                    TransformComponent t = registry.getComponent(entity, TransformComponent.class);
+                    if (t == null) return;
+                    Vector3f target = field == InspectorEdit.Field.POSITION ? t.position
+                                    : field == InspectorEdit.Field.ROTATION ? t.rotation : t.scale;
+                    inspectorBefore.set(target);
+                    target.set(inspector.vector(field, inspectorAfter));
+                    history.record(new InspectorEdit(registry, entity, field, inspectorBefore, target));
+                }
+                case COLOR -> {
+                    Vector4f target = InspectorEdit.colorOf(registry, entity);
+                    if (target == null) return;
+                    colorBefore.set(target);
+                    target.set(inspector.color(colorAfter.set(target)));
+                    history.record(new InspectorEdit(registry, entity, colorBefore, target));
+                }
+            }
+        }
     }
 
     // =========================================================================
