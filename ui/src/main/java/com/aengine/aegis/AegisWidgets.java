@@ -4597,7 +4597,8 @@ public final class AegisWidgets {
         for (int up = tree.nodeUnder(root, tree.pointerX(), tree.pointerY()); up != AegisLayout.NONE;
              up = layout.parent(up)) {
             if (layout.isScrollable(up) && layout.scrollRange(up) > 0.0f) {
-                layout.setScrollOffset(up, layout.scrollOffset(up) - by);   // kept in range by the solve
+                float to = layout.scrollOffset(up) - by;
+                layout.setScrollOffset(up, Math.clamp(to, 0.0f, layout.scrollRange(up)));
                 return;
             }
         }
@@ -4657,7 +4658,8 @@ public final class AegisWidgets {
         for (int up = focused; up != AegisLayout.NONE; up = layout.parent(up)) {
             if (!layout.isContainer(up) || !layout.isScrollable(up) || layout.scrollRange(up) <= 0.0f) continue;
             float page = Math.max(line, scrollView(up) - line);
-            layout.setScrollOffset(up, layout.scrollOffset(up) + pendingPages * page);   // kept in range by the solve
+            float to = layout.scrollOffset(up) + pendingPages * page;
+            layout.setScrollOffset(up, Math.clamp(to, 0.0f, layout.scrollRange(up)));
             return;
         }
     }
@@ -4686,7 +4688,9 @@ public final class AegisWidgets {
     /** Where a scroll bar starts, along the way its pane scrolls. */
     private float barStart(int node) {
         float range = layout.scrollRange(node);
-        float t = range > 0.0f ? layout.scrollOffset(node) / range : 0.0f;
+        // The offset may be past the range until the next solve brings it back — a wheel turned
+        // on at the end — and the thumb must not leave its track meanwhile.
+        float t = range > 0.0f ? Math.clamp(layout.scrollOffset(node) / range, 0.0f, 1.0f) : 0.0f;
         return scrollViewStart(node) + (scrollView(node) - barLength(node)) * t;
     }
 

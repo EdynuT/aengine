@@ -302,6 +302,25 @@ class AegisWidgetsTest {
     }
 
     @Test
+    void theWheelPastTheEndLeavesTheOffsetAtTheEnd() {
+        int pane = layout.column(shell.root);
+        layout.setSize(pane, 300.0f, 100.0f);
+        layout.setScrollable(pane, true);
+        for (int i = 0; i < 20; i++) ae.label(pane, "labelLine" + i, "Line " + i);
+        shell.frame();
+        shell.pointerOn(pane);
+        for (int i = 0; i < 30; i++) {          // far more notches than it takes to reach the end
+            ae.scroll(-1.0f);
+            shell.frame();
+            assertTrue(layout.scrollOffset(pane) <= layout.scrollRange(pane), "never past the end, not even for a frame");
+        }
+        assertEquals(layout.scrollRange(pane), layout.scrollOffset(pane));
+        ae.scroll(1.0f);
+        shell.frame();
+        assertTrue(layout.scrollOffset(pane) < layout.scrollRange(pane), "one notch back moves at once");
+    }
+
+    @Test
     void aSpinnerStepsByKeysWithinItsRange() {
         int count = ae.spinner(shell.root, "spinnerCount", 0.0f, 10.0f, 5.0f, 1.0f);
         assertEquals("5", ae.text(count).toString());
