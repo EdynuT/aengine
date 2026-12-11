@@ -37,4 +37,16 @@ class RegistryTest {
         registry.destroyEntity(a);
         assertEquals(a, registry.createEntity());
     }
+
+    @Test
+    void theLowestDestroyedIdIsReusedFirst() {
+        Registry registry = new Registry();
+        int a = registry.createEntity(), b = registry.createEntity(), c = registry.createEntity();
+        registry.destroyEntity(a);
+        registry.destroyEntity(b);
+        registry.destroyEntity(c);
+        assertEquals(a, registry.createEntity());
+        assertEquals(b, registry.createEntity());
+        assertEquals(c, registry.createEntity());
+    }
 }

@@ -5,6 +5,8 @@ import com.aengine.ecs.components.ColliderComponent;
 import com.aengine.ecs.components.ScriptComponent;
 import com.aengine.ecs.components.RigidbodyComponent;
 import com.aengine.ecs.components.SpriteComponent;
+import com.aengine.ecs.components.MeshComponent;
+import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.utils.FileSystem;
 import com.aengine.utils.Logger;
@@ -20,9 +22,9 @@ import java.io.IOException;
  * Serialises the live ECS state back to the scene JSON format understood by
  * {@link com.aengine.ecs.serialization.SceneLoader}.
  *
- * <p>Only entities that possess both a {@link TransformComponent} and a
- * {@link SpriteComponent} are written out — camera entities and other
- * infrastructure entities are intentionally excluded.</p>
+ * <p>Only entities that possess a {@link TransformComponent} and a
+ * {@link SpriteComponent} or a {@link MeshComponent} are written out — camera
+ * entities and other infrastructure entities are intentionally excluded.</p>
  *
  * <p>Entities are written as inline component blocks (not prefab references)
  * to preserve any runtime mutations (colour changes, texture assignments, etc.)
@@ -42,9 +44,8 @@ public final class SceneSerializer {
     /**
      * Serializes the ECS state directly into a memory JSON Object. Used for RAM backups.
      *
-     * <p>Each entity is written inline with its transform, sprite, collider, script and
-     * rigidbody (without velocity). Note that {@code SceneLoader} does not read the sprite
-     * back yet — see {@code docs/KNOWN_ISSUES.md}, item 1.</p>
+     * <p>Each entity with a transform and a sprite or a mesh is written inline with its
+     * name, transform, sprite, mesh, collider, script and rigidbody (without velocity).</p>
      *
      * @param registry  the world to write
      * @param sceneName the value of the scene's {@code "name"}
@@ -56,9 +57,12 @@ public final class SceneSerializer {
 
         JsonArray entities = new JsonArray();
 
-        var view = registry.getEntitiesWith(TransformComponent.class, SpriteComponent.class);
+        // Entities that are drawn: a transform and a sprite or a mesh. Cameras and the like are not scene content.
+        var view = registry.getEntitiesWith(TransformComponent.class);
         for (int i = 0; i < view.size(); i++) {
             int entityId = view.get(i);
+            if (!registry.hasComponent(entityId, SpriteComponent.class)
+                    && !registry.hasComponent(entityId, MeshComponent.class)) continue;
             JsonObject entityObj = new JsonObject();
             JsonObject components = new JsonObject();
 
@@ -81,6 +85,23 @@ public final class SceneSerializer {
                 }
                 sObj.add("color", toArray(s.color.x, s.color.y, s.color.z, s.color.w));
                 components.add("SpriteComponent", sObj);
+            }
+
+            // --- NameComponent ---
+            NameComponent n = registry.getComponent(entityId, NameComponent.class);
+            if (n != null) {
+                JsonObject nObj = new JsonObject();
+                nObj.addProperty("name", n.name);
+                components.add("NameComponent", nObj);
+            }
+
+            // --- MeshComponent ---
+            MeshComponent m = registry.getComponent(entityId, MeshComponent.class);
+            if (m != null) {
+                JsonObject mObj = new JsonObject();
+                mObj.addProperty("mesh", m.mesh);
+                mObj.add("color", toArray(m.color.x, m.color.y, m.color.z, m.color.w));
+                components.add("MeshComponent", mObj);
             }
 
             // --- ColliderComponent ---

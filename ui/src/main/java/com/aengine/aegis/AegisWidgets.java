@@ -366,6 +366,36 @@ public final class AegisWidgets {
     private int  spinHeld;
     private long spinNextAt;
 
+    /**
+     * Spinners whose number is dragged, as Blender's are: {@link #setSpinnerDraggable}. While
+     * one is pressed, where the press began and the value then; and whether the pointer has
+     * moved far enough for the press to be a drag rather than a click.
+     */
+    private final boolean[] spinnerDraggable;
+    /** Sliders that do not draw their value: {@link #setSliderShowsValue}. */
+    private final boolean[] sliderHidesValue;
+    private float spinDragStartValue;
+    private boolean spinDragging;
+    /**
+     * A drag counts the pointer's movement frame by frame — {@link #spinDragMoved} — rather
+     * than its distance from where it began, so the pointer can be wrapped around the window
+     * without the value jumping. Where it was last frame; and a wrap asked for, still to be
+     * seen: where the pointer was before it and where it was sent.
+     */
+    private float spinDragMoved, spinDragLastX;
+    private boolean warpAsked, warpPending;
+    private float warpX, warpY, warpFromX;
+    /** Spinners whose value goes round, as an angle does: {@link #setSpinnerWraps}. */
+    private final boolean[] spinnerWraps;
+
+    /** How near the window's edge the pointer is wrapped to the other side, during a drag. */
+    private static final float WARP_EDGE = 2.0f;
+
+    /** How far the pointer must move before a press on a draggable spinner is a drag, in pixels. */
+    private static final float SPIN_DRAG_THRESHOLD = 3.0f;
+    /** How far the pointer moves for one step of a dragged spinner, in pixels. */
+    private static final float SPIN_DRAG_PIXELS_PER_STEP = 4.0f;
+
     /** One arrow or mark, written here to be measured and drawn without making a String. */
     private final StringBuilder arrowText = new StringBuilder(2);
 
@@ -498,6 +528,9 @@ public final class AegisWidgets {
         this.sliderMax   = new float[capacity];
         this.sliderStep  = new float[capacity];
         this.spinnerDecimals = new int[capacity];
+        this.spinnerDraggable = new boolean[capacity];
+        this.spinnerWraps = new boolean[capacity];
+        this.sliderHidesValue = new boolean[capacity];
         this.tabsOf          = new TabSet[capacity];
         this.itemsOf         = new TreeItems[capacity];
         this.tooltip         = new String[capacity];
@@ -1017,6 +1050,7 @@ public final class AegisWidgets {
         sliderMax[node]   = max;
         sliderStep[node]  = (max - min) / 100.0f;
         sliderValue[node] = clamp(value, min, max);
+        sliderHidesValue[node] = false;
         styleOf[node]     = null;
         fitToContent(node);
         return node;
@@ -1085,6 +1119,8 @@ public final class AegisWidgets {
             decimals++;
         }
         spinnerDecimals[node] = decimals;
+        spinnerDraggable[node] = false;
+        spinnerWraps[node] = false;
         sliderValue[node] = rounded(node, clamp(value, min, max));
         writeSpinnerText(node);
         return node;
@@ -1100,14 +1136,14 @@ public final class AegisWidgets {
     public float spinnerValue(int node) { return sliderValue[node]; }
 
     /**
-     * Sets a spinner's value from code, clamped to its range, and shows it. Not reported by
+     * Sets a spinner's value from code, brought into its range (clamped, or taken round for one that wraps), and shows it. Not reported by
      * {@link #wasChanged}.
      *
      * @param node  the spinner
      * @param value the new value
      */
     public void setSpinnerValue(int node, float value) {
-        sliderValue[node] = rounded(node, clamp(value, sliderMin[node], sliderMax[node]));
+        sliderValue[node] = rounded(node, inRange(node, value));
         writeSpinnerText(node);
     }
 
@@ -1122,6 +1158,83 @@ public final class AegisWidgets {
         sliderValue[node] = rounded(node, sliderValue[node]);
         writeSpinnerText(node);
     }
+
+    /**
+     * Whether a slider draws its value, rounded, at its right — as it does by default. Without
+     * it the track runs the slider's whole width: for a slider whose value is shown elsewhere,
+     * as by a spinner beside it.
+     *
+     * @param node  the slider
+     * @param shows whether it draws its value
+     */
+    public void setSliderShowsValue(int node, boolean shows) {
+        sliderHidesValue[node] = !shows;
+    }
+
+    /**
+     * Lets a spinner's number be dragged, as in Blender: pressing on the number and moving the
+     * pointer left or right takes the value down or up, a step for every
+     * {@value #SPIN_DRAG_PIXELS_PER_STEP} pixels, for as long as the press lasts — even with the
+     * pointer outside the spinner. A press that does not move
+     * {@value #SPIN_DRAG_THRESHOLD} pixels is a click, which goes on to type in the number
+     * as before; the arrows step as before. A drag ends without focus, so the next key is not
+     * typed into the number.
+     *
+     * <p>The pointer never runs out of room: when it reaches an edge of the window during a
+     * drag, it is sent to the opposite edge — the left to the right at the same height, the
+     * top to the bottom at the same x — and the drag carries on. The host moves the pointer:
+     * see {@link #pointerWarpAsked()}.</p>
+     *
+     * @param node      the spinner
+     * @param draggable whether its number is dragged
+     */
+    public void setSpinnerDraggable(int node, boolean draggable) {
+        spinnerDraggable[node] = draggable;
+    }
+
+    /**
+     * Makes a spinner's value go round instead of stopping at its ends, as an angle does:
+     * past the most it can be it comes back from the least, and the other way. The range is
+     * taken as a circle with the least left out — from -180 to 180 it runs 179, 180, -179 —
+     * so the two ends, the same point of the circle, show as one.
+     *
+     * @param node  the spinner
+     * @param wraps whether its value goes round
+     */
+    public void setSpinnerWraps(int node, boolean wraps) {
+        spinnerWraps[node] = wraps;
+        sliderValue[node] = rounded(node, inRange(node, sliderValue[node]));
+        writeSpinnerText(node);
+    }
+
+    /**
+     * A value brought into a spinner's range: clamped, or for a spinner that wraps, taken
+     * round its circle into (min, max].
+     */
+    private float inRange(int node, float value) {
+        float min = sliderMin[node], max = sliderMax[node];
+        if (!spinnerWraps[node]) return clamp(value, min, max);
+        float span = max - min;
+        if (span <= 0.0f) return max;
+        float back = (max - value) % span;
+        if (back < 0.0f) back += span;
+        return max - back;
+    }
+
+    /**
+     * Whether a drag asked, this frame, for the pointer to be moved — to wrap it around the
+     * window, see {@link #setSpinnerDraggable}. The host moves it there, in its own units,
+     * after {@link #update}; a host that cannot simply leaves it, and the drag goes on.
+     *
+     * @return {@code true} in the frame the move is asked for
+     */
+    public boolean pointerWarpAsked() { return warpAsked; }
+
+    /** @return where the pointer is to be moved, X in interface units, when {@link #pointerWarpAsked()} */
+    public float pointerWarpX() { return warpX; }
+
+    /** @return where the pointer is to be moved, Y in interface units, when {@link #pointerWarpAsked()} */
+    public float pointerWarpY() { return warpY; }
 
     /** A value brought to the decimals a spinner keeps, so stepping by 0.1 ten times is exactly 1. */
     private float rounded(int node, float value) {
@@ -1152,6 +1265,56 @@ public final class AegisWidgets {
     }
 
     /**
+     * One frame of a press on a draggable spinner's number: at the press, where it began;
+     * once the pointer has moved past the threshold, the value follows it.
+     */
+    private void dragSpinner(int node, boolean freshPress) {
+        float x = tree.pointerX(), y = tree.pointerY();
+        if (freshPress) {
+            spinDragStartValue = sliderValue[node];
+            spinDragMoved = 0.0f;
+            spinDragLastX = x;
+            spinDragging = false;
+            warpPending = false;
+            return;
+        }
+        // A wrap asked for last frame: if the pointer went, it starts again from where it was
+        // sent; if the host could not move it, from where it was.
+        if (warpPending) {
+            warpPending = false;
+            spinDragLastX = Math.abs(x - warpX) < Math.abs(x - warpFromX) ? warpX : warpFromX;
+        }
+        spinDragMoved += x - spinDragLastX;
+        spinDragLastX = x;
+        if (!spinDragging && Math.abs(spinDragMoved) < SPIN_DRAG_THRESHOLD) return;
+        spinDragging = true;
+
+        float steps = (int) (spinDragMoved / SPIN_DRAG_PIXELS_PER_STEP);   // towards zero: the same both ways
+        float value = rounded(node, inRange(node, spinDragStartValue + steps * sliderStep[node]));
+        if (value != sliderValue[node]) {
+            sliderValue[node] = value;
+            writeSpinnerText(node);
+            changed = node;
+        }
+
+        // At an edge of the window, the pointer goes round to the opposite one.
+        float left = layout.x(lastRoot), top = layout.y(lastRoot);
+        float right = left + layout.width(lastRoot), bottom = top + layout.height(lastRoot);
+        float toX = x, toY = y;
+        if (x <= left + WARP_EDGE)   toX = right - WARP_EDGE - 1.0f;
+        if (x >= right - WARP_EDGE)  toX = left + WARP_EDGE + 1.0f;
+        if (y <= top + WARP_EDGE)    toY = bottom - WARP_EDGE - 1.0f;
+        if (y >= bottom - WARP_EDGE) toY = top + WARP_EDGE + 1.0f;
+        if (toX != x || toY != y) {
+            warpAsked = true;
+            warpPending = true;
+            warpX = toX;
+            warpY = toY;
+            warpFromX = x;
+        }
+    }
+
+    /**
      * Makes what is typed in a spinner its value: a number is clamped to the range and brought
      * to the spinner's decimals; anything else is dropped. Either way the field then shows the
      * value. Returns whether the value changed.
@@ -1161,7 +1324,7 @@ public final class AegisWidgets {
         try {
             float typed = Float.parseFloat(fieldText[node].toString().replace(',', '.'));
             if (!Float.isNaN(typed)) {
-                sliderValue[node] = rounded(node, clamp(typed, sliderMin[node], sliderMax[node]));
+                sliderValue[node] = rounded(node, inRange(node, typed));
             }
         } catch (NumberFormatException notANumber) {
             // The last value stays.
@@ -1178,7 +1341,7 @@ public final class AegisWidgets {
         commitSpinner(node);
         float before = sliderValue[node];
         sliderValue[node] = rounded(node,
-            clamp(before + steps * sliderStep[node], sliderMin[node], sliderMax[node]));
+            inRange(node, before + steps * sliderStep[node]));
         writeSpinnerText(node);
         anchor[node] = 0;                   // the number selected, so typing replaces it
         if (sliderValue[node] != before) stepped = node;
@@ -1864,6 +2027,38 @@ public final class AegisWidgets {
      * @return its text
      */
     public String treeItemText(int treeView, int item) { return itemsOf[treeView].text[item]; }
+
+    /**
+     * Changes what an item says, as when the entity it stands for is renamed. The item keeps
+     * its place, its children and whether it is open or selected.
+     *
+     * @param treeView the tree
+     * @param item     the item, as {@link #addTreeItem} returned it
+     * @param text     what it says now
+     */
+    public void setTreeItemText(int treeView, int item, String text) {
+        TreeItems t = itemsOf[treeView];
+        if (text.equals(t.text[item])) return;
+        t.text[item] = text;
+        if (isShown(t, item)) fitToContent(treeView);   // a longer name may need a wider tree
+    }
+
+    /**
+     * Removes every item, so the tree can be filled again — as a scene's hierarchy is when
+     * the scene changes. Nothing is selected afterwards, and the handles of the items removed
+     * mean nothing any more: the next {@link #addTreeItem} starts again from the first.
+     *
+     * @param treeView the tree
+     */
+    public void clearTreeItems(int treeView) {
+        TreeItems t = itemsOf[treeView];
+        Arrays.fill(t.text, 0, t.count, null);   // let the strings go
+        t.count = 0;
+        t.firstTop = NO_ITEM;
+        t.lastTop = NO_ITEM;
+        t.selected = NO_ITEM;
+        fitToContent(treeView);
+    }
 
     /**
      * The item a tree item was added under.
@@ -3950,6 +4145,7 @@ public final class AegisWidgets {
         activated = AegisLayout.NONE;
         changed   = AegisLayout.NONE;
         activatedByKeyboard = false;
+        warpAsked = false;
 
         // Text was edited as the keys arrived; this frame reports it. Typing in a spinner is
         // not a change yet — its value is, once confirmed — but a step by a key is.
@@ -4080,11 +4276,20 @@ public final class AegisWidgets {
             onArrows = spinHeld != 0;
             if (stepped != AegisLayout.NONE) changed = stepped;
             stepped = AegisLayout.NONE;
+            if (!onArrows && spinnerDraggable[pressed]) dragSpinner(pressed, pressed != lastPressed);
         } else {
             spinHeld = 0;
         }
+        // The press on a dragged spinner is over: it shows its value and lets focus go.
+        if (spinDragging && pressed != lastPressed) {
+            spinDragging = false;
+            if (lastPressed != AegisLayout.NONE && kind[lastPressed] == SPINNER) {
+                writeSpinnerText(lastPressed);
+                if (tree.focused() == lastPressed) tree.focus(AegisLayout.NONE);
+            }
+        }
 
-        if (isText(pressed) && !onArrows) {
+        if (isText(pressed) && !onArrows && !spinDragging) {
             boolean freshPress = pressed != lastPressed;
             int at = caretAt(pressed, tree.pointerX(), tree.pointerY());
             if (freshPress || at != caret[pressed]) {
@@ -4184,8 +4389,8 @@ public final class AegisWidgets {
 
     /** Where the thumb's centre sits at the maximum. */
     private float sliderTrackRight(int node) {
-        return layout.x(node) + layout.width(node)
-             - styleOf(node).sliderValueWidth - styleOf(node).sliderGap - styleOf(node).sliderThumbSize * 0.5f;
+        float valueRoom = sliderHidesValue[node] ? 0.0f : styleOf(node).sliderValueWidth + styleOf(node).sliderGap;
+        return layout.x(node) + layout.width(node) - valueRoom - styleOf(node).sliderThumbSize * 0.5f;
     }
 
     /** Where a text field's text starts, before scrolling: inside its left padding. */
@@ -4392,7 +4597,8 @@ public final class AegisWidgets {
         for (int up = tree.nodeUnder(root, tree.pointerX(), tree.pointerY()); up != AegisLayout.NONE;
              up = layout.parent(up)) {
             if (layout.isScrollable(up) && layout.scrollRange(up) > 0.0f) {
-                layout.setScrollOffset(up, layout.scrollOffset(up) - by);   // kept in range by the solve
+                float to = layout.scrollOffset(up) - by;
+                layout.setScrollOffset(up, Math.clamp(to, 0.0f, layout.scrollRange(up)));
                 return;
             }
         }
@@ -4452,7 +4658,8 @@ public final class AegisWidgets {
         for (int up = focused; up != AegisLayout.NONE; up = layout.parent(up)) {
             if (!layout.isContainer(up) || !layout.isScrollable(up) || layout.scrollRange(up) <= 0.0f) continue;
             float page = Math.max(line, scrollView(up) - line);
-            layout.setScrollOffset(up, layout.scrollOffset(up) + pendingPages * page);   // kept in range by the solve
+            float to = layout.scrollOffset(up) + pendingPages * page;
+            layout.setScrollOffset(up, Math.clamp(to, 0.0f, layout.scrollRange(up)));
             return;
         }
     }
@@ -4481,7 +4688,9 @@ public final class AegisWidgets {
     /** Where a scroll bar starts, along the way its pane scrolls. */
     private float barStart(int node) {
         float range = layout.scrollRange(node);
-        float t = range > 0.0f ? layout.scrollOffset(node) / range : 0.0f;
+        // The offset may be past the range until the next solve brings it back — a wheel turned
+        // on at the end — and the thumb must not leave its track meanwhile.
+        float t = range > 0.0f ? Math.clamp(layout.scrollOffset(node) / range, 0.0f, 1.0f) : 0.0f;
         return scrollViewStart(node) + (scrollView(node) - barLength(node)) * t;
     }
 
@@ -4857,12 +5066,14 @@ public final class AegisWidgets {
         // The value, rounded to a whole number and right-aligned in the room kept for it.
         // StringBuilder.append(int) writes digits into the reused builder without allocating;
         // String.format would allocate every frame, which §9 forbids in the frame loop.
-        valueText.setLength(0);
-        valueText.append(Math.round(sliderValue[node]));
-        float textW = aegis.measure(valueText);
-        float[] ink = style.sliderText;
-        aegis.addTextTop(x + w - textW, y + (h - aegis.lineHeight()) * 0.5f, valueText,
-            ink[0], ink[1], ink[2], ink[3]);
+        if (!sliderHidesValue[node]) {
+            valueText.setLength(0);
+            valueText.append(Math.round(sliderValue[node]));
+            float textW = aegis.measure(valueText);
+            float[] ink = style.sliderText;
+            aegis.addTextTop(x + w - textW, y + (h - aegis.lineHeight()) * 0.5f, valueText,
+                ink[0], ink[1], ink[2], ink[3]);
+        }
 
         if (tree.isFocused(node)) drawFocusRing(style, x, y, w, h, size * 0.5f);
     }

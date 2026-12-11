@@ -10,11 +10,14 @@ import com.aengine.aegis.AegisTree;
 import com.aengine.aegis.AegisWidgets;
 import com.aengine.core.Input;
 import com.aengine.core.Keys;
+import com.aengine.core.RenderMode;
 import com.aengine.core.Window;
 import com.aengine.editor.UndoHistory;
 import com.aengine.utils.Logger;
 
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.function.IntFunction;
 import java.util.List;
 
 /**
@@ -69,7 +72,7 @@ public final class EditorShell {
 
     /** Edit (4g): the scene's history, its two items, what they were last shown for, and whether the scene plays. */
     private final UndoHistory history;
-    private final int menuItemUndo, menuItemRedo;
+    private final int menuItemUndo, menuItemRedo, menuItemDelete;
     private int historyShown = -1;
     private boolean playing;
 
@@ -116,6 +119,21 @@ public final class EditorShell {
     // Widgets the editor acts on.
     private final int menuItemSaveScene;
     private final int menuItemQuit;
+    /**
+     * Hierarchy: the tree, and the entity each of its items stands for, item {@code i} being
+     * {@code itemEntity[i]}; and what the user chose in it this frame.
+     */
+    private final int treeScene;
+
+    /** The Inspector dock: the selected entity's fields. */
+    private final InspectorPanel inspector;
+    private int[] itemEntity = new int[64];
+    private int itemCount;
+    private boolean hierarchyChanged;
+    private int hierarchyChoice = -1;
+
+    /** Create: a cube (3D only) and a quad. */
+    private final int menuItemCreateCube, menuItemCreateQuad;
     private final int surfaceScene;
     private final int toggleSelect, toggleMove, toggleRotate, toggleScale;
     private final int togglePlay, togglePause, buttonStop;
@@ -138,6 +156,11 @@ public final class EditorShell {
     private boolean saveAsked;
     private boolean quitAsked;
     private boolean playAsked, stopAsked;
+    /** What Create asked for this frame: {@link #CREATE_CUBE}, {@link #CREATE_QUAD}, or null. */
+    private String createAsked;
+    private boolean deleteAsked;
+    /** Whether an entity is selected, for Delete: see {@link #showInspector}. */
+    private boolean entitySelected;
     private boolean escapeInViewport;
     private boolean viewportPressed;
     private float pressNdcX, pressNdcY;
@@ -186,6 +209,15 @@ public final class EditorShell {
         int menuEdit = ae.menu(menuBarMain, "menuEdit", "Edit");
         menuItemUndo = ae.menuItem(menuEdit, "menuItemUndo", "Undo", "Ctrl+Z");
         menuItemRedo = ae.menuItem(menuEdit, "menuItemRedo", "Redo", "Ctrl+Y");
+        // Delete: the selected entity, which undo puts back.
+        menuItemDelete = ae.menuItem(menuEdit, "menuItemDelete", "Delete", "Del");
+
+        // Create: new entities, put in front of the camera. A cube is a mesh, which only the
+        // 3D renderer draws, so in 2D its item is there but disabled.
+        int menuCreate = ae.menu(menuBarMain, "menuCreate", "Create");
+        menuItemCreateCube = ae.menuItem(menuCreate, "menuItemCreateCube", "Cube");
+        menuItemCreateQuad = ae.menuItem(menuCreate, "menuItemCreateQuad", "Quad");
+        ae.setEnabled(menuItemCreateCube, RenderMode.active() == RenderMode.MODE_3D);
 
         menuView = ae.menu(menuBarMain, "menuView", "View");
         menuItemDocks[0] = ae.menuCheckItem(menuView, "menuItemHierarchy", "Hierarchy");
@@ -252,12 +284,19 @@ public final class EditorShell {
         layout.setNodeName(spaceAfter, "boxSpaceAfter");
         layout.setGrow(spaceAfter, 1.0f);
 
-        // The docks. Empty for now, each showing its title on its tab.
-        emptyDock(screens, "hierarchy", "Hierarchy");
+        // The hierarchy: the scene's entities, in a tree that scrolls when they outgrow it.
+        int hierarchy = screens.columnPanel("hierarchy");
+        layout.setPadding(hierarchy, 4.0f);
+        layout.setAlignX(hierarchy, AegisLayout.Align.STRETCH);
+        layout.setScrollable(hierarchy, true);
+        screens.setPanelTitle("hierarchy", "Hierarchy");
+        treeScene = ae.treeView(hierarchy, "treeScene");
+
+        // The other docks. Empty for now, each showing its title on its tab.
         emptyDock(screens, "assets",    "Assets");
         emptyDock(screens, "console",   "Console");
         emptyDock(screens, "output",    "Output");
-        emptyDock(screens, "inspector", "Inspector");
+        inspector = new InspectorPanel(screens, ae, layout, tree);
 
         // Viewport: a surface showing the scene, filling the panel. A press on it focuses it,
         // and while it has focus the camera takes the keys.
@@ -651,6 +690,9 @@ public final class EditorShell {
         quitAsked = false;
         playAsked = false;
         stopAsked = false;
+        createAsked = null;
+        deleteAsked = false;
+        hierarchyChanged = false;
         escapeInViewport = false;
         viewportPressed = false;
         viewportWheel = 0.0f;
@@ -720,6 +762,12 @@ public final class EditorShell {
                         if (!playing) { if (redo) history.redo(); else history.undo(); }
                         continue;
                     }
+                    // Delete takes the selected entity away — unless something is being typed
+                    // into, where it deletes a character.
+                    if (key == Keys.DELETE && mods == 0 && !ae.isTyping() && !ae.isAnyOverlayOpen()) {
+                        if (!playing && entitySelected) deleteAsked = true;
+                        continue;
+                    }
                     if (key == Keys.ESCAPE && viewportHadFocus) escapeInViewport = true;
                     ae.key(key, mods, false);
                 }
@@ -729,9 +777,21 @@ public final class EditorShell {
         }
 
         ae.update(root);
+        // A drag that reached the window's edge wraps the pointer round to the other side.
+        if (ae.pointerWarpAsked()) {
+            Input.setMousePosition(ae.pointerWarpX() / toUnits, ae.pointerWarpY() / toUnits);
+        }
 
         if (ae.wasActivated(menuItemSaveScene)) saveAsked = true;
         if (ae.wasActivated(menuItemQuit))      quitAsked = true;
+        inspector.readChanges();
+        if (ae.wasChanged(treeScene)) {
+            int item = ae.selectedTreeItem(treeScene);
+            hierarchyChoice = item == AegisWidgets.NO_ITEM ? -1 : itemEntity[item];
+            hierarchyChanged = true;
+        }
+        if (ae.wasActivated(menuItemCreateCube)) createAsked = CREATE_CUBE;
+        if (ae.wasActivated(menuItemCreateQuad)) createAsked = CREATE_QUAD;
 
         // View: a dock's item closes it or opens it again; the item has already flipped.
         for (int i = 0; i < DOCKS.length; i++) {
@@ -774,6 +834,7 @@ public final class EditorShell {
         }
         if (ae.wasActivated(menuItemUndo)) history.undo();
         if (ae.wasActivated(menuItemRedo)) history.redo();
+        if (ae.wasActivated(menuItemDelete)) deleteAsked = true;
         showHistory();
 
         // A dock's tab: Close is offered for a dock the View menu can open again — not for the
@@ -831,6 +892,79 @@ public final class EditorShell {
     /** @return whether Save scene was asked for this frame, from the menu or Ctrl+S */
     public boolean saveAsked() { return saveAsked; }
 
+    /**
+     * Shows the scene's entities in the hierarchy, and which is selected. Call every frame,
+     * before {@link #frame}: the tree is rebuilt only when the entities listed change, and an
+     * item renamed only when its name does.
+     *
+     * @param entities the entities to list, in the order shown; only the first {@code count}
+     * @param count    how many
+     * @param names    the name of an entity, by its ID
+     * @param selected the selected entity, or -1
+     */
+    public void showScene(int[] entities, int count, IntFunction<String> names, int selected) {
+        if (count != itemCount || !Arrays.equals(itemEntity, 0, count, entities, 0, count)) {
+            ae.clearTreeItems(treeScene);
+            if (itemEntity.length < count) itemEntity = new int[Math.max(count, itemEntity.length * 2)];
+            for (int i = 0; i < count; i++) {
+                ae.addTreeItem(treeScene, AegisWidgets.NO_ITEM, names.apply(entities[i]));
+            }
+            System.arraycopy(entities, 0, itemEntity, 0, count);
+            itemCount = count;
+        } else {
+            for (int i = 0; i < count; i++) ae.setTreeItemText(treeScene, i, names.apply(entities[i]));
+        }
+
+        int item = AegisWidgets.NO_ITEM;
+        for (int i = 0; i < itemCount; i++) {
+            if (itemEntity[i] == selected) { item = i; break; }
+        }
+        if (ae.selectedTreeItem(treeScene) != item) ae.selectTreeItem(treeScene, item);
+    }
+
+    /**
+     * Shows the selected entity in the inspector — call every frame, before {@link #frame} —
+     * or, with {@code entity} -1, that nothing is selected.
+     *
+     * @param entity   the selected entity, or -1
+     * @param name     its name
+     * @param position its position, or null if it has no transform
+     * @param rotation its rotation in degrees
+     * @param scale    its scale
+     * @param color    its colour, or null if it has none
+     */
+    public void showInspector(int entity, String name, org.joml.Vector3f position, org.joml.Vector3f rotation,
+                              org.joml.Vector3f scale, org.joml.Vector4f color) {
+        entitySelected = entity != -1;
+        ae.setEnabled(menuItemDelete, entitySelected && !playing);
+        inspector.show(entity, name, position, rotation, scale);
+        inspector.showColor(color);
+    }
+
+    /** @return the inspector, to read after {@link #frame} what the user changed in it */
+    public InspectorPanel inspector() { return inspector; }
+
+    /** @return whether the user chose an entity in the hierarchy this frame; see {@link #hierarchyChoice()} */
+    public boolean hierarchyChanged() { return hierarchyChanged; }
+
+    /** @return the entity chosen in the hierarchy, when {@link #hierarchyChanged()} */
+    public int hierarchyChoice() { return hierarchyChoice; }
+
+    /** {@link #createAsked()}'s answer for Create &gt; Cube. */
+    public static final String CREATE_CUBE = "cube";
+
+    /** {@link #createAsked()}'s answer for Create &gt; Quad. */
+    public static final String CREATE_QUAD = "quad";
+
+    /**
+     * @return what Create asked for this frame — {@link #CREATE_CUBE} or {@link #CREATE_QUAD} —
+     *         or null when nothing was asked
+     */
+    public String createAsked() { return createAsked; }
+
+    /** @return whether Delete was asked for this frame, by the menu or the key: the selected entity goes */
+    public boolean deleteAsked() { return deleteAsked; }
+
     /** @return whether Play was pressed this frame, to start the scene */
     public boolean playAsked() { return playAsked; }
 
@@ -857,6 +991,9 @@ public final class EditorShell {
         ae.setChecked(togglePause, playing && paused);
         ae.setEnabled(togglePause, playing);
         ae.setEnabled(buttonStop, playing);
+        // What is created while the scene plays would vanish at Stop, with the rest of the play.
+        ae.setEnabled(menuItemCreateCube, !playing && RenderMode.active() == RenderMode.MODE_3D);
+        ae.setEnabled(menuItemCreateQuad, !playing);
     }
 
     /**
@@ -926,6 +1063,20 @@ public final class EditorShell {
 
     /** @return the pointer across the window, in interface units, as this frame read it */
     public float pointerX() { return pointerX; }
+
+    /**
+     * @return where the pointer is over the viewport, in its normalised coordinates: X from -1
+     *         at its left edge to 1 at its right, as {@link #pressNdcX()}; past -1 or 1 when the
+     *         pointer is outside it, as it can be during a drag
+     */
+    public float pointerNdcX() {
+        return ((pointerX - layout.x(surfaceScene)) / layout.width(surfaceScene)) * 2.0f - 1.0f;
+    }
+
+    /** @return the pointer's Y over the viewport, -1 at its bottom to 1 at its top; see {@link #pointerNdcX()} */
+    public float pointerNdcY() {
+        return -((pointerY - layout.y(surfaceScene)) / layout.height(surfaceScene)) * 2.0f + 1.0f;
+    }
 
     /** @return the pointer down the window, in interface units */
     public float pointerY() { return pointerY; }

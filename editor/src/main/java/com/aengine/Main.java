@@ -12,6 +12,8 @@ import com.aengine.core.Input;
 import com.aengine.core.Keys;
 import com.aengine.core.RenderMode;
 import com.aengine.ecs.components.CameraComponent;
+import com.aengine.ecs.components.MeshComponent;
+import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.ecs.serialization.SceneLoader;
@@ -20,10 +22,14 @@ import com.aengine.ecs.systems.CameraSystem;
 import com.aengine.ecs.systems.PhysicsSystem;
 import com.aengine.ecs.systems.ScriptSystem;
 import com.aengine.editor.EditorState;
+import com.aengine.editor.EntityFactory;
+import com.aengine.editor.EntityLifeEdit;
+import com.aengine.editor.InspectorEdit;
 import com.aengine.editor.MoveEntityEdit;
 import com.aengine.editor.UndoHistory;
 import com.aengine.editor.SceneSerializer;
 import com.aengine.graphics.Camera;
+import com.aengine.graphics.Picking;
 import com.aengine.graphics.Renderer2D;
 import com.aengine.graphics.Renderer3D;
 import com.aengine.physics.PhysicsThread;
@@ -157,6 +163,9 @@ public class Main extends Engine {
             Logger.info(Logger.System.RENDERER, "Enforcing Core 3D Perspective execution pipeline.");
             // Use the editorFov variable instead of the hardcoded value
             registry.addComponent(cameraEntity, new CameraComponent(editorFov, getWindow().getWidth(), getWindow().getHeight(), 0.1f, 1000.0f, true));
+
+            // The scene Save scene wrote last time, if there is one: a new project has none.
+            if (FileSystem.resolve(SCENE_3D).exists()) SceneLoader.load(registry, SCENE_3D);
         } else {
             Logger.info(Logger.System.RENDERER, "Enforcing Core 2D Orthographic execution pipeline. Z-Axis dropped.");
             
@@ -164,7 +173,7 @@ public class Main extends Engine {
             registry.addComponent(cameraEntity, new CameraComponent(0.0f, getWindow().getWidth(), getWindow().getHeight(), -1.0f, 100.0f, false));
             
             // HARDWARE CONTEXT: Data-Driven Instantiation
-            SceneLoader.load(registry, "assets://data/scenes/level_01.scene");
+            SceneLoader.load(registry, SCENE_2D);
         }
     }
 
@@ -212,10 +221,14 @@ public class Main extends Engine {
         boolean boundsChanged = (currentW > 0 && currentH > 0 && (currentW != lastWindowWidth || currentH != lastWindowHeight));
         boolean fovChanged = false;
 
-        // The wheel over the viewport changes the field of view.
+        // The wheel over the viewport changes the field of view — or, while an entity is held,
+        // how far from the camera it is held.
         if (RenderMode.active() == RenderMode.MODE_3D) {
             float scroll = shell.viewportWheel();
-            if (scroll != 0.0f) {
+            if (scroll != 0.0f && isDraggingEntity) {
+                holdDistance = Math.clamp(holdDistance * (float) Math.pow(HOLD_WHEEL_FACTOR, scroll),
+                                          HOLD_MIN_DISTANCE, HOLD_MAX_DISTANCE);
+            } else if (scroll != 0.0f) {
                 // Roll up (positive) decreases FOV (Zoom In). Roll down (negative) increases FOV (Zoom Out).
                 // The scroll sensitivity is 10% of the current FOV, ensuring a minimum step of 0.5 degrees
                 // to prevent the zoom from getting mathematically stuck when approaching 1.0f.
@@ -322,6 +335,27 @@ public class Main extends Engine {
             }
 
             // --- RENDER ECS DYNAMIC ENTITIES SET ---
+            // Meshes, in 3D: lit, with the entity's real position, rotation and scale.
+            if (RenderMode.active() == RenderMode.MODE_3D) {
+                var meshEntities = registry.getEntitiesWith(TransformComponent.class, MeshComponent.class);
+                for (int i = 0; i < meshEntities.size(); i++) {
+                    int entityID = meshEntities.get(i);
+                    var transform = registry.getComponent(entityID, TransformComponent.class);
+                    var mesh      = registry.getComponent(entityID, MeshComponent.class);
+                    Renderer3D.drawMesh(mesh.mesh, transform.position, transform.rotation, transform.scale, mesh.color);
+                }
+
+                // The selected entity, outlined.
+                int selected = EditorState.getSelectedEntity();
+                MeshComponent selectedMesh = selected == -1 ? null : registry.getComponent(selected, MeshComponent.class);
+                TransformComponent selectedAt = selected == -1 ? null : registry.getComponent(selected, TransformComponent.class);
+                if (selectedMesh != null && selectedAt != null) {
+                    Renderer3D.drawOutline(selectedMesh.mesh, selectedAt.position, selectedAt.rotation,
+                                           selectedAt.scale, SELECTION_COLOR, SELECTION_WIDTH);
+                }
+            }
+
+            // Sprites, in both modes: flat quads. (The view above is reused by this query.)
             var entities = registry.getEntitiesWith(
                 TransformComponent.class,
                 SpriteComponent.class
@@ -331,13 +365,7 @@ public class Main extends Engine {
                 int entityID = entities.get(i);
                 var transform = registry.getComponent(entityID, TransformComponent.class);
                 var sprite    = registry.getComponent(entityID, SpriteComponent.class);
-
-                if (RenderMode.active() == RenderMode.MODE_3D) {
-                    // Volumetric mesh path — respects the entity's real position/rotation/scale.
-                    Renderer3D.drawCube(transform.position, transform.rotation, transform.scale, sprite.color);
-                } else {
-                    Renderer2D.drawEntityQuad(transform, sprite);
-                }
+                Renderer2D.drawEntityQuad(transform, sprite);
             }
 
             Renderer3D.endScene();
@@ -364,18 +392,25 @@ public class Main extends Engine {
         // the viewport's size from the next frame, in pixels: the viewport is measured in
         // interface units, which on a screen scaled above 100 % are larger than a pixel.
         shell.showStats(FPSTracker.getCurrentFPS(), registry.getEntityCount());
+        showHierarchy();
+        showInspector();
         shell.frame(getWindow().getWidth(), getWindow().getHeight(), sceneTexture);
+        applyInspector();
+        // A choice in the hierarchy selects, as a click in the viewport does.
+        if (shell.hierarchyChanged()) EditorState.select(shell.hierarchyChoice());
         setSceneSize(Math.round(shell.viewportWidth()  * shell.pixelScale()),
                      Math.round(shell.viewportHeight() * shell.pixelScale()));
 
         if (shell.saveAsked()) saveCurrentScene();
+        if (shell.createAsked() != null) createEntity(shell.createAsked());
+        if (shell.deleteAsked()) deleteSelected();
         // Esc leaves the editor while the scene has focus, as it did before; anywhere else it
         // closes what is open, or leaves the field being typed into.
         if (shell.quitAsked() || shell.escapeInViewport()) stop();
 
         // ── Entity Picking ────────────────────────────────────────────────────
-        // A press on the scene → unproject to world space and hit-test every entity's AABB.
-        // Only meaningful in 2D orthographic mode.
+        // A press on the scene → in 2D, unproject to world space and hit-test every sprite's
+        // rectangle; in 3D, cast a ray from the camera and hit-test every mesh's box.
         // The pointer in interface units, as the viewport's size is measured.
         float mouseX = shell.pointerX(), mouseY = shell.pointerY();
         if (shell.viewportPressed()) {
@@ -385,7 +420,9 @@ public class Main extends Engine {
         }
 
         if (isDraggingEntity && EditorState.hasSelection()) {
-            if (Input.isMouseButtonPressed(0)) {
+            if (Input.isMouseButtonPressed(0) && RenderMode.active() == RenderMode.MODE_3D) {
+                dragHeld();
+            } else if (Input.isMouseButtonPressed(0)) {
                 Camera camera = getActiveCamera();
                 float dxPixels = mouseX - dragLastX;
                 float dyPixels = mouseY - dragLastY;
@@ -427,6 +464,10 @@ public class Main extends Engine {
     private void handleViewportPick(float ndcX, float ndcY) {
         Camera camera = getActiveCamera();
         if (camera == null) return;
+        if (RenderMode.active() == RenderMode.MODE_3D) {
+            pick3D(camera, ndcX, ndcY);
+            return;
+        }
 
         // Unproject NDC to world space using the inverse view-projection matrix
         Matrix4f invVP = new Matrix4f(camera.getViewProjection()).invert();
@@ -457,6 +498,179 @@ public class Main extends Engine {
     }
 
     // =========================================================================
+    // Hierarchy — the scene's entities, listed in the dock
+    // =========================================================================
+
+    /** The entities the hierarchy lists, reused every frame; the first {@link #hierarchyCount}. */
+    private int[] hierarchyIds = new int[64];
+    private int hierarchyCount;
+
+    /** An entity's name, for the hierarchy. A field, so it is made once and not every frame. */
+    private final java.util.function.IntFunction<String> nameOf =
+        id -> registry.getComponent(id, NameComponent.class).name;
+
+    /**
+     * Hands the hierarchy the scene's entities — those that are drawn, a sprite or a mesh, as
+     * Save scene writes them — by ID, lowest first, and the selection. An entity
+     * with no name, as a scene saved before names were, is given {@code "Entity #<id>"}.
+     */
+    private void showHierarchy() {
+        hierarchyCount = 0;
+        synchronized (physicsThread.getSyncLock()) {
+            var view = registry.getEntitiesWith(TransformComponent.class);
+            for (int i = 0; i < view.size(); i++) {
+                int id = view.get(i);
+                if (!registry.hasComponent(id, SpriteComponent.class) && !registry.hasComponent(id, MeshComponent.class)) continue;
+                if (hierarchyCount == hierarchyIds.length) hierarchyIds = java.util.Arrays.copyOf(hierarchyIds, hierarchyCount * 2);
+                hierarchyIds[hierarchyCount++] = id;
+            }
+            for (int i = 0; i < hierarchyCount; i++) {
+                if (!registry.hasComponent(hierarchyIds[i], NameComponent.class)) {
+                    registry.addComponent(hierarchyIds[i], new NameComponent("Entity #" + hierarchyIds[i]));
+                }
+            }
+        }
+        // Lower IDs first: the view's own order is not guaranteed, and the list must not jump.
+        java.util.Arrays.sort(hierarchyIds, 0, hierarchyCount);
+        shell.showScene(hierarchyIds, hierarchyCount, nameOf, EditorState.getSelectedEntity());
+    }
+
+    // =========================================================================
+    // Inspector — the selected entity's fields, shown and edited
+    // =========================================================================
+
+    /** Scratch values for an inspector change: the value before, and after. */
+    private final Vector3f inspectorBefore = new Vector3f(), inspectorAfter = new Vector3f();
+    private final Vector4f colorBefore = new Vector4f(), colorAfter = new Vector4f();
+
+    /** Hands the inspector the selected entity's values, or that nothing is selected. */
+    private void showInspector() {
+        synchronized (physicsThread.getSyncLock()) {
+            int selected = EditorState.getSelectedEntity();
+            TransformComponent t = selected == -1 ? null : registry.getComponent(selected, TransformComponent.class);
+            if (t == null) {
+                shell.showInspector(-1, null, null, null, null, null);
+                return;
+            }
+            NameComponent n = registry.getComponent(selected, NameComponent.class);
+            shell.showInspector(selected, n == null ? null : n.name, t.position, t.rotation, t.scale,
+                                InspectorEdit.colorOf(registry, selected));
+        }
+    }
+
+    /** Applies what the user changed in the inspector this frame, as an edit Undo takes back. */
+    private void applyInspector() {
+        var inspector = shell.inspector();
+        InspectorEdit.Field field = inspector.changed();
+        if (field == null) return;
+        int entity = inspector.entity();
+        synchronized (physicsThread.getSyncLock()) {
+            switch (field) {
+                case NAME -> {
+                    NameComponent n = registry.getComponent(entity, NameComponent.class);
+                    if (n == null) return;
+                    String before = n.name;
+                    n.name = inspector.name();
+                    history.record(new InspectorEdit(registry, entity, before, n.name));
+                }
+                case POSITION, ROTATION, SCALE -> {
+                    TransformComponent t = registry.getComponent(entity, TransformComponent.class);
+                    if (t == null) return;
+                    Vector3f target = field == InspectorEdit.Field.POSITION ? t.position
+                                    : field == InspectorEdit.Field.ROTATION ? t.rotation : t.scale;
+                    inspectorBefore.set(target);
+                    target.set(inspector.vector(field, inspectorAfter));
+                    history.record(new InspectorEdit(registry, entity, field, inspectorBefore, target));
+                }
+                case COLOR -> {
+                    Vector4f target = InspectorEdit.colorOf(registry, entity);
+                    if (target == null) return;
+                    colorBefore.set(target);
+                    target.set(inspector.color(colorAfter.set(target)));
+                    history.record(new InspectorEdit(registry, entity, colorBefore, target));
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // Picking and dragging in 3D — a ray from the camera through the pointer
+    // =========================================================================
+
+    /** The selection outline's colour and how far it reaches past the mesh, in world units. */
+    private static final Vector4f SELECTION_COLOR = new Vector4f(1.0f, 0.6f, 0.1f, 1.0f);
+    private static final float SELECTION_WIDTH = 0.04f;
+
+    /**
+     * Holding in 3D: the wheel multiplies the distance by this per notch, up taking the entity
+     * away and down bringing it closer; and the distance is kept within these limits.
+     */
+    private static final float HOLD_WHEEL_FACTOR = 1.1f;
+    private static final float HOLD_MIN_DISTANCE = 1.0f, HOLD_MAX_DISTANCE = 500.0f;
+
+    private final Vector3f rayOrigin = new Vector3f(), rayDirection = new Vector3f();
+    private final Matrix4f pickModel = new Matrix4f();
+    /**
+     * While holding in 3D: how far along the pointer's ray the grabbed point is held, and the
+     * entity's centre relative to that point, so the point grabbed stays under the pointer.
+     */
+    private float holdDistance;
+    private final Vector3f holdOffset = new Vector3f();
+
+    /**
+     * Selects the mesh nearest the camera under the pointer, or nothing, and starts dragging
+     * it. Each mesh is tested as its box — the unit cube under its transform — which for the
+     * built-in cube is the mesh itself.
+     */
+    private void pick3D(Camera camera, float ndcX, float ndcY) {
+        Picking.ray(camera.getViewProjection(), ndcX, ndcY, rayOrigin, rayDirection);
+
+        int hit = -1;
+        float nearest = Float.POSITIVE_INFINITY;
+        var entities = registry.getEntitiesWith(TransformComponent.class, MeshComponent.class);
+        for (int i = 0; i < entities.size(); i++) {
+            int eid = entities.get(i);
+            TransformComponent t = registry.getComponent(eid, TransformComponent.class);
+            float distance = Picking.intersectBox(t.modelMatrix(pickModel), rayOrigin, rayDirection);
+            if (distance >= 0.0f && distance < nearest) {
+                nearest = distance;
+                hit = eid;
+            }
+        }
+
+        EditorState.select(hit);   // -1 deselects
+        isDraggingEntity = false;
+        if (hit == -1) return;
+
+        // Held at the distance it was grabbed at: the point grabbed, and the entity's centre
+        // from it, which the drag keeps.
+        Vector3f at = registry.getComponent(hit, TransformComponent.class).position;
+        dragFrom.set(at);
+        holdDistance = Math.max(nearest, HOLD_MIN_DISTANCE);
+        holdOffset.set(rayDirection).mul(nearest).add(rayOrigin);   // the point grabbed
+        holdOffset.negate().add(at);                                // centre minus that point
+        isDraggingEntity = true;
+    }
+
+    /**
+     * One frame of holding in 3D: the grabbed point stays on the pointer's ray at
+     * {@link #holdDistance} from the camera, so the entity moves on a sphere around it, and the
+     * wheel changes the sphere's size (see onUpdate).
+     */
+    private void dragHeld() {
+        Camera camera = getActiveCamera();
+        if (camera == null) return;
+        Picking.ray(camera.getViewProjection(), shell.pointerNdcX(), shell.pointerNdcY(), rayOrigin, rayDirection);
+
+        TransformComponent t = registry.getComponent(EditorState.getSelectedEntity(), TransformComponent.class);
+        if (t != null) {
+            synchronized (physicsThread.getSyncLock()) {
+                t.position.set(rayDirection).mul(holdDistance).add(rayOrigin).add(holdOffset);
+            }
+        }
+    }
+
+    // =========================================================================
     // Helpers
     // =========================================================================
 
@@ -471,13 +685,67 @@ public class Main extends Engine {
         return null;
     }
 
+    /** The scene file of each mode: loaded at startup if it exists, written by Save scene. */
+    private static final String SCENE_2D = "assets://data/scenes/level_01.scene";
+    private static final String SCENE_3D = "assets://data/scenes/scene_3d.scene";
+
+    /** How far ahead of the camera, along the ground, Create puts a new entity. */
+    private static final float CREATE_DISTANCE = 5.0f;
+
     private void saveCurrentScene() {
-        // In 2D mode, save back to the loaded scene file.
-        // In 3D mode, no scene file exists by default — save to a default path.
-        String scenePath = (RenderMode.active() == RenderMode.MODE_2D)
-            ? "assets://data/scenes/level_01.scene"
-            : "assets://data/scenes/scene_3d.scene";
+        String scenePath = (RenderMode.active() == RenderMode.MODE_2D) ? SCENE_2D : SCENE_3D;
         SceneSerializer.save(registry, scenePath, "Edited Scene");
+    }
+
+    /**
+     * Creates what the Create menu asked for and selects it. In 3D a cube is put on the
+     * ground, {@link #CREATE_DISTANCE} ahead of where the camera looks, snapped to whole units
+     * so it lines up with the grid; in 2D a quad is put where the camera is.
+     *
+     * @param what {@link com.aengine.editor.gui.EditorShell#CREATE_CUBE} or {@code CREATE_QUAD}
+     */
+    private void createEntity(String what) {
+        Camera camera = getActiveCamera();
+        if (camera == null) return;
+        Vector3f eye = camera.getPosition();
+        int created;
+        synchronized (physicsThread.getSyncLock()) {
+            if (RenderMode.active() == RenderMode.MODE_3D) {
+                double yaw = Math.toRadians(camera.getYaw());
+                float x = Math.round(eye.x + (float) Math.cos(yaw) * CREATE_DISTANCE);
+                float z = Math.round(eye.z + (float) Math.sin(yaw) * CREATE_DISTANCE);
+                // The ground's top is at its Y; a 1-unit entity's centre sits half a unit above.
+                float y = GROUND_POSITION.y + 0.5f;
+                if (com.aengine.editor.gui.EditorShell.CREATE_CUBE.equals(what)) {
+                    created = EntityFactory.createCube(registry, x, y, z);
+                } else {
+                    created = EntityFactory.createQuad(registry, x, y);
+                    registry.getComponent(created, TransformComponent.class).position.z = z;
+                }
+            } else {
+                created = EntityFactory.createQuad(registry, eye.x, eye.y);
+            }
+        }
+        EditorState.select(created);
+        history.record(EntityLifeEdit.created(registry, created));
+        Logger.info(Logger.System.CORE, "Created %s", registry.getComponent(created, NameComponent.class).name);
+    }
+
+    /**
+     * Deletes the selected entity, as Edit &gt; Delete or the Delete key ask; undo puts it
+     * back. Nothing happens with nothing selected, or while the scene plays.
+     */
+    private void deleteSelected() {
+        int selected = EditorState.getSelectedEntity();
+        if (selected == -1 || currentState != EngineState.EDITOR) return;
+        isDraggingEntity = false;   // what was held is gone
+        EntityLifeEdit edit;
+        synchronized (physicsThread.getSyncLock()) {
+            if (registry.hasComponent(selected, com.aengine.ecs.components.CameraComponent.class)) return;
+            edit = EntityLifeEdit.delete(registry, selected);
+        }
+        history.record(edit);
+        Logger.info(Logger.System.CORE, "%s", edit.name());
     }
 
     /**
