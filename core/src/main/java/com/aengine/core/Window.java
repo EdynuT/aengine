@@ -1,21 +1,21 @@
 package com.aengine.core;
 
 import com.aengine.graphics.HardwareCapabilities;
+import com.aengine.graphics.RenderContext;
 import com.aengine.utils.Logger;
 import org.lwjgl.glfw.GLFWErrorCallback;
 import org.lwjgl.glfw.GLFWVidMode;
-import org.lwjgl.opengl.GL;
 
 import static org.lwjgl.glfw.GLFW.*;
-import static org.lwjgl.opengl.GL11.*;
 import static org.lwjgl.system.MemoryUtil.NULL;
 
 /**
- * The engine's single native window and its OpenGL context, through GLFW.
+ * The engine's single native window, through GLFW.
  *
- * <p>{@link #init()} opens the window maximised on the largest monitor, creates an OpenGL
- * 3.3 core context, makes it current on the calling thread, which from then on is the GL
- * thread, and turns on v-sync. The window is resizable; its size is tracked in
+ * <p>{@link #init()} opens the window maximised on the largest monitor and hands it to the
+ * graphics backend's {@link com.aengine.graphics.GraphicsDevice}, which makes what draws into
+ * it — for OpenGL a 3.3 core context, current on the calling thread from then on — with
+ * v-sync on. The window is resizable; its size is tracked in
  * framebuffer pixels.</p>
  */
 public class Window {
@@ -82,10 +82,7 @@ public class Window {
         }
 
         glfwDefaultWindowHints();
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-        glfwWindowHint(GLFW_OPENGL_PROFILE,        GLFW_OPENGL_CORE_PROFILE);
-        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+        RenderContext.device().prepareWindow();
         glfwWindowHint(GLFW_VISIBLE,   GLFW_FALSE);
         glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
 
@@ -146,7 +143,6 @@ public class Window {
         glfwSetFramebufferSizeCallback(handle, (win, w, h) -> {
             width  = w;
             height = h;
-            glViewport(0, 0, w, h);
             Logger.trace(Logger.System.WINDOW, "Viewport hardware sync updated to: %dx%d", w, h);
         });
 
@@ -161,24 +157,14 @@ public class Window {
             Logger.debug(Logger.System.WINDOW, "Wayland detected. Window positioning delegated to compositor.");
         }
 
-        glfwMakeContextCurrent(handle);
-        glfwSwapInterval(1);
-        
-        Logger.info(Logger.System.RENDERER, "Binding LWJGL OpenGL capabilities to current hardware thread...");
-        GL.createCapabilities();
+        // The backend takes the window: its context, v-sync and default state.
+        RenderContext.device().attach(handle);
 
         // Initialize and delegate telemetry resolution directly to the hardware ledger
         HardwareCapabilities.initialize();
 
-        glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
-        glEnable(GL_DEPTH_TEST);
-
         Logger.debug(Logger.System.WINDOW, "Mapping window frame buffer to physical display.");
         glfwShowWindow(handle);
-        org.lwjgl.glfw.GLFW.glfwMakeContextCurrent(handle);
-        // V-SYNC: 0 = no fps limit, 1 = locked to the monitor's refresh rate (current)
-        org.lwjgl.glfw.GLFW.glfwSwapInterval(1);
-        org.lwjgl.glfw.GLFW.glfwShowWindow(handle);
 
         // The size asked for above is the monitor's, but a maximised window is smaller: the
         // taskbar and the title bar take their share. On Windows the window is born at that
@@ -190,7 +176,7 @@ public class Window {
         if (fbWidth[0] > 0 && fbHeight[0] > 0) {
             width  = fbWidth[0];
             height = fbHeight[0];
-            glViewport(0, 0, width, height);
+            RenderContext.device().setViewport(0, 0, width, height);
         }
         int[] winWidth = new int[1], winHeight = new int[1];
         glfwGetWindowSize(handle, winWidth, winHeight);
@@ -216,7 +202,7 @@ public class Window {
 
     /** Shows the frame just drawn. With v-sync on, waits for the monitor's next refresh. */
     public void swapBuffers() { 
-        glfwSwapBuffers(handle); 
+        RenderContext.device().present();
     }
     
     /**

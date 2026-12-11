@@ -1,8 +1,6 @@
 package com.aengine.graphics;
 
 import com.aengine.utils.Logger;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL20;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 
@@ -32,10 +30,9 @@ public final class HardwareCapabilities {
     private static boolean initialized = false;
 
     // Sourced from GL30 core specification to prevent compilation breakdown in GL20 scopes
-    private static final int GL_MAX_RENDERBUFFER_SIZE = 0x84E8;
 
     /**
-     * Queries the GPU through OpenGL and the CPU through the operating system, then logs a
+     * Queries the GPU through the backend's {@link GraphicsDevice} and the CPU through the operating system, then logs a
      * summary. Runs only once; later calls return immediately.
      *
      * <p>The CPU name comes from {@code /proc/cpuinfo} on Linux and, on Windows, from the
@@ -48,19 +45,13 @@ public final class HardwareCapabilities {
         if (initialized) return;
 
         // 1. Resolve Graphics Driver Telemetry Context
-        gpuVendor = GL11.glGetString(GL11.GL_VENDOR);
-        gpuHardware = GL11.glGetString(GL11.GL_RENDERER);
-        glVersion = GL11.glGetString(GL11.GL_VERSION);
-
-        int[] queryBuffer = new int[1];
-        GL11.glGetIntegerv(GL20.GL_MAX_TEXTURE_IMAGE_UNITS, queryBuffer);
-        maxTextureSlots = queryBuffer[0];
-
-        GL11.glGetIntegerv(GL11.GL_MAX_TEXTURE_SIZE, queryBuffer);
-        maxTextureSize = queryBuffer[0];
-
-        GL11.glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, queryBuffer);
-        maxRenderBufferSize = queryBuffer[0];
+        GraphicsDevice device = RenderContext.device();
+        gpuVendor = device.vendor();
+        gpuHardware = device.renderer();
+        glVersion = device.apiVersion();
+        maxTextureSlots = device.maxTextureSlots();
+        maxTextureSize = device.maxTextureSize();
+        maxRenderBufferSize = device.maxRenderTargetSize();
 
         // 2. Resolve Processor Execution Context Topology
         cpuLogicalCores = Runtime.getRuntime().availableProcessors();

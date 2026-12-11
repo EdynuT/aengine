@@ -20,6 +20,7 @@ import com.aengine.utils.Logger;
 public class RenderContext {
 
     private static GraphicsAPI activeAPI = GraphicsAPI.OPENGL;
+    private static GraphicsDevice device;
 
     private RenderContext() {}
 
@@ -31,6 +32,7 @@ public class RenderContext {
      */
     public static void setAPI(GraphicsAPI api) {
         Logger.info(Logger.System.RENDERER, "Switching graphics context factory line to: %s", api);
+        if (api != activeAPI) device = null;   // the device belongs to the backend
         activeAPI = api;
     }
 
@@ -41,6 +43,42 @@ public class RenderContext {
      */
     public static GraphicsAPI getAPI() {
         return activeAPI;
+    }
+
+    /**
+     * Returns the active backend's device — the window's surface, the GPU's limits and the
+     * state all drawing shares — created the first time it is asked for.
+     *
+     * @return the device
+     */
+    public static GraphicsDevice device() {
+        if (device == null) {
+            switch (activeAPI) {
+                case OPENGL -> device = new com.aengine.graphics.opengl.OpenGLDevice();
+                case VULKAN -> throw new UnsupportedOperationException("Vulkan device not implemented yet.");
+                case DIRECTX12 -> throw new UnsupportedOperationException("DirectX 12 device not implemented yet.");
+                default -> throw new IllegalStateException("Unknown Graphics API target.");
+            }
+        }
+        return device;
+    }
+
+    /**
+     * Creates an image to draw into instead of the window.
+     *
+     * @param width  width in pixels; greater than 0
+     * @param height height in pixels; greater than 0
+     * @return the frame buffer
+     */
+    public static FrameBufferAPI createFrameBuffer(int width, int height) {
+        switch (activeAPI) {
+            case OPENGL: return new com.aengine.graphics.opengl.OpenGLFrameBuffer(width, height);
+            case VULKAN:
+                throw new UnsupportedOperationException("Vulkan FrameBuffer implementation not implemented yet.");
+            case DIRECTX12:
+                throw new UnsupportedOperationException("DirectX 12 FrameBuffer implementation not implemented yet.");
+            default: throw new IllegalStateException("Unknown Graphics API target.");
+        }
     }
 
     /**

@@ -304,8 +304,7 @@ public class Main extends Engine {
         // the interface's pass, drawn after the scene, leaves depth testing on, which in 2D
         // would make overlapping quads at the same Z keep the first one drawn instead of the
         // last (KNOWN_ISSUES #10).
-        if (RenderMode.active() == RenderMode.MODE_3D) org.lwjgl.opengl.GL11.glEnable(org.lwjgl.opengl.GL11.GL_DEPTH_TEST);
-        else                                           org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_DEPTH_TEST);
+        com.aengine.graphics.RenderContext.device().setDepthTest(RenderMode.active() == RenderMode.MODE_3D);
 
         // Acquire the physics sync lock for the duration of this render pass.
         synchronized (physicsThread.getSyncLock()) {

@@ -7,8 +7,6 @@ import com.aengine.ecs.components.MeshComponent;
 import com.aengine.utils.FileUtils;
 import com.aengine.utils.Logger;
 
-import static org.lwjgl.opengl.GL30.*;
-
 /**
  * Draws simple 3D geometry — a flat plane (used for the editor grid) and lit meshes — alongside
  * the 2D batch.
@@ -50,7 +48,8 @@ public class Renderer3D {
     private static final Vector3f OUTLINE_SCALE = new Vector3f();
 
     // Direct hardware pointers for isolated static geometry
-    private static int gridVAO, gridVBO, gridEBO;
+    /** The plane the grid shader draws on: a 1x1 quad lying in XZ. */
+    private static MeshAPI gridPlane;
 
     private Renderer3D() {}
 
@@ -110,22 +109,7 @@ public class Renderer3D {
 
         int[] indices = { 0, 1, 2, 2, 3, 0 };
 
-        gridVAO = glGenVertexArrays();
-        gridVBO = glGenBuffers();
-        gridEBO = glGenBuffers();
-
-        glBindVertexArray(gridVAO);
-
-        glBindBuffer(GL_ARRAY_BUFFER, gridVBO);
-        glBufferData(GL_ARRAY_BUFFER, vertices, GL_STATIC_DRAW);
-
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, gridEBO);
-        glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices, GL_STATIC_DRAW);
-
-        glVertexAttribPointer(0, 3, GL_FLOAT, false, 3 * Float.BYTES, 0);
-        glEnableVertexAttribArray(0);
-
-        glBindVertexArray(0);
+        gridPlane = RenderContext.createMesh(vertices, indices, new VertexAttribute[] { VertexAttribute.FLOAT3 });
     }
 
     /**
@@ -165,10 +149,8 @@ public class Renderer3D {
 
         gridShader.setMat4("u_Transform", transform);
 
-        // Bypass Renderer2D entirely. Dispatch draw command natively.
-        glBindVertexArray(gridVAO);
-        glDrawElements(GL_TRIANGLES, 6, GL_UNSIGNED_INT, 0);
-        glBindVertexArray(0);
+        // Bypass Renderer2D entirely: its own draw.
+        gridPlane.draw();
 
         gridShader.unbind();
     }
@@ -216,12 +198,11 @@ public class Renderer3D {
                           Math.abs(scale.z) + 2.0f * width);
         modelMatrix(position, rotation, OUTLINE_SCALE);
         // Front faces culled: of the grown mesh only the far side is drawn, which the mesh
-        // itself hides except at its edges. OpenGL here until pipelines carry their culling.
-        glEnable(GL_CULL_FACE);
-        glCullFace(GL_FRONT);
+        // itself hides except at its edges. Set here until pipelines carry their culling.
+        GraphicsDevice device = RenderContext.device();
+        device.setCullMode(CullMode.FRONT);
         drawLit(drawn, color, 1.0f);   // full ambient: the colour as given, unshaded
-        glCullFace(GL_BACK);
-        glDisable(GL_CULL_FACE);
+        device.setCullMode(CullMode.NONE);
     }
 
     /** Sets {@link #TRANSFORM} to the model matrix: translate, rotate X then Y then Z, scale. */
@@ -269,9 +250,7 @@ public class Renderer3D {
         if (gridShader  != null) gridShader.cleanup();
         if (litShader   != null) litShader.cleanup();
 
-        glDeleteVertexArrays(gridVAO);
-        glDeleteBuffers(gridVBO);
-        glDeleteBuffers(gridEBO);
+        if (gridPlane   != null) gridPlane.cleanup();
 
         for (MeshAPI mesh : meshes.values()) mesh.cleanup();
         meshes.clear();
