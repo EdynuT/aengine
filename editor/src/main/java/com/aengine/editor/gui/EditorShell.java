@@ -72,7 +72,7 @@ public final class EditorShell {
 
     /** Edit (4g): the scene's history, its two items, what they were last shown for, and whether the scene plays. */
     private final UndoHistory history;
-    private final int menuItemUndo, menuItemRedo;
+    private final int menuItemUndo, menuItemRedo, menuItemDelete;
     private int historyShown = -1;
     private boolean playing;
 
@@ -158,6 +158,9 @@ public final class EditorShell {
     private boolean playAsked, stopAsked;
     /** What Create asked for this frame: {@link #CREATE_CUBE}, {@link #CREATE_QUAD}, or null. */
     private String createAsked;
+    private boolean deleteAsked;
+    /** Whether an entity is selected, for Delete: see {@link #showInspector}. */
+    private boolean entitySelected;
     private boolean escapeInViewport;
     private boolean viewportPressed;
     private float pressNdcX, pressNdcY;
@@ -206,6 +209,8 @@ public final class EditorShell {
         int menuEdit = ae.menu(menuBarMain, "menuEdit", "Edit");
         menuItemUndo = ae.menuItem(menuEdit, "menuItemUndo", "Undo", "Ctrl+Z");
         menuItemRedo = ae.menuItem(menuEdit, "menuItemRedo", "Redo", "Ctrl+Y");
+        // Delete: the selected entity, which undo puts back.
+        menuItemDelete = ae.menuItem(menuEdit, "menuItemDelete", "Delete", "Del");
 
         // Create: new entities, put in front of the camera. A cube is a mesh, which only the
         // 3D renderer draws, so in 2D its item is there but disabled.
@@ -686,6 +691,7 @@ public final class EditorShell {
         playAsked = false;
         stopAsked = false;
         createAsked = null;
+        deleteAsked = false;
         hierarchyChanged = false;
         escapeInViewport = false;
         viewportPressed = false;
@@ -756,6 +762,12 @@ public final class EditorShell {
                         if (!playing) { if (redo) history.redo(); else history.undo(); }
                         continue;
                     }
+                    // Delete takes the selected entity away — unless something is being typed
+                    // into, where it deletes a character.
+                    if (key == Keys.DELETE && mods == 0 && !ae.isTyping() && !ae.isAnyOverlayOpen()) {
+                        if (!playing && entitySelected) deleteAsked = true;
+                        continue;
+                    }
                     if (key == Keys.ESCAPE && viewportHadFocus) escapeInViewport = true;
                     ae.key(key, mods, false);
                 }
@@ -822,6 +834,7 @@ public final class EditorShell {
         }
         if (ae.wasActivated(menuItemUndo)) history.undo();
         if (ae.wasActivated(menuItemRedo)) history.redo();
+        if (ae.wasActivated(menuItemDelete)) deleteAsked = true;
         showHistory();
 
         // A dock's tab: Close is offered for a dock the View menu can open again — not for the
@@ -922,6 +935,8 @@ public final class EditorShell {
      */
     public void showInspector(int entity, String name, org.joml.Vector3f position, org.joml.Vector3f rotation,
                               org.joml.Vector3f scale, org.joml.Vector4f color) {
+        entitySelected = entity != -1;
+        ae.setEnabled(menuItemDelete, entitySelected && !playing);
         inspector.show(entity, name, position, rotation, scale);
         inspector.showColor(color);
     }
@@ -946,6 +961,9 @@ public final class EditorShell {
      *         or null when nothing was asked
      */
     public String createAsked() { return createAsked; }
+
+    /** @return whether Delete was asked for this frame, by the menu or the key: the selected entity goes */
+    public boolean deleteAsked() { return deleteAsked; }
 
     /** @return whether Play was pressed this frame, to start the scene */
     public boolean playAsked() { return playAsked; }

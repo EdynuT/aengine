@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 
 /**
  * The ECS world: hands out entity IDs and keeps one {@link ComponentPool} per component type.
@@ -22,7 +23,8 @@ import java.util.Map;
 public final class Registry {
 
     private int entityCounter = 0;
-    private final List<Integer> freeEntities = new ArrayList<>();
+    /** Destroyed IDs waiting to be reused, the lowest first. */
+    private final TreeSet<Integer> freeEntities = new TreeSet<>();
     private final Map<Class<?>, ComponentPool<?>> componentPools = new HashMap<>();
     private final List<Integer> activeEntities = new ArrayList<>(); 
 
@@ -84,15 +86,16 @@ public final class Registry {
     public Registry() {}
 
     /**
-     * Creates a new entity with no components. The most recently destroyed ID is reused
-     * first; otherwise the next never-used ID is handed out.
+     * Creates a new entity with no components. The lowest destroyed ID is reused first, so
+     * entities made one after another get rising numbers whatever order the old ones were
+     * destroyed in; with none destroyed, the next never-used ID is handed out.
      *
      * @return the new entity ID
      */
     public int createEntity() {
         int id;
         if (!freeEntities.isEmpty()) {
-            id = freeEntities.remove(freeEntities.size() - 1);
+            id = freeEntities.pollFirst();
             Logger.debug(Logger.System.CORE, "Recycled Entity ID allocation token: %d", id);
         } else {
             id = entityCounter++;
@@ -117,6 +120,46 @@ public final class Registry {
 
         for (Map.Entry<Class<?>, ComponentPool<?>> entry : componentPools.entrySet()) {
             entry.getValue().remove(entity);
+        }
+    }
+
+    /**
+     * Brings a destroyed entity back under the same ID, with no components: for an undo that
+     * puts back what was deleted, so everything else that names the entity by its ID — other
+     * edits in the history — still finds it.
+     *
+     * @param entity a destroyed ID, waiting to be reused
+     * @return {@code true} if brought back; {@code false} if the ID is alive, was never
+     *         handed out, or has been reused since
+     */
+    public boolean restoreEntity(int entity) {
+        if (!freeEntities.remove(entity)) return false;
+        activeEntities.add(entity);
+        Logger.debug(Logger.System.CORE, "Restored Entity ID: %d", entity);
+        return true;
+    }
+
+    /**
+     * Whether an entity exists: created and not destroyed since.
+     *
+     * @param entity the entity ID
+     * @return {@code true} if it is alive
+     */
+    public boolean isAlive(int entity) {
+        return activeEntities.contains(entity);
+    }
+
+    /**
+     * Collects an entity's components, one per pool it is in, in no particular order: to keep
+     * them while it is destroyed and give them back with {@link #restoreEntity}.
+     *
+     * @param entity the entity
+     * @param out    the list the components are added to; not cleared first
+     */
+    public void componentsOf(int entity, List<Object> out) {
+        for (ComponentPool<?> pool : componentPools.values()) {
+            Object component = pool.get(entity);
+            if (component != null) out.add(component);
         }
     }
 

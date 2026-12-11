@@ -9,6 +9,7 @@
   "menu.menuBarMain.menuEdit": "Editar",
   "menuEdit.menuItemUndo": "Desfazer",
   "menuEdit.menuItemRedo": "Refazer",
+  "menuEdit.menuItemDelete": "Excluir",
   "menu.menuBarMain.menuCreate": "Criar",
   "menuCreate.menuItemCreateCube": "Cubo",
   "menuCreate.menuItemCreateQuad": "Quad",

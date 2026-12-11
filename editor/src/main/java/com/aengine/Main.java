@@ -23,6 +23,7 @@ import com.aengine.ecs.systems.PhysicsSystem;
 import com.aengine.ecs.systems.ScriptSystem;
 import com.aengine.editor.EditorState;
 import com.aengine.editor.EntityFactory;
+import com.aengine.editor.EntityLifeEdit;
 import com.aengine.editor.InspectorEdit;
 import com.aengine.editor.MoveEntityEdit;
 import com.aengine.editor.UndoHistory;
@@ -402,6 +403,7 @@ public class Main extends Engine {
 
         if (shell.saveAsked()) saveCurrentScene();
         if (shell.createAsked() != null) createEntity(shell.createAsked());
+        if (shell.deleteAsked()) deleteSelected();
         // Esc leaves the editor while the scene has focus, as it did before; anywhere else it
         // closes what is open, or leaves the field being typed into.
         if (shell.quitAsked() || shell.escapeInViewport()) stop();
@@ -725,7 +727,25 @@ public class Main extends Engine {
             }
         }
         EditorState.select(created);
+        history.record(EntityLifeEdit.created(registry, created));
         Logger.info(Logger.System.CORE, "Created %s", registry.getComponent(created, NameComponent.class).name);
+    }
+
+    /**
+     * Deletes the selected entity, as Edit &gt; Delete or the Delete key ask; undo puts it
+     * back. Nothing happens with nothing selected, or while the scene plays.
+     */
+    private void deleteSelected() {
+        int selected = EditorState.getSelectedEntity();
+        if (selected == -1 || currentState != EngineState.EDITOR) return;
+        isDraggingEntity = false;   // what was held is gone
+        EntityLifeEdit edit;
+        synchronized (physicsThread.getSyncLock()) {
+            if (registry.hasComponent(selected, com.aengine.ecs.components.CameraComponent.class)) return;
+            edit = EntityLifeEdit.delete(registry, selected);
+        }
+        history.record(edit);
+        Logger.info(Logger.System.CORE, "%s", edit.name());
     }
 
     /**
