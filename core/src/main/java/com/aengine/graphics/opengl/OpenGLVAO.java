@@ -1,63 +1,65 @@
 package com.aengine.graphics.opengl;
 
-import com.aengine.graphics.BufferAPI;
+import com.aengine.graphics.VertexAttribute;
 
+import static org.lwjgl.opengl.GL11.*;
+import static org.lwjgl.opengl.GL15.*;
+import static org.lwjgl.opengl.GL20.*;
 import static org.lwjgl.opengl.GL30.*;
+import static org.lwjgl.opengl.GL31.GL_COPY_WRITE_BUFFER;
 
-/**
- * An OpenGL vertex array object: records how vertex buffers are read (attribute formats and
- * offsets) and which index buffer is used. Bind it, bind the buffers and declare the
- * attributes once; afterwards binding the VAO alone is enough to draw. Must be used on
- * the GL thread.
- */
-public class OpenGLVAO implements BufferAPI {
+/** A vertex array object: a vertex buffer read as a layout says, and an index buffer. */
+final class OpenGLVAO {
 
-    private final int id;
-
-    /** Generates the vertex array name. */
-    public OpenGLVAO() {
-        id = glGenVertexArrays();
-    }
-
-    @Override public void bind()   { glBindVertexArray(id); }
-    @Override public void unbind() { glBindVertexArray(0); }
+    private final int id = glGenVertexArrays();
 
     /**
-     * Declares a float attribute read from the currently bound vertex buffer, and enables it.
-     * This VAO must be bound. Stride and offset are in 4-byte slots, not bytes.
+     * Ties the buffers together.
      *
-     * @param index  attribute location in the shader
-     * @param size   how many floats the attribute has, 1 to 4
-     * @param stride slots from one vertex to the next
-     * @param offset slots from the start of a vertex to this attribute
+     * @param vertexBuffer the vertex buffer object
+     * @param indexBuffer  the index buffer object
+     * @param layout       the attributes of one vertex; attribute {@code i} is shader location {@code i}
      */
-    public void setVertexAttrib(int index, int size, int stride, int offset) {
-        glVertexAttribPointer(index, size, GL_FLOAT, false,
-            stride * Float.BYTES, (long) offset * Float.BYTES);
-        glEnableVertexAttribArray(index);
+    OpenGLVAO(int vertexBuffer, int indexBuffer, VertexAttribute[] layout) {
+        glBindVertexArray(id);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, indexBuffer);   // the array keeps this binding
+        glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
+        int stride = stride(layout), offset = 0;
+        for (int location = 0; location < layout.length; location++) {
+            VertexAttribute attribute = layout[location];
+            boolean colour = attribute == VertexAttribute.RGBA8;   // four bytes, read as 0 to 1
+            glVertexAttribPointer(location, colour ? 4 : attribute.slots, colour ? GL_UNSIGNED_BYTE : GL_FLOAT,
+                                  colour, stride, offset);
+            glEnableVertexAttribArray(location);
+            offset += attribute.slots * Integer.BYTES;
+        }
+        glBindVertexArray(0);
     }
 
-    /**
-     * Declares four unsigned bytes read by the shader as a normalised vec4 in 0..1 — a packed
-     * RGBA8 colour in one 4-byte slot. Stride and offset are in 4-byte slots, as for
-     * {@link #setVertexAttrib}.
-     *
-     * @param index  attribute location in the shader
-     * @param stride slots from one vertex to the next
-     * @param offset slots from the start of a vertex to this attribute
-     */
-    public void setVertexAttribNormalizedBytes(int index, int stride, int offset) {
-        glVertexAttribPointer(index, 4, GL_UNSIGNED_BYTE, true,
-            stride * Float.BYTES, (long) offset * Float.BYTES);
-        glEnableVertexAttribArray(index);
+    /** @return the size of one vertex, in bytes */
+    static int stride(VertexAttribute[] layout) {
+        int slots = 0;
+        for (VertexAttribute attribute : layout) slots += attribute.slots;
+        return slots * Integer.BYTES;
     }
 
-    @Override public void cleanup() { glDeleteVertexArrays(id); }
+    /** @return a new buffer object holding indices that never change */
+    static int staticIndices(int[] indices) {
+        int buffer = glGenBuffers();
+        glBindBuffer(GL_COPY_WRITE_BUFFER, buffer);
+        glBufferData(GL_COPY_WRITE_BUFFER, indices, GL_STATIC_DRAW);
+        return buffer;
+    }
 
-    /**
-     * Returns the OpenGL vertex array name.
-     *
-     * @return the name generated at construction
-     */
-    public    int  getId()          { return id; }
+    /** @return a new buffer object holding vertices that never change */
+    static int staticVertices(float[] vertices) {
+        int buffer = glGenBuffers();
+        glBindBuffer(GL_COPY_WRITE_BUFFER, buffer);
+        glBufferData(GL_COPY_WRITE_BUFFER, vertices, GL_STATIC_DRAW);
+        return buffer;
+    }
+
+    void bind() { glBindVertexArray(id); }
+
+    void cleanup() { glDeleteVertexArrays(id); }
 }

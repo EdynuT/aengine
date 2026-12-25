@@ -40,13 +40,14 @@ public class Renderer2D {
     
     private static int maxTextureSlots;
 
-    private static RendererAPI renderer; 
     private static ShaderAPI   batchShader;
+    /** The batch on the GPU: its vertices streamed, its indices always the same quads. */
+    private static DynamicMeshAPI batchMesh;
 
     /** The camera and light, for this class's shader and {@link Renderer3D}'s. */
     private static SceneUniforms sceneUniforms;
 
-    /** The batch's vertex, as {@link RendererAPI#initBatchBuffers} fixes it. */
+    /** The batch's vertex: position, texture coordinates, colour, texture slot. */
     private static final VertexAttribute[] BATCH_LAYOUT = {
         VertexAttribute.FLOAT3, VertexAttribute.FLOAT2, VertexAttribute.FLOAT4, VertexAttribute.FLOAT1
     };
@@ -91,7 +92,7 @@ public class Renderer2D {
     private Renderer2D() {}
 
     /**
-     * Reads the GPU limits, creates the backend renderer, compiles the batch shader (sized
+     * Reads the GPU limits, compiles the batch shader (sized
      * to the GPU's sampler count) and reserves the batch buffers. Call once, on the GL
      * thread, after the window exists.
      */
@@ -101,8 +102,6 @@ public class Renderer2D {
         // Ensure hardware capability mapping is bound and active before allocating buffers
         HardwareCapabilities.initialize();
         maxTextureSlots = HardwareCapabilities.getMaxTextureSlots();
-
-        renderer = RenderContext.createRenderer();
 
         String vertSrc = FileUtils.readResource("/shaders/opengl/texture.vert");
         String fragSrc = FileUtils.readAndInjectResource("/shaders/opengl/texture.frag", maxTextureSlots);
@@ -119,7 +118,7 @@ public class Renderer2D {
         vertexBuffer = new float[MAX_VERTICES * VERTEX_SIZE_FLOATS];
         textureSlots = new TextureAPI[maxTextureSlots];
         
-        renderer.initBatchBuffers(MAX_VERTICES, MAX_INDICES, VERTEX_SIZE_FLOATS);
+        batchMesh = RenderContext.createDynamicMesh(MAX_VERTICES * VERTEX_SIZE_FLOATS, quadIndices(), BATCH_LAYOUT);
 
         Logger.info(Logger.System.RENDERER, "Batch storage allocations verified. Capable of %d quads per draw call.", MAX_QUADS);
     }
@@ -169,10 +168,24 @@ public class Renderer2D {
 
         batchPipeline.bind();
 
-        // Zero-allocation buffer pass: streaming raw pointer boundaries directly
-        renderer.drawBatch(vertexBuffer, vertexCount, indexCount);
+        batchMesh.uploadVertices(vertexBuffer, vertexCount);
+        batchMesh.draw(0, indexCount);
 
         startBatch();
+    }
+
+    /** Two triangles for every four vertices, for the largest batch. */
+    private static int[] quadIndices() {
+        int[] indices = new int[MAX_INDICES];
+        for (int i = 0, first = 0; i < indices.length; i += INDICES_PER_QUAD, first += VERTICES_PER_QUAD) {
+            indices[i]     = first;
+            indices[i + 1] = first + 1;
+            indices[i + 2] = first + 2;
+            indices[i + 3] = first + 2;
+            indices[i + 4] = first + 3;
+            indices[i + 5] = first;
+        }
+        return indices;
     }
 
     private static void nextBatch() {
@@ -297,7 +310,7 @@ public class Renderer2D {
         indexCount += INDICES_PER_QUAD;
     }
 
-    /** Deletes the batch pipelines, their shader and the backend renderer's buffers. */
+    /** Deletes the batch pipelines, their shader and the batch's mesh. */
     public static void cleanup() {
         Logger.info(Logger.System.RENDERER, "Deallocating internal Batch Renderer pipeline elements...");
         if (orderedPipeline != null) orderedPipeline.cleanup();
@@ -305,8 +318,8 @@ public class Renderer2D {
         if (sceneUniforms   != null) sceneUniforms.cleanup();
         if (batchShader != null) 
             batchShader.cleanup();
-        if (renderer != null)
-            renderer.cleanup();
+        if (batchMesh != null)
+            batchMesh.cleanup();
     }
 
     /**

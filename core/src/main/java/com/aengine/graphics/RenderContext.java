@@ -119,6 +119,26 @@ public class RenderContext {
     }
 
     /**
+     * Creates a mesh whose vertices are replaced every frame under indices that never change.
+     *
+     * @param maxVertexWords capacity of the vertex buffer, in 4-byte words
+     * @param indices        three per triangle; copied
+     * @param layout         the attributes of one vertex, in location order
+     * @return a new mesh with no vertices yet
+     */
+    public static DynamicMeshAPI createDynamicMesh(int maxVertexWords, int[] indices, VertexAttribute[] layout) {
+        switch (activeAPI) {
+            case OPENGL: return new com.aengine.graphics.opengl.OpenGLDynamicMesh(
+                                        maxVertexWords, indices, layout);
+            case VULKAN:
+                throw new UnsupportedOperationException("Vulkan DynamicMesh implementation not implemented yet.");
+            case DIRECTX12:
+                throw new UnsupportedOperationException("DirectX 12 DynamicMesh implementation not implemented yet.");
+            default: throw new IllegalStateException("Unknown Graphics API target.");
+        }
+    }
+
+    /**
      * Uploads a static mesh: vertices and indices given once, drawn many times.
      *
      * @param vertices interleaved vertex data, laid out as {@code layout} says

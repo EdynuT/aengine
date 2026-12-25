@@ -1979,7 +1979,8 @@ Known cross-boundary work. All of it is additive: nothing existing callers use w
 - **`RenderContext.createTexture` from memory**, with `TextureFormat` (`R8`, `RGBA8`), for
   textures the engine generates itself such as the glyph atlas. A separate class from the
   asset-streaming `OpenGLTexture`, which is untouched.
-- **`drawBatch`** no longer allocates a fresh array per call.
+- **`drawBatch`** no longer allocates a fresh array per call. It has since gone: the 2D batch
+  is a `DynamicMeshAPI` too, with fixed indices, and both stream through the same code.
 - **`Input`** gained an **event queue** beside its polling API (step 3e-1): characters as
   code points, key press / repeat / release with modifier bits (`Keys.MOD_SHIFT`,
   `MOD_CONTROL`, `MOD_ALT`), mouse press and release, and scrolling. Parallel arrays sized

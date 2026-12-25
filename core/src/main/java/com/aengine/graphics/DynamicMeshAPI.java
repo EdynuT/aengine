@@ -1,11 +1,11 @@
 package com.aengine.graphics;
 
 /**
- * A geometry buffer whose contents are replaced every frame.
+ * Geometry replaced every frame, or several times in one: each draw uses the last upload before
+ * it, and later uploads do not disturb it. For geometry that stays see {@link MeshAPI}.
  *
- * <p>The batch buffers on {@link RendererAPI} assume the engine's quad layout, with an index
- * pattern generated once at startup. Interface rendering cannot use them: it produces a
- * fresh vertex <em>and</em> index stream each frame, with its own attribute layout.</p>
+ * <p>The indices change with the vertices, as the interface's do, or are fixed when the mesh is
+ * created, as the 2D batch's are: always quads.</p>
  *
  * <p>This interface exists so {@code :ui} can own geometry without reaching into a backend
  * package — the boundary in docs/UI_FRAMEWORK_ARCHITECTURE.md §3 forbids that, and the
@@ -17,7 +17,7 @@ package com.aengine.graphics;
 public interface DynamicMeshAPI {
 
     /**
-     * Replaces the buffer contents.
+     * Replaces vertices and indices. Not for a mesh created with fixed indices.
      *
      * <p>Vertices are 4-byte words laid out as described by the {@link VertexAttribute}
      * layout the mesh was created with. They are {@code int} rather than {@code float} so a
@@ -37,6 +37,15 @@ public interface DynamicMeshAPI {
      * @param indexCount      how many entries of {@code indices} are live
      */
     void upload(int[] vertexWords, int vertexWordCount, int[] indices, int indexCount);
+
+    /**
+     * Replaces the vertices alone; the indices stay. For layouts of floats only: a packed
+     * colour goes through {@link #upload}, for the reason given there.
+     *
+     * @param vertices   source vertex data
+     * @param floatCount how many floats of {@code vertices} are live
+     */
+    void uploadVertices(float[] vertices, int floatCount);
 
     /**
      * Draws a range of the uploaded indices as triangles, with the
