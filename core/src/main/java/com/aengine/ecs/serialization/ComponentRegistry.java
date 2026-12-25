@@ -75,8 +75,9 @@ public final class ComponentRegistry {
      * @param refresh what to do once its fields have been read or changed — load the texture a
      *                path names, say; {@code null} for nothing
      * @param <T>     the component's type
-     * @throws IllegalStateException for a class with no such constructor, or a field the
-     *                               registry cannot handle — bugs in the engine, caught at startup
+     * @throws IllegalStateException for a class with no such constructor, a field the registry
+     *                               cannot handle, two fields with one key, or a name already
+     *                               registered — bugs in the engine, caught at startup
      */
     public <T> void register(Class<T> type, Consumer<? super T> refresh) {
         Constructor<T> constructor;
@@ -85,9 +86,21 @@ public final class ComponentRegistry {
         } catch (NoSuchMethodException e) {
             throw new IllegalStateException(type.getSimpleName() + " needs a public constructor without arguments to be registered.", e);
         }
+        if (byName.containsKey(type.getSimpleName())) {
+            throw new IllegalStateException("A component named " + type.getSimpleName()
+                + " is already registered; files could not tell " + type.getName() + " from it.");
+        }
         List<ComponentField> fields = new ArrayList<>();
         for (Field f : type.getDeclaredFields()) {
-            if (f.isAnnotationPresent(Editable.class)) fields.add(new ComponentField(f));
+            if (!f.isAnnotationPresent(Editable.class)) continue;
+            ComponentField field = new ComponentField(f);
+            for (ComponentField other : fields) {
+                if (other.key().equals(field.key())) {
+                    throw new IllegalStateException(type.getSimpleName() + " has two @Editable fields with the key \""
+                        + field.key() + "\"; a file could not tell them apart.");
+                }
+            }
+            fields.add(field);
         }
         Type<T> entry = new Type<>(type.getSimpleName(), type, constructor, List.copyOf(fields), refresh);
         byName.put(entry.name, entry);
@@ -152,7 +165,7 @@ public final class ComponentRegistry {
                 continue;
             }
             if (!e.getValue().isJsonObject()) {
-                problems.accept(e.getKey() + " should be an object, { ... }; got " + e.getValue() + "; it is skipped");
+                problems.accept(e.getKey() + " should be an object, { ... }; got " + ComponentField.shown(e.getValue()) + "; it is skipped");
                 continue;
             }
             entry.read(registry, entity, e.getValue().getAsJsonObject(), problems);

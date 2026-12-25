@@ -131,7 +131,7 @@ public final class ComponentField {
 
     /**
      * The field's value as JSON: a number, a boolean, a string, an enum's name, or an array of
-     * three or four numbers. A text left empty is written as null.
+     * three or four numbers. A text or choice left empty is written as null.
      *
      * @param component the component
      * @return the value
@@ -142,7 +142,7 @@ public final class ComponentField {
             case NUMBER, WHOLE_NUMBER -> new JsonPrimitive((Number) value);
             case CHECK  -> new JsonPrimitive((Boolean) value);
             case TEXT   -> value == null ? JsonNull.INSTANCE : new JsonPrimitive((String) value);
-            case CHOICE -> new JsonPrimitive(((Enum<?>) value).name());
+            case CHOICE -> value == null ? JsonNull.INSTANCE : new JsonPrimitive(((Enum<?>) value).name());
             case VECTOR3 -> {
                 Vector3f v = (Vector3f) value;
                 JsonArray a = new JsonArray(3);
@@ -168,7 +168,7 @@ public final class ComponentField {
      * @return {@code null} when the value was used; otherwise what was wrong with it
      */
     String read(JsonElement value, Object component) {
-        if (tooLarge(value)) return key + " holds a number too large for a float; got " + value;
+        if (tooLarge(value)) return key + " holds a number too large for a float; got " + shown(value);
         switch (kind) {
             case NUMBER -> {
                 Float n = number(value);
@@ -177,12 +177,11 @@ public final class ComponentField {
                 set(component, n);
             }
             case WHOLE_NUMBER -> {
-                Float n = number(value);
-                if (n == null || n != Math.rint(n) || Math.abs(n) > Integer.MAX_VALUE) {
-                    return expected("a whole number, written without quotes, like 3", value);
-                }
+                // Read exactly, not through a float: 16777217 or 2147483648 must not become another number.
+                Integer n = wholeNumber(value);
+                if (n == null) return expected("a whole number, written without quotes, like 3", value);
                 if (n < min || n > max) return outOfRange(value);
-                set(component, (int) (float) n);
+                set(component, n);
             }
             case CHECK -> {
                 if (!(value instanceof JsonPrimitive p) || !p.isBoolean()) {
@@ -222,11 +221,51 @@ public final class ComponentField {
         return null;
     }
 
-    /** Whether the value is, or holds, a number a float reads as infinity — 1e39. */
-    private static boolean tooLarge(JsonElement value) {
-        if (value instanceof JsonPrimitive p && p.isNumber()) return Float.isInfinite(p.getAsFloat());
-        if (value instanceof JsonArray a) for (JsonElement e : a) if (tooLarge(e)) return true;
+    /**
+     * Whether the value is, or directly holds, a number a float reads as infinity — 1e39. Only
+     * one level down: a vector holds numbers, and arrays nested deeper are wrong anyway.
+     */
+    private boolean tooLarge(JsonElement value) {
+        if (kind == Kind.WHOLE_NUMBER) return false;   // read exactly, and told apart by its own message
+        if (isInfinite(value)) return true;
+        if (value instanceof JsonArray a) for (JsonElement e : a) if (isInfinite(e)) return true;
         return false;
+    }
+
+    private static boolean isInfinite(JsonElement value) {
+        return value instanceof JsonPrimitive p && p.isNumber() && Float.isInfinite(p.getAsFloat());
+    }
+
+    private static Integer wholeNumber(JsonElement value) {
+        if (!(value instanceof JsonPrimitive p) || !p.isNumber()) return null;
+        try {
+            return p.getAsBigDecimal().intValueExact();
+        } catch (ArithmeticException | NumberFormatException e) {
+            return null;   // a fraction, or outside an int
+        }
+    }
+
+    /**
+     * A JSON value as a message shows it: as written, but never walked deeper than a vector
+     * (a file nesting arrays thousands deep would overflow the stack) and cut short when long.
+     *
+     * @param value the value
+     * @return its text, at most about a hundred characters
+     */
+    static String shown(JsonElement value) {
+        String text;
+        if (value instanceof JsonArray a) {
+            boolean flat = true;
+            for (JsonElement e : a) if (e.isJsonArray() || e.isJsonObject()) { flat = false; break; }
+            text = !flat ? "an array holding arrays or objects"
+                 : a.size() > 8 ? "an array of " + a.size() + " values"
+                 : a.toString();
+        } else if (value instanceof com.google.gson.JsonObject o) {
+            text = "an object of " + o.size() + (o.size() == 1 ? " entry" : " entries");
+        } else {
+            text = String.valueOf(value);
+        }
+        return text.length() > 100 ? text.substring(0, 100) + "…" : text;
     }
 
     private static Float number(JsonElement value) {
@@ -247,14 +286,14 @@ public final class ComponentField {
     }
 
     private String expected(String what, JsonElement got) {
-        return key + " should be " + what + "; got " + got;
+        return key + " should be " + what + "; got " + shown(got);
     }
 
     private String outOfRange(JsonElement got) {
         String range = Float.isInfinite(min) ? "at most " + trim(max)
                      : Float.isInfinite(max) ? trim(min) + " or more"
                      : "from " + trim(min) + " to " + trim(max);
-        return key + " should be " + range + "; got " + got;
+        return key + " should be " + range + "; got " + shown(got);
     }
 
     private static String trim(float f) {
