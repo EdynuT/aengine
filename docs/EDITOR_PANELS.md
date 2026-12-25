@@ -212,7 +212,7 @@ Each step ends with something to try in the editor, and a checkpoint before the 
 7. **Edits during Play**, and keeping them on Stop (D5).
 
 Later, each a step of its own: entities inside entities (D2), asset pickers (with the Assets
-panel), selecting several at once, picking in 3D (it needs ray casts — FUTURE_PLANS §11, the
+panel), selecting several at once, picking in 3D (it needs ray casts — FUTURE_PLANS §10, the
 BVH), handles in the viewport to move, turn and scale, and the interface designer for the game's
 menus, which reuses this Inspector.
 
