@@ -134,7 +134,7 @@ public class Main extends Engine {
 
         // Atmospheric sky blue background clear color registration (0.45f, 0.65f, 0.85f, 1.0f) 
         // Gray background for neutral visual (0.30f, 0.30f, 0.30f, 1.0f)
-        Renderer2D.setClearColor(0.30f, 0.30f, 0.30f, 1.0f);
+        setClearColor(0.30f, 0.30f, 0.30f, 1.0f);
         
         audioSystem = new AudioSystem();
         cameraSystem = new CameraSystem();

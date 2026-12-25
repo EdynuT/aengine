@@ -51,30 +51,17 @@ public interface RendererAPI {
     // -------------------------------------------------------------------------------------
 
     /**
-     * Tells the backend the size of the surface currently being drawn into.
-     *
-     * <p>Required before {@link #setScissor}, which is expressed in top-left coordinates and
-     * therefore needs the height to convert for backends whose framebuffer origin is at the
-     * bottom-left. Set this whenever the render target changes — window resize, or binding a
-     * FrameBuffer of a different size.</p>
-     *
-     * @param width  target width in pixels
-     * @param height target height in pixels
-     */
-    void setRenderTargetSize(int width, int height);
-
-    /**
      * Sets the rectangle that pipelines made {@linkplain PipelineDescription#withScissor() with
      * a scissor} draw within; fragments outside it are discarded. Others ignore it.
      *
      * <p>Coordinates are in pixels with the origin at the <strong>top-left</strong> of the
      * render target, which is how interface code addresses the screen. Backends with a
-     * bottom-left origin convert internally using {@link #setRenderTargetSize}.</p>
+     * bottom-left origin convert internally.</p>
      *
      * <p>This is how a UI clips its panels: a scrolling list draws every row and lets the
      * rectangle cut away what falls outside the visible area.</p>
      *
-     * <p>Stays in effect until set again.</p>
+     * <p>Stays in effect until set again. Only inside a pass, whose target it is measured on.</p>
      *
      * @param x      left edge in pixels
      * @param y      top edge in pixels, measured down from the top of the target

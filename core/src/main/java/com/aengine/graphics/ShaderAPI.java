@@ -12,7 +12,7 @@ package com.aengine.graphics;
 public interface ShaderAPI {
     /**
      * Chooses the texture slot a sampler reads. Kept by the program, so once after creating it
-     * is enough; a pipeline of this shader must be bound. A name that does not exist, or that
+     * is enough; meant for setup, not for every frame. A name that does not exist, or that
      * the compiler removed because it is unused, is logged once and ignored.
      *
      * @param name  sampler name as written in the shader; array elements as {@code "u_Name[3]"}

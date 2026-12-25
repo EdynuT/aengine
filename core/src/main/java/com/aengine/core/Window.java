@@ -176,7 +176,6 @@ public class Window {
         if (fbWidth[0] > 0 && fbHeight[0] > 0) {
             width  = fbWidth[0];
             height = fbHeight[0];
-            RenderContext.device().setViewport(0, 0, width, height);
         }
         int[] winWidth = new int[1], winHeight = new int[1];
         glfwGetWindowSize(handle, winWidth, winHeight);

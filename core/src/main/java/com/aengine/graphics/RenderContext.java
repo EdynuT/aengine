@@ -87,7 +87,7 @@ public class RenderContext {
      */
     public static RendererAPI createRenderer() {
         switch (activeAPI) {
-            case OPENGL: return new OpenGLRenderer();
+            case OPENGL: return new OpenGLRenderer((com.aengine.graphics.opengl.OpenGLDevice) device());
             case VULKAN:
                 Logger.error(Logger.System.RENDERER, "Vulkan driver hardware rendering context layer is not implemented yet.");
                 throw new UnsupportedOperationException("Vulkan Renderer implementation not implemented yet.");

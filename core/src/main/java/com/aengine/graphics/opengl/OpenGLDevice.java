@@ -1,15 +1,17 @@
 package com.aengine.graphics.opengl;
 
 import com.aengine.graphics.CullMode;
+import com.aengine.graphics.FrameBufferAPI;
 import com.aengine.graphics.GraphicsDevice;
 import com.aengine.graphics.PipelineDescription;
 import com.aengine.utils.Logger;
+import org.joml.Vector4f;
 import org.lwjgl.opengl.GL;
 
 import static org.lwjgl.glfw.GLFW.*;
 import static org.lwjgl.opengl.GL11.*;
 import static org.lwjgl.opengl.GL20.GL_MAX_TEXTURE_IMAGE_UNITS;
-import static org.lwjgl.opengl.GL30.GL_MAX_RENDERBUFFER_SIZE;
+import static org.lwjgl.opengl.GL30.*;
 
 /**
  * The OpenGL {@link GraphicsDevice}: a 3.3 core context on the window, made current on the
@@ -21,6 +23,11 @@ public final class OpenGLDevice implements GraphicsDevice {
 
     /** The pipeline whose state is set, or {@code null} when the next bind must set it. */
     private OpenGLPipeline bound;
+
+    private boolean inPass;
+    private int targetHeight;
+    /** Where GLFW writes the window's size; kept so a frame allocates nothing. */
+    private final int[] windowWidth = new int[1], windowHeight = new int[1];
 
     /** What {@link OpenGLPipeline#push} writes: OpenGL has no push constants, so a buffer. */
     private OpenGLDrawData drawData;
@@ -46,7 +53,6 @@ public final class OpenGLDevice implements GraphicsDevice {
         Logger.info(Logger.System.RENDERER, "Binding LWJGL OpenGL capabilities to current hardware thread...");
         GL.createCapabilities();
 
-        glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
         // How depth and blending work, when a pipeline turns them on.
         glDepthFunc(GL_LESS);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -58,26 +64,48 @@ public final class OpenGLDevice implements GraphicsDevice {
     public void present() { glfwSwapBuffers(window); }
 
     @Override
-    public void setClearColor(float r, float g, float b, float a) { glClearColor(r, g, b, a); }
+    public void beginPass(FrameBufferAPI target, Vector4f clearColor) {
+        begin(((OpenGLFrameBuffer) target).id(), target.getWidth(), target.getHeight(), clearColor);
+    }
 
     @Override
-    public void clear() {
-        glDisable(GL_SCISSOR_TEST);   // it would limit the clear too
+    public void beginWindowPass(Vector4f clearColor) {
+        glfwGetFramebufferSize(window, windowWidth, windowHeight);
+        begin(0, windowWidth[0], windowHeight[0], clearColor);
+    }
+
+    private void begin(int framebuffer, int width, int height, Vector4f clearColor) {
+        if (inPass) throw new IllegalStateException("A pass was started before the last one ended.");
+        inPass = true;
         bound = null;
+        targetHeight = height;
+
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glViewport(0, 0, width, height);
+        glDisable(GL_SCISSOR_TEST);   // it would limit the clear too
+        glClearColor(clearColor.x, clearColor.y, clearColor.z, clearColor.w);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     }
 
     @Override
-    public void setViewport(int x, int y, int width, int height) { glViewport(x, y, width, height); }
+    public void endPass() {
+        if (!inPass) throw new IllegalStateException("There is no pass to end.");
+        inPass = false;
+    }
+
+    /** @return the height of what the pass draws into, in pixels */
+    int targetHeight() { return targetHeight; }
 
     /**
      * Sets the global switches as a pipeline describes them and makes its program current. Does
-     * nothing if it is bound already, which holds because only this method and {@link #clear}
-     * touch those switches.
+     * nothing if it is bound already, which holds because only this method and the start
+     * of a pass touch those switches.
      *
      * @param pipeline the pipeline of the next draws
+     * @throws IllegalStateException outside a pass
      */
     void bind(OpenGLPipeline pipeline) {
+        if (!inPass) throw new IllegalStateException("A pipeline is bound inside a pass: begin one first.");
         if (pipeline == bound) return;
         bound = pipeline;
 

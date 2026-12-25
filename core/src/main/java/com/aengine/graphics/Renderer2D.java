@@ -114,7 +114,6 @@ public class Renderer2D {
         sceneUniforms   = new SceneUniforms();
 
         // Slot i of the array reads texture slot i, for good.
-        orderedPipeline.bind();
         for (int i = 0; i < maxTextureSlots; i++) batchShader.setSampler("u_Textures[" + i + "]", i);
 
         vertexBuffer = new float[MAX_VERTICES * VERTEX_SIZE_FLOATS];
@@ -310,18 +309,6 @@ public class Renderer2D {
             renderer.cleanup();
     }
 
-    /**
-     * Sets the colour the render target is cleared to.
-     *
-     * @param r red, 0 to 1
-     * @param g green, 0 to 1
-     * @param b blue, 0 to 1
-     * @param a alpha, 0 to 1
-     */
-    public static void setClearColor(float r, float g, float b, float a) {
-        RenderContext.device().setClearColor(r, g, b, a);
-    }
-    
     /**
      * Returns the batch slot a texture occupies, reserving the next free slot the first
      * time the texture is seen in this batch. If every slot is taken, the current batch is

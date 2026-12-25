@@ -17,8 +17,15 @@ import static org.lwjgl.opengl.GL15.*;
  */
 public class OpenGLRenderer implements RendererAPI {
 
-    /** Creates the renderer; nothing touches the GPU until {@link #initBatchBuffers}. */
-    public OpenGLRenderer() {}
+    /** Knows the height drawn into, needed to flip the scissor into GL's coordinates. */
+    private final OpenGLDevice device;
+
+    /**
+     * Creates the renderer; nothing touches the GPU until {@link #initBatchBuffers}.
+     *
+     * @param device the device it draws on
+     */
+    public OpenGLRenderer(OpenGLDevice device) { this.device = device; }
 
     private OpenGLVAO quadVAO;
     private OpenGLVBO quadVBO;
@@ -33,9 +40,6 @@ public class OpenGLRenderer implements RendererAPI {
      * frame.</p>
      */
     private FloatBuffer vertexStaging;
-
-    /** Height of the current render target, needed to flip scissor into GL's coordinates. */
-    private int targetHeight = 0;
 
     @Override
     public void initBatchBuffers(int maxVertices, int maxIndices, int vertexSizeFloats) {
@@ -100,14 +104,9 @@ public class OpenGLRenderer implements RendererAPI {
     // -------------------------------------------------------------------------------------
 
     @Override
-    public void setRenderTargetSize(int width, int height) {
-        this.targetHeight = height;
-    }
-
-    @Override
     public void setScissor(int x, int y, int width, int height) {
         // GL measures from the bottom-left; the interface hands us top-left coordinates.
-        int glY = targetHeight - (y + height);
+        int glY = device.targetHeight() - (y + height);
 
         glScissor(x, glY, Math.max(0, width), Math.max(0, height));
     }

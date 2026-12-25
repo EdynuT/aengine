@@ -1970,7 +1970,7 @@ Known cross-boundary work. All of it is additive: nothing existing callers use w
 
 **Done:**
 
-- **`RendererAPI`** gained `setScissor`, `setRenderTargetSize` and `bindTexture`. Depth,
+- **`RendererAPI`** gained `setScissor` and `bindTexture`. Depth,
   blending and whether the scissor applies were set here too at first; they now belong to a
   `PipelineAPI`, built from a `PipelineDescription` and bound whole. Scissor takes top-left
   coordinates and each backend converts, so a Vulkan backend needs no change in `:ui`.

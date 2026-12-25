@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import static org.lwjgl.opengl.GL11.GL_FALSE;
+import static org.lwjgl.opengl.GL11.glGetInteger;
 import static org.lwjgl.opengl.GL20.*;
 import static org.lwjgl.opengl.GL31.*;
 
@@ -103,7 +104,13 @@ public class OpenGLShader implements ShaderAPI {
     }
 
     @Override
-    public void setSampler(String name, int slot) { glUniform1i(location(name), slot); }
+    public void setSampler(String name, int slot) {
+        // GL 3.3 writes only to the current program, so it is made current just for this.
+        int current = glGetInteger(GL_CURRENT_PROGRAM);
+        use();
+        glUniform1i(location(name), slot);
+        glUseProgram(current);
+    }
 
     @Override 
     public void cleanup() { 

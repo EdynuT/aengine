@@ -15,7 +15,10 @@ public interface PipelineAPI {
     int MAX_PUSH_BYTES = 128;
 
     /**
-     * Makes this the pipeline of the next draws. Bind again after {@link GraphicsDevice#clear()}, which ends the binding.
+     * Makes this the pipeline of the next draws. Only inside a pass, and lasts
+     * until it ends.
+     *
+     * @throws IllegalStateException outside a pass
      */
     void bind();
 

@@ -1,5 +1,7 @@
 package com.aengine.graphics;
 
+import org.joml.Vector4f;
+
 /**
  * The graphics backend as a whole: what belongs to no single mesh, shader or renderer — the
  * window's surface, and what the GPU can do. State that belongs to draws is in a {@link PipelineAPI}. Each
@@ -9,7 +11,8 @@ package com.aengine.graphics;
  * this, or through the objects {@link RenderContext} creates.</p>
  *
  * <p>Order of use: {@link #prepareWindow()} before the window is created, {@link #attach}
- * once it exists, then the rest, on that thread only.</p>
+ * once it exists, then the rest, on that thread only. Each frame is one or more passes, then
+ * {@link #present()}.</p>
  */
 public interface GraphicsDevice {
 
@@ -17,8 +20,8 @@ public interface GraphicsDevice {
     void prepareWindow();
 
     /**
-     * Takes the window for drawing: creates what draws into it, with v-sync on, and sets
-     * the default clear colour. The calling thread becomes the one that draws.
+     * Takes the window for drawing: creates what draws into it, with v-sync on. The calling
+     * thread becomes the one that draws.
      *
      * @param windowHandle the GLFW window handle
      */
@@ -28,31 +31,32 @@ public interface GraphicsDevice {
     void present();
 
     /**
-     * Sets the colour {@link #clear()} fills with.
+     * Starts drawing into an image: everything drawn until {@link #endPass()} lands there, over
+     * its whole size, in place of what it held.
      *
-     * @param r red, 0 to 1
-     * @param g green
-     * @param b blue
-     * @param a alpha
+     * <p>All drawing happens inside a pass, and passes do not nest. A pass starts with no
+     * pipeline bound.</p>
+     *
+     * @param target     the image
+     * @param clearColor RGBA from 0 to 1, what the image starts filled with; read, not kept
+     * @throws IllegalStateException if the last pass was not ended
      */
-    void setClearColor(float r, float g, float b, float a);
+    void beginPass(FrameBufferAPI target, Vector4f clearColor);
 
     /**
-     * Clears colour and depth of whatever is being drawn into: the window or a
-     * {@link FrameBufferAPI}. All of it, whatever pipeline was bound; that pipeline is no
-     * longer bound afterwards.
+     * Starts drawing into the window, as {@link #beginPass} does into an image.
+     *
+     * @param clearColor RGBA from 0 to 1, what the window starts filled with; read, not kept
+     * @throws IllegalStateException if the last pass was not ended
      */
-    void clear();
+    void beginWindowPass(Vector4f clearColor);
 
     /**
-     * Sets the part of the target drawn into, in pixels from its bottom-left corner.
+     * Ends the pass. What an image pass drew can be shown from now on.
      *
-     * @param x      left
-     * @param y      bottom
-     * @param width  width
-     * @param height height
+     * @throws IllegalStateException if no pass was started
      */
-    void setViewport(int x, int y, int width, int height);
+    void endPass();
 
     /** @return the GPU's maker, e.g. "AMD" */
     String vendor();

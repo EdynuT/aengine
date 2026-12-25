@@ -47,7 +47,6 @@ public final class AegisRenderer {
         this.shader = RenderContext.createShader(vertexSource, fragmentSource, true);
         this.pipeline = RenderContext.createPipeline(
             PipelineDescription.of(shader, AegisDrawList.VERTEX_LAYOUT).withBlend().withScissor());
-        pipeline.bind();
         shader.setSampler("u_Texture", 0);
 
         this.mesh = RenderContext.createDynamicMesh(
@@ -67,28 +66,24 @@ public final class AegisRenderer {
      * @param viewportHeight target height in pixels
      */
     public void render(AegisDrawList drawList, int viewportWidth, int viewportHeight) {
-        render(drawList, viewportWidth, viewportHeight, viewportWidth, viewportHeight, 1.0f);
+        render(drawList, viewportWidth, viewportHeight, 1.0f);
     }
 
     /**
-     * Draws the accumulated geometry, laid out in units, into a framebuffer in pixels. The
-     * shader maps units to the whole framebuffer, so each unit covers {@code scale} pixels;
+     * Draws the accumulated geometry, laid out in units, into the target of the pass, in pixels.
+     * The shader maps units to the whole target, so each unit covers {@code scale} pixels;
      * the clip rectangles, which the GPU takes in pixels, are scaled here — outwards, so a
      * clip never loses the pixel its edge falls in.
      *
-     * @param drawList          geometry for this frame, in units
-     * @param unitsWidth        the frame's width in units
-     * @param unitsHeight       the frame's height in units
-     * @param framebufferWidth  the target's width in pixels
-     * @param framebufferHeight the target's height in pixels
-     * @param scale             pixels per unit
+     * @param drawList    geometry for this frame, in units
+     * @param unitsWidth  the frame's width in units
+     * @param unitsHeight the frame's height in units
+     * @param scale       pixels per unit
      */
-    public void render(AegisDrawList drawList, float unitsWidth, float unitsHeight,
-                       int framebufferWidth, int framebufferHeight, float scale) {
+    public void render(AegisDrawList drawList, float unitsWidth, float unitsHeight, float scale) {
         int indexCount = drawList.indexCount();
         if (indexCount == 0) return;
 
-        renderer.setRenderTargetSize(framebufferWidth, framebufferHeight);
         pipeline.bind();
         pipeline.push(drawData.clear().vec2(viewportSize.set(unitsWidth, unitsHeight)));
 

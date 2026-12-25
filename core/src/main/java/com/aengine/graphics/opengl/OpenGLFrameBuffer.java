@@ -104,21 +104,8 @@ public final class OpenGLFrameBuffer implements FrameBufferAPI {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
 
-    /** Directs drawing into this target and sets the viewport to its full size. */
-    @Override
-    public void bind() {
-        glBindFramebuffer(GL_FRAMEBUFFER, fboID);
-        glViewport(0, 0, width, height);
-    }
-
-    /**
-     * Directs drawing back to the window. The viewport is not restored; set it to the
-     * window size before drawing there.
-     */
-    @Override
-    public void unbind() {
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    }
+    /** @return the framebuffer object, for {@link OpenGLDevice} to draw into */
+    int id() { return fboID; }
 
     /** Deletes the framebuffer, its colour texture and its depth buffer. */
     @Override
