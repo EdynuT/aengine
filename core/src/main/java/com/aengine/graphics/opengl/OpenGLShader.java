@@ -1,18 +1,16 @@
 package com.aengine.graphics.opengl;
 
 import com.aengine.graphics.ShaderAPI;
+import com.aengine.graphics.UniformBlock;
 import com.aengine.utils.FileUtils;
 import com.aengine.utils.Logger;
-import org.joml.Matrix4f;
-import org.joml.Vector2f;
-import org.joml.Vector3f;
-import org.joml.Vector4f;
 
 import java.util.HashMap;
 import java.util.Map;
 
 import static org.lwjgl.opengl.GL11.GL_FALSE;
 import static org.lwjgl.opengl.GL20.*;
+import static org.lwjgl.opengl.GL31.*;
 
 /**
  * OpenGL implementation of {@link ShaderAPI}: one linked GLSL program. Obtain it through
@@ -69,6 +67,12 @@ public class OpenGLShader implements ShaderAPI {
 
         glDeleteShader(vert);
         glDeleteShader(frag);
+
+        // GLSL 3.30 cannot state a block's binding point itself.
+        for (UniformBlock block : UniformBlock.values()) {
+            int index = glGetUniformBlockIndex(programId, block.glslName);
+            if (index != GL_INVALID_INDEX) glUniformBlockBinding(programId, index, block.ordinal());
+        }
     }
 
     private int compile(int type, String src) {
@@ -98,26 +102,8 @@ public class OpenGLShader implements ShaderAPI {
         });
     }
 
-    @Override public void setInt(String name, int value)     { glUniform1i(location(name), value); }
-    @Override public void setFloat(String name, float value) { glUniform1f(location(name), value); }
-    @Override public void setVec2(String name, Vector2f v)   { glUniform2f(location(name), v.x, v.y); }
-    @Override public void setVec3(String name, Vector3f v)   { glUniform3f(location(name), v.x, v.y, v.z); }
-    @Override public void setVec4(String name, Vector4f v)   { glUniform4f(location(name), v.x, v.y, v.z, v.w); }
-
-    // Allocation-free static continuous flat array memory hook for matrix updates
-    private final float[] matrixBuffer = new float[16];
-
     @Override
-    public void setMat4(String name, Matrix4f mat) {
-        int loc = location(name);
-        if (loc != -1) {
-            // 1. Dump direct column-major float values straight into the reusable flat array
-            mat.get(matrixBuffer);
-            
-            // 2. Stream the flat array natively through the JNI bridge down to the AMD driver
-            glUniformMatrix4fv(loc, false, matrixBuffer);
-        }
-    }
+    public void setSampler(String name, int slot) { glUniform1i(location(name), slot); }
 
     @Override 
     public void cleanup() { 

@@ -22,6 +22,9 @@ public final class OpenGLDevice implements GraphicsDevice {
     /** The pipeline whose state is set, or {@code null} when the next bind must set it. */
     private OpenGLPipeline bound;
 
+    /** What {@link OpenGLPipeline#push} writes: OpenGL has no push constants, so a buffer. */
+    private OpenGLDrawData drawData;
+
     /** Creates the device; nothing happens on the GPU until {@link #attach}. */
     public OpenGLDevice() {}
 
@@ -47,6 +50,8 @@ public final class OpenGLDevice implements GraphicsDevice {
         // How depth and blending work, when a pipeline turns them on.
         glDepthFunc(GL_LESS);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+        drawData = new OpenGLDrawData();
     }
 
     @Override
@@ -84,6 +89,9 @@ public final class OpenGLDevice implements GraphicsDevice {
         if (state.cull() != CullMode.NONE) glCullFace(state.cull() == CullMode.BACK ? GL_BACK : GL_FRONT);
         pipeline.shader.use();
     }
+
+    /** @return the buffer behind the shaders' {@code Draw} block */
+    OpenGLDrawData drawData() { return drawData; }
 
     private static void set(int capability, boolean enabled) {
         if (enabled) glEnable(capability);

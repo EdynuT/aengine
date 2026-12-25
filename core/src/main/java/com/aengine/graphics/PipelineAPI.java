@@ -11,11 +11,23 @@ package com.aengine.graphics;
  */
 public interface PipelineAPI {
 
+    /** The most {@link #push} takes, in bytes: what every Vulkan device is sure to accept. */
+    int MAX_PUSH_BYTES = 128;
+
     /**
-     * Makes this the pipeline of the next draws, and its shader the one uniforms are written
-     * to. Bind again after {@link GraphicsDevice#clear()}, which ends the binding.
+     * Makes this the pipeline of the next draws. Bind again after {@link GraphicsDevice#clear()}, which ends the binding.
      */
     void bind();
+
+    /**
+     * Gives the next draws the data that is theirs alone, the shader's
+     * {@link UniformBlock#DRAW} block: a transform, a colour. Stays until the next push; push
+     * again after binding another pipeline. This one must be bound.
+     *
+     * @param data the block's members, in order, at most {@link #MAX_PUSH_BYTES}; read, not kept
+     * @throws IllegalArgumentException if the data is larger than that
+     */
+    void push(UniformData data);
 
     /** Frees the pipeline. Its shader is not freed: whoever created it does that. */
     void cleanup();

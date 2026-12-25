@@ -43,6 +43,9 @@ public class Renderer2D {
     private static RendererAPI renderer; 
     private static ShaderAPI   batchShader;
 
+    /** The camera and light, for this class's shader and {@link Renderer3D}'s. */
+    private static SceneUniforms sceneUniforms;
+
     /** The batch's vertex, as {@link RendererAPI#initBatchBuffers} fixes it. */
     private static final VertexAttribute[] BATCH_LAYOUT = {
         VertexAttribute.FLOAT3, VertexAttribute.FLOAT2, VertexAttribute.FLOAT4, VertexAttribute.FLOAT1
@@ -61,9 +64,6 @@ public class Renderer2D {
 
     private static TextureAPI[] textureSlots;
     private static int          textureSlotIndex = 0;
-
-    /** {@code "u_Textures[i]"} for every slot, built once in {@link #init()}. */
-    private static String[] textureUniforms;
 
     /** Textures already reported as larger than the GPU accepts, so each is reported once. */
     private static final java.util.Set<Integer> oversizeReported = new java.util.HashSet<>();
@@ -111,11 +111,14 @@ public class Renderer2D {
         PipelineDescription batch = PipelineDescription.of(batchShader, BATCH_LAYOUT);
         orderedPipeline = RenderContext.createPipeline(batch);
         depthPipeline   = RenderContext.createPipeline(batch.withDepth());
+        sceneUniforms   = new SceneUniforms();
+
+        // Slot i of the array reads texture slot i, for good.
+        orderedPipeline.bind();
+        for (int i = 0; i < maxTextureSlots; i++) batchShader.setSampler("u_Textures[" + i + "]", i);
 
         vertexBuffer = new float[MAX_VERTICES * VERTEX_SIZE_FLOATS];
         textureSlots = new TextureAPI[maxTextureSlots];
-        textureUniforms = new String[maxTextureSlots];
-        for (int i = 0; i < maxTextureSlots; i++) textureUniforms[i] = "u_Textures[" + i + "]";
         
         renderer.initBatchBuffers(MAX_VERTICES, MAX_INDICES, VERTEX_SIZE_FLOATS);
 
@@ -123,8 +126,8 @@ public class Renderer2D {
     }
 
     /**
-     * Starts a 2D frame, where quads cover each other in the order they are drawn: loads the
-     * camera's matrix into the batch shader and empties the batch. For a frame with depth see
+     * Starts a 2D frame, where quads cover each other in the order they are drawn: sends the
+     * camera to the GPU and empties the batch. For a frame with depth see
      * {@link Renderer3D#beginScene}.
      *
      * @param camera the camera to draw through; its matrix is read now, so moving it
@@ -137,13 +140,7 @@ public class Renderer2D {
     /** Starts a frame; with {@code depth}, nearer quads hide farther ones. */
     static void beginScene(Camera camera, boolean depth) {
         batchPipeline = depth ? depthPipeline : orderedPipeline;
-        batchPipeline.bind();
-        batchShader.setMat4("u_ViewProjection", camera.getViewProjection());
-        
-        for (int i = 0; i < maxTextureSlots; i++) {
-            batchShader.setInt(textureUniforms[i], i);
-        }
-
+        sceneUniforms.upload(camera);
         startBatch();
     }
 
@@ -306,6 +303,7 @@ public class Renderer2D {
         Logger.info(Logger.System.RENDERER, "Deallocating internal Batch Renderer pipeline elements...");
         if (orderedPipeline != null) orderedPipeline.cleanup();
         if (depthPipeline   != null) depthPipeline.cleanup();
+        if (sceneUniforms   != null) sceneUniforms.cleanup();
         if (batchShader != null) 
             batchShader.cleanup();
         if (renderer != null)

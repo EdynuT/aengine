@@ -2,6 +2,7 @@ package com.aengine.graphics.opengl;
 
 import com.aengine.graphics.PipelineAPI;
 import com.aengine.graphics.PipelineDescription;
+import com.aengine.graphics.UniformData;
 
 /**
  * The OpenGL {@link PipelineAPI}. OpenGL has no such object, only global switches, so this
@@ -27,6 +28,14 @@ public final class OpenGLPipeline implements PipelineAPI {
 
     @Override
     public void bind() { device.bind(this); }
+
+    @Override
+    public void push(UniformData data) {
+        if (data.size() > MAX_PUSH_BYTES) {
+            throw new IllegalArgumentException("A draw can be given " + MAX_PUSH_BYTES + " bytes; got " + data.size());
+        }
+        device.drawData().push(data);
+    }
 
     /** Nothing to free: the pipeline holds no GPU object of its own. */
     @Override

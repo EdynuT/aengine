@@ -6,6 +6,7 @@ import com.aengine.graphics.PipelineDescription;
 import com.aengine.graphics.RenderContext;
 import com.aengine.graphics.RendererAPI;
 import com.aengine.graphics.ShaderAPI;
+import com.aengine.graphics.UniformData;
 import com.aengine.utils.FileUtils;
 import com.aengine.utils.Logger;
 import org.joml.Vector2f;
@@ -28,8 +29,9 @@ public final class AegisRenderer {
     private final PipelineAPI    pipeline;
     private final DynamicMeshAPI mesh;
 
-    /** Reused across frames: submitting a uniform must not allocate. */
-    private final Vector2f viewportSize = new Vector2f();
+    /** Reused across frames: submitting the shader's data must not allocate. */
+    private final Vector2f    viewportSize = new Vector2f();
+    private final UniformData drawData     = new UniformData(16);
 
     /**
      * Compiles the interface shader and reserves the GPU mesh. Must be called on the GL thread.
@@ -45,6 +47,8 @@ public final class AegisRenderer {
         this.shader = RenderContext.createShader(vertexSource, fragmentSource, true);
         this.pipeline = RenderContext.createPipeline(
             PipelineDescription.of(shader, AegisDrawList.VERTEX_LAYOUT).withBlend().withScissor());
+        pipeline.bind();
+        shader.setSampler("u_Texture", 0);
 
         this.mesh = RenderContext.createDynamicMesh(
             maxQuads * 4 * AegisDrawList.WORDS_PER_VERTEX,
@@ -86,9 +90,7 @@ public final class AegisRenderer {
 
         renderer.setRenderTargetSize(framebufferWidth, framebufferHeight);
         pipeline.bind();
-        viewportSize.set(unitsWidth, unitsHeight);
-        shader.setVec2("u_ViewportSize", viewportSize);
-        shader.setInt("u_Texture", 0);
+        pipeline.push(drawData.clear().vec2(viewportSize.set(unitsWidth, unitsHeight)));
 
         mesh.upload(drawList.vertices(), drawList.vertexWords(), drawList.indices(), indexCount);
 

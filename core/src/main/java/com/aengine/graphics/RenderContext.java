@@ -201,6 +201,23 @@ public class RenderContext {
     }
 
     /**
+     * Creates the GPU memory behind a uniform block.
+     *
+     * @param block the block shaders read it as
+     * @return the buffer, empty
+     */
+    public static UniformBufferAPI createUniformBuffer(UniformBlock block) {
+        switch (activeAPI) {
+            case OPENGL: return new com.aengine.graphics.opengl.OpenGLUniformBuffer(block);
+            case VULKAN:
+                throw new UnsupportedOperationException("Vulkan UniformBuffer implementation not implemented yet.");
+            case DIRECTX12:
+                throw new UnsupportedOperationException("DirectX 12 UniformBuffer implementation not implemented yet.");
+            default: throw new IllegalStateException("Unknown Graphics API target.");
+        }
+    }
+
+    /**
      * Factory for a texture uploaded from pixels already in memory, rather than loaded from
      * a project asset. For textures the engine generates itself, such as a glyph atlas.
      *

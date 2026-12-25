@@ -27,7 +27,7 @@ public class Renderer3D {
 
     private static ShaderAPI gridShader;
 
-    /** Shader for meshes: position and normal in, colour lit by {@link #LIGHT_DIRECTION} out. */
+    /** Shader for meshes: position and normal in, colour lit by the {@link SceneUniforms} light out. */
     private static ShaderAPI litShader;
 
     private static PipelineAPI gridPipeline;
@@ -35,19 +35,14 @@ public class Renderer3D {
     /** The mesh pipeline showing only the far side: see {@link #drawOutline}. */
     private static PipelineAPI outlinePipeline;
 
-    /** Where the light comes from, towards the light, in world space: above, front and right. */
-    private static final Vector3f LIGHT_DIRECTION = new Vector3f(0.4f, 1.0f, 0.6f).normalize();
-
-    /** Light every face gets, lit or not, so faces turned away from the light are not black. */
-    private static final float AMBIENT = 0.35f;
-
     /** The built-in meshes, by the name a {@link MeshComponent} gives. */
     private static final java.util.Map<String, MeshAPI> meshes = new java.util.HashMap<>();
 
-    private static Camera activeCameraContext;
-
     /** Scratch model matrix for {@link #drawPlane} and {@link #drawMesh}; GL thread only. */
     private static final Matrix4f TRANSFORM = new Matrix4f();
+
+    /** What {@link PipelineAPI#push} takes for the grid and for meshes; GL thread only. */
+    private static final UniformData DRAW = new UniformData(PipelineAPI.MAX_PUSH_BYTES);
 
     /** Scratch scale for {@link #drawOutline}; GL thread only. */
     private static final Vector3f OUTLINE_SCALE = new Vector3f();
@@ -70,12 +65,19 @@ public class Renderer3D {
 
         // Mesh shader. Kept inline rather than in a resource file because it is short: transform
         // the vertex and its normal, then a diffuse term from one directional light plus ambient.
+        String litDraw =
+            "layout (std140) uniform Draw {\n" +
+            "    mat4  u_Transform;\n" +
+            "    vec4  u_Color;\n" +
+            "    float u_Shading;\n" +   // 1 lit by the scene, 0 the colour as given
+            "};\n";
+
         String litVert =
             "#version 330 core\n" +
             "layout (location = 0) in vec3 a_Position;\n" +
             "layout (location = 1) in vec3 a_Normal;\n" +
-            "uniform mat4 u_ViewProjection;\n" +
-            "uniform mat4 u_Transform;\n" +
+            "layout (std140) uniform Scene { mat4 u_ViewProjection; vec3 u_LightDirection; float u_Ambient; };\n" +
+            litDraw +
             "out vec3 v_Normal;\n" +
             "void main() {\n" +
             "    // The normal matrix keeps normals perpendicular under non-uniform scale.\n" +
@@ -87,13 +89,12 @@ public class Renderer3D {
             "#version 330 core\n" +
             "in vec3 v_Normal;\n" +
             "out vec4 FragColor;\n" +
-            "uniform vec4 u_Color;\n" +
-            "uniform vec3 u_LightDirection;\n" +
-            "uniform float u_Ambient;\n" +
+            "layout (std140) uniform Scene { mat4 u_ViewProjection; vec3 u_LightDirection; float u_Ambient; };\n" +
+            litDraw +
             "void main() {\n" +
             "    float diffuse = max(dot(normalize(v_Normal), u_LightDirection), 0.0);\n" +
             "    float light = u_Ambient + (1.0 - u_Ambient) * diffuse;\n" +
-            "    FragColor = vec4(u_Color.rgb * light, u_Color.a);\n" +
+            "    FragColor = vec4(u_Color.rgb * mix(1.0, light, u_Shading), u_Color.a);\n" +
             "}";
 
         litShader = RenderContext.createShader(litVert, litFrag, true);
@@ -126,10 +127,10 @@ public class Renderer3D {
      * Starts a 3D frame for both renderers: what is nearer hides what is farther, quads
      * included. For a frame of quads in drawing order see {@link Renderer2D#beginScene}.
      *
-     * @param camera the camera to draw through; kept until the next {@code beginScene}
+     * @param camera the camera to draw through; its matrix is read now, so moving it before
+     *               {@link #endScene()} does not affect this frame
      */
     public static void beginScene(Camera camera) {
-        activeCameraContext = camera;
         Renderer2D.beginScene(camera, true);
     }
 
@@ -147,8 +148,6 @@ public class Renderer3D {
         Renderer2D.flush();
 
         gridPipeline.bind();
-        gridShader.setMat4("u_ViewProjection", activeCameraContext.getViewProjection());
-        gridShader.setVec4("u_GridColor", color);
 
         // Hardware-side spatial transformation
         Matrix4f transform = TRANSFORM.identity()
@@ -158,7 +157,7 @@ public class Renderer3D {
             .rotateZ((float) Math.toRadians(rotation.z))
             .scale(scale);
 
-        gridShader.setMat4("u_Transform", transform);
+        gridPipeline.push(DRAW.clear().mat4(transform).vec4(color));
 
         // Bypass Renderer2D entirely: its own draw.
         gridPlane.draw();
@@ -180,7 +179,7 @@ public class Renderer3D {
         MeshAPI drawn = meshes.get(mesh);
         if (drawn == null) return;
         modelMatrix(position, rotation, scale);
-        drawLit(meshPipeline, drawn, color, AMBIENT);
+        drawLit(meshPipeline, drawn, color, 1.0f);
     }
 
     /**
@@ -208,7 +207,7 @@ public class Renderer3D {
         modelMatrix(position, rotation, OUTLINE_SCALE);
         // Front faces culled: of the grown mesh only the far side is drawn, which the mesh
         // itself hides except at its edges.
-        drawLit(outlinePipeline, drawn, color, 1.0f);   // full ambient: the colour as given, unshaded
+        drawLit(outlinePipeline, drawn, color, 0.0f);   // the colour as given, unshaded
     }
 
     /** Sets {@link #TRANSFORM} to the model matrix: translate, rotate X then Y then Z, scale. */
@@ -217,16 +216,12 @@ public class Renderer3D {
     }
 
     /** Draws a mesh through a pipeline of the lit shader, with {@link #TRANSFORM} as its model matrix. */
-    private static void drawLit(PipelineAPI pipeline, MeshAPI mesh, Vector4f color, float ambient) {
+    private static void drawLit(PipelineAPI pipeline, MeshAPI mesh, Vector4f color, float shading) {
         // Force the 2D renderer to clear its queue to preserve depth testing order
         Renderer2D.flush();
 
         pipeline.bind();
-        litShader.setMat4("u_ViewProjection", activeCameraContext.getViewProjection());
-        litShader.setVec4("u_Color", color);
-        litShader.setVec3("u_LightDirection", LIGHT_DIRECTION);
-        litShader.setFloat("u_Ambient", ambient);
-        litShader.setMat4("u_Transform", TRANSFORM);
+        pipeline.push(DRAW.clear().mat4(TRANSFORM).vec4(color).number(shading));
 
         mesh.draw();
     }
