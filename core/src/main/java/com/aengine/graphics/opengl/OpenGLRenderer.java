@@ -2,7 +2,6 @@ package com.aengine.graphics.opengl;
 
 import com.aengine.graphics.RendererAPI;
 import com.aengine.utils.Logger;
-import org.joml.Vector4f;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.FloatBuffer;
@@ -18,7 +17,7 @@ import static org.lwjgl.opengl.GL15.*;
  */
 public class OpenGLRenderer implements RendererAPI {
 
-    /** Creates the renderer; nothing touches the GPU until {@link #init()}. */
+    /** Creates the renderer; nothing touches the GPU until {@link #initBatchBuffers}. */
     public OpenGLRenderer() {}
 
     private OpenGLVAO quadVAO;
@@ -37,13 +36,6 @@ public class OpenGLRenderer implements RendererAPI {
 
     /** Height of the current render target, needed to flip scissor into GL's coordinates. */
     private int targetHeight = 0;
-
-    @Override
-    public void init() {
-        // Enable hardware-level depth testing for structural 3D rendering
-        glEnable(GL_DEPTH_TEST);
-        glDepthFunc(GL_LESS);
-    }
 
     @Override
     public void initBatchBuffers(int maxVertices, int maxIndices, int vertexSizeFloats) {
@@ -86,17 +78,6 @@ public class OpenGLRenderer implements RendererAPI {
     }
 
     @Override
-    public void setClearColor(Vector4f color) {
-        glClearColor(color.x, color.y, color.z, color.w);
-    }
-
-    @Override
-    public void clear() {
-        // Clear both channels simultaneously to avoid depth buffer trails artifacts
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    }
-
-    @Override
     public void drawBatch(float[] vertices, int vertexCount, int indexCount) {
         if (indexCount == 0) return;
 
@@ -115,24 +96,8 @@ public class OpenGLRenderer implements RendererAPI {
     }
 
     // -------------------------------------------------------------------------------------
-    // Render state
+    // Set between draws of one pipeline
     // -------------------------------------------------------------------------------------
-
-    @Override
-    public void setDepthTest(boolean enabled) {
-        if (enabled) glEnable(GL_DEPTH_TEST);
-        else         glDisable(GL_DEPTH_TEST);
-    }
-
-    @Override
-    public void setBlend(boolean enabled) {
-        if (enabled) {
-            glEnable(GL_BLEND);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        } else {
-            glDisable(GL_BLEND);
-        }
-    }
 
     @Override
     public void setRenderTargetSize(int width, int height) {
@@ -144,13 +109,7 @@ public class OpenGLRenderer implements RendererAPI {
         // GL measures from the bottom-left; the interface hands us top-left coordinates.
         int glY = targetHeight - (y + height);
 
-        glEnable(GL_SCISSOR_TEST);
         glScissor(x, glY, Math.max(0, width), Math.max(0, height));
-    }
-
-    @Override
-    public void disableScissor() {
-        glDisable(GL_SCISSOR_TEST);
     }
 
     @Override

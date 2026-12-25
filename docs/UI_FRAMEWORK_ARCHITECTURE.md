@@ -1970,8 +1970,9 @@ Known cross-boundary work. All of it is additive: nothing existing callers use w
 
 **Done:**
 
-- **`RendererAPI`** gained render state — `setDepthTest`, `setBlend`, `setScissor`,
-  `disableScissor`, `setRenderTargetSize`, `bindTexture`. Scissor takes top-left
+- **`RendererAPI`** gained `setScissor`, `setRenderTargetSize` and `bindTexture`. Depth,
+  blending and whether the scissor applies were set here too at first; they now belong to a
+  `PipelineAPI`, built from a `PipelineDescription` and bound whole. Scissor takes top-left
   coordinates and each backend converts, so a Vulkan backend needs no change in `:ui`.
 - **`DynamicMeshAPI`**, a vertex and index buffer rewritten every frame from off-heap
   staging, described by a `VertexAttribute` layout (`FLOAT1`–`FLOAT4`, `RGBA8`).
@@ -2071,7 +2072,7 @@ enough to prove the pipeline, not enough to build an editor on. Phase 2 added:
 4. **Borders**, drawn by reading the same distance field twice rather than with extra
    geometry, so a 1px border stays exact at any corner radius.
 
-Together these gave `setScissor`, `disableScissor` and `bindTexture` their first callers.
+Together these gave `setScissor` and `bindTexture` their first callers.
 The vertex was then cut from 21 floats to 13 words by packing both colours as RGBA8,
 before text multiplied the vertex count.
 

@@ -20,9 +20,10 @@ import com.aengine.utils.Logger;
  * Renderer2D.endScene();                          // draws what is left
  * }</pre>
  *
- * <p>A quad is 1x1 world units before scaling, centred on its position. Quads keep their
- * real Z and rotation, so with depth testing on (the default) nearer quads hide farther
- * ones regardless of submission order; translucent pixels are not sorted.</p>
+ * <p>A quad is 1x1 world units before scaling, centred on its position, and keeps its real Z
+ * and rotation. In a scene started here, a quad drawn later covers the earlier ones; in one
+ * started with {@link Renderer3D#beginScene}, nearer quads hide farther ones regardless of
+ * order. Alpha is written, not blended.</p>
  *
  * <p>All state is static: there is one 2D renderer per process. Every method must run on
  * the GL thread, after {@link #init()}.</p>
@@ -41,6 +42,18 @@ public class Renderer2D {
 
     private static RendererAPI renderer; 
     private static ShaderAPI   batchShader;
+
+    /** The batch's vertex, as {@link RendererAPI#initBatchBuffers} fixes it. */
+    private static final VertexAttribute[] BATCH_LAYOUT = {
+        VertexAttribute.FLOAT3, VertexAttribute.FLOAT2, VertexAttribute.FLOAT4, VertexAttribute.FLOAT1
+    };
+
+    /** Quads over each other in the order drawn: 2D scenes. */
+    private static PipelineAPI orderedPipeline;
+    /** Quads hidden by what is nearer: in 3D scenes. */
+    private static PipelineAPI depthPipeline;
+    /** The one of the two the current scene uses. */
+    private static PipelineAPI batchPipeline;
 
     private static float[] vertexBuffer;
     private static int     vertexCount = 0;
@@ -90,12 +103,14 @@ public class Renderer2D {
         maxTextureSlots = HardwareCapabilities.getMaxTextureSlots();
 
         renderer = RenderContext.createRenderer();
-        renderer.init();
-        
+
         String vertSrc = FileUtils.readResource("/shaders/opengl/texture.vert");
         String fragSrc = FileUtils.readAndInjectResource("/shaders/opengl/texture.frag", maxTextureSlots);
         
         batchShader = RenderContext.createShader(vertSrc, fragSrc, true);
+        PipelineDescription batch = PipelineDescription.of(batchShader, BATCH_LAYOUT);
+        orderedPipeline = RenderContext.createPipeline(batch);
+        depthPipeline   = RenderContext.createPipeline(batch.withDepth());
 
         vertexBuffer = new float[MAX_VERTICES * VERTEX_SIZE_FLOATS];
         textureSlots = new TextureAPI[maxTextureSlots];
@@ -108,19 +123,26 @@ public class Renderer2D {
     }
 
     /**
-     * Starts a frame: loads the camera's matrix into the batch shader and empties the batch.
+     * Starts a 2D frame, where quads cover each other in the order they are drawn: loads the
+     * camera's matrix into the batch shader and empties the batch. For a frame with depth see
+     * {@link Renderer3D#beginScene}.
      *
      * @param camera the camera to draw through; its matrix is read now, so moving it
      *               before {@link #endScene()} does not affect this frame
      */
     public static void beginScene(Camera camera) {
-        batchShader.bind();
+        beginScene(camera, false);
+    }
+
+    /** Starts a frame; with {@code depth}, nearer quads hide farther ones. */
+    static void beginScene(Camera camera, boolean depth) {
+        batchPipeline = depth ? depthPipeline : orderedPipeline;
+        batchPipeline.bind();
         batchShader.setMat4("u_ViewProjection", camera.getViewProjection());
         
         for (int i = 0; i < maxTextureSlots; i++) {
             batchShader.setInt(textureUniforms[i], i);
         }
-        batchShader.unbind();
 
         startBatch();
     }
@@ -149,12 +171,11 @@ public class Renderer2D {
             textureSlots[i].bind(i);
         }
 
-        batchShader.bind();
-        
+        batchPipeline.bind();
+
         // Zero-allocation buffer pass: streaming raw pointer boundaries directly
         renderer.drawBatch(vertexBuffer, vertexCount, indexCount);
 
-        batchShader.unbind();
         startBatch();
     }
 
@@ -280,9 +301,11 @@ public class Renderer2D {
         indexCount += INDICES_PER_QUAD;
     }
 
-    /** Deletes the batch shader and the backend renderer's buffers. */
+    /** Deletes the batch pipelines, their shader and the backend renderer's buffers. */
     public static void cleanup() {
         Logger.info(Logger.System.RENDERER, "Deallocating internal Batch Renderer pipeline elements...");
+        if (orderedPipeline != null) orderedPipeline.cleanup();
+        if (depthPipeline   != null) depthPipeline.cleanup();
         if (batchShader != null) 
             batchShader.cleanup();
         if (renderer != null)
@@ -298,7 +321,7 @@ public class Renderer2D {
      * @param a alpha, 0 to 1
      */
     public static void setClearColor(float r, float g, float b, float a) {
-        renderer.setClearColor(new Vector4f(r, g, b, a));
+        RenderContext.device().setClearColor(r, g, b, a);
     }
     
     /**

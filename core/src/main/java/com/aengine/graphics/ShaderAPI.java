@@ -7,19 +7,15 @@ import org.joml.Vector4f;
 
 /**
  * A compiled and linked shader program. Create one through
- * {@link RenderContext#createShader(String, String)}.
+ * {@link RenderContext#createShader(String, String)}, and draw with it through a
+ * {@link PipelineAPI}.
  *
- * <p>The {@code set...} methods write a uniform of the program that is <em>currently
- * bound</em>, so call {@link #bind()} first. A uniform name that does not exist, or that
+ * <p>The {@code set...} methods write a uniform of the program of the <em>currently
+ * bound</em> pipeline, so bind this shader's first. A uniform name that does not exist, or that
  * the compiler removed because it is unused, is logged once as a warning and then
  * silently ignored. Every method must run on the GL thread.</p>
  */
 public interface ShaderAPI {
-    /** Makes this program the one used by the next draws. */
-    void bind();
-    /** Unbinds any program. */
-    void unbind();
-
     /**
      * Sets an {@code int} or sampler uniform.
      *

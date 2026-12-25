@@ -85,15 +85,8 @@ public class OpenGLShader implements ShaderAPI {
         return id;
     }
 
-    @Override 
-    public void bind() { 
-        glUseProgram(programId); 
-    }
-    
-    @Override 
-    public void unbind() { 
-        glUseProgram(0); 
-    }
+    /** Makes this the current program; {@link OpenGLDevice} does it when a pipeline is bound. */
+    void use() { glUseProgram(programId); }
 
     private int location(String name) {
         return uniformCache.computeIfAbsent(name, n -> {

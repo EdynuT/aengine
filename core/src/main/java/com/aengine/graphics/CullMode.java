@@ -1,6 +1,6 @@
 package com.aengine.graphics;
 
-/** Which faces of a triangle are left out when drawing: see {@link GraphicsDevice#setCullMode}. */
+/** Which faces of a triangle are left out when drawing: see {@link PipelineDescription#cull}. */
 public enum CullMode {
     /** Both sides are drawn. */
     NONE,

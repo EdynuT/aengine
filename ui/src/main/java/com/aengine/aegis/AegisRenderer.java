@@ -1,6 +1,8 @@
 package com.aengine.aegis;
 
 import com.aengine.graphics.DynamicMeshAPI;
+import com.aengine.graphics.PipelineAPI;
+import com.aengine.graphics.PipelineDescription;
 import com.aengine.graphics.RenderContext;
 import com.aengine.graphics.RendererAPI;
 import com.aengine.graphics.ShaderAPI;
@@ -15,15 +17,15 @@ import org.joml.Vector2f;
  * exclusively through the API interfaces — never a backend class — so the whole of
  * {@code :ui} stays portable across renderer implementations.</p>
  *
- * <p>The pipeline configuration interface rendering needs is the opposite of the scene's:
- * depth testing off, because panels are drawn in submission order and depth would fight
- * that; alpha blending on, because every antialiased edge is partial coverage. Both are
- * restored in {@link #end()} so the engine's own passes are unaffected.</p>
+ * <p>The pipeline interface rendering needs is the opposite of the scene's: no depth, because
+ * panels are drawn in submission order and depth would fight that; alpha blending, because
+ * every antialiased edge is partial coverage; and a scissor, to clip the panels.</p>
  */
 public final class AegisRenderer {
 
     private final RendererAPI    renderer;
     private final ShaderAPI      shader;
+    private final PipelineAPI    pipeline;
     private final DynamicMeshAPI mesh;
 
     /** Reused across frames: submitting a uniform must not allocate. */
@@ -41,6 +43,8 @@ public final class AegisRenderer {
         String vertexSource   = FileUtils.readResource("/shaders/aegis/aegis.vert");
         String fragmentSource = FileUtils.readResource("/shaders/aegis/aegis.frag");
         this.shader = RenderContext.createShader(vertexSource, fragmentSource, true);
+        this.pipeline = RenderContext.createPipeline(
+            PipelineDescription.of(shader, AegisDrawList.VERTEX_LAYOUT).withBlend().withScissor());
 
         this.mesh = RenderContext.createDynamicMesh(
             maxQuads * 4 * AegisDrawList.WORDS_PER_VERTEX,
@@ -81,18 +85,15 @@ public final class AegisRenderer {
         if (indexCount == 0) return;
 
         renderer.setRenderTargetSize(framebufferWidth, framebufferHeight);
-        renderer.setDepthTest(false);
-        renderer.setBlend(true);
-
-        shader.bind();
+        pipeline.bind();
         viewportSize.set(unitsWidth, unitsHeight);
         shader.setVec2("u_ViewportSize", viewportSize);
         shader.setInt("u_Texture", 0);
 
         mesh.upload(drawList.vertices(), drawList.vertexWords(), drawList.indices(), indexCount);
 
-        // One draw per command. The clip rectangle is pipeline state rather than vertex
-        // data, so a frame cannot be issued as a single call once anything is clipped.
+        // One draw per command. The clip rectangle is set between draws rather than carried
+        // by the vertices, so a frame cannot be issued as a single call once anything is clipped.
         int commands = drawList.commandCount();
         for (int i = 0; i < commands; i++) {
             float left   = drawList.commandClipX(i) * scale;
@@ -106,25 +107,12 @@ public final class AegisRenderer {
 
             mesh.draw(drawList.commandIndexOffset(i), drawList.commandIndexCount(i));
         }
-
-        shader.unbind();
-        end();
     }
 
-    /**
-     * Leaves the pipeline as the engine starts a frame: no scissor, no blending, depth testing
-     * on. A scene pass that wants something else — 2D draws with depth testing off — sets it
-     * at its own start, every frame, rather than counting on what it set once.
-     */
-    private void end() {
-        renderer.disableScissor();
-        renderer.setBlend(false);
-        renderer.setDepthTest(true);
-    }
-
-    /** Releases the mesh and the shader. The renderer must not be used afterwards. */
+    /** Releases the mesh, the pipeline and the shader. The renderer must not be used afterwards. */
     public void cleanup() {
         mesh.cleanup();
+        pipeline.cleanup();
         shader.cleanup();
         Logger.info(Logger.System.RENDERER, "Aegis pipeline released.");
     }

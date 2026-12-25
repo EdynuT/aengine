@@ -242,6 +242,10 @@ every frame — off in 2D, on in 3D — instead of once at startup, and `AegisRe
 the state it leaves. Checked by running the editor with `--2d`; no automated test, since it
 needs a GL context.
 
+Since then pipelines (`PipelineAPI`) removed the cause: each draw binds all the state it needs,
+so no pass inherits or restores any. `Renderer2D.beginScene` draws quads in order, and
+`Renderer3D.beginScene` tests them against depth.
+
 ## 11. `Renderer2D.flush` redraws quads already drawn
 
 **Where:** `Renderer2D.flush` in `core/src/main/java/com/aengine/graphics/Renderer2D.java`.

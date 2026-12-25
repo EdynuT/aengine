@@ -2,6 +2,7 @@ package com.aengine.graphics.opengl;
 
 import com.aengine.graphics.CullMode;
 import com.aengine.graphics.GraphicsDevice;
+import com.aengine.graphics.PipelineDescription;
 import com.aengine.utils.Logger;
 import org.lwjgl.opengl.GL;
 
@@ -17,7 +18,9 @@ import static org.lwjgl.opengl.GL30.GL_MAX_RENDERBUFFER_SIZE;
 public final class OpenGLDevice implements GraphicsDevice {
 
     private long window;
-    private CullMode cullMode = CullMode.NONE;
+
+    /** The pipeline whose state is set, or {@code null} when the next bind must set it. */
+    private OpenGLPipeline bound;
 
     /** Creates the device; nothing happens on the GPU until {@link #attach}. */
     public OpenGLDevice() {}
@@ -41,8 +44,9 @@ public final class OpenGLDevice implements GraphicsDevice {
         GL.createCapabilities();
 
         glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
-        glEnable(GL_DEPTH_TEST);
+        // How depth and blending work, when a pipeline turns them on.
         glDepthFunc(GL_LESS);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     }
 
     @Override
@@ -52,26 +56,38 @@ public final class OpenGLDevice implements GraphicsDevice {
     public void setClearColor(float r, float g, float b, float a) { glClearColor(r, g, b, a); }
 
     @Override
-    public void clear() { glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); }
+    public void clear() {
+        glDisable(GL_SCISSOR_TEST);   // it would limit the clear too
+        bound = null;
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    }
 
     @Override
     public void setViewport(int x, int y, int width, int height) { glViewport(x, y, width, height); }
 
-    @Override
-    public void setDepthTest(boolean enabled) {
-        if (enabled) glEnable(GL_DEPTH_TEST);
-        else         glDisable(GL_DEPTH_TEST);
+    /**
+     * Sets the global switches as a pipeline describes them and makes its program current. Does
+     * nothing if it is bound already, which holds because only this method and {@link #clear}
+     * touch those switches.
+     *
+     * @param pipeline the pipeline of the next draws
+     */
+    void bind(OpenGLPipeline pipeline) {
+        if (pipeline == bound) return;
+        bound = pipeline;
+
+        PipelineDescription state = pipeline.description;
+        set(GL_DEPTH_TEST,   state.depth());
+        set(GL_BLEND,        state.blend());
+        set(GL_SCISSOR_TEST, state.scissor());
+        set(GL_CULL_FACE,    state.cull() != CullMode.NONE);
+        if (state.cull() != CullMode.NONE) glCullFace(state.cull() == CullMode.BACK ? GL_BACK : GL_FRONT);
+        pipeline.shader.use();
     }
 
-    @Override
-    public void setCullMode(CullMode mode) {
-        if (mode == cullMode) return;
-        cullMode = mode;
-        switch (mode) {
-            case NONE  -> glDisable(GL_CULL_FACE);
-            case BACK  -> { glEnable(GL_CULL_FACE); glCullFace(GL_BACK); }
-            case FRONT -> { glEnable(GL_CULL_FACE); glCullFace(GL_FRONT); }
-        }
+    private static void set(int capability, boolean enabled) {
+        if (enabled) glEnable(capability);
+        else         glDisable(capability);
     }
 
     @Override public String vendor()     { return glGetString(GL_VENDOR); }

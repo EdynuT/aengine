@@ -2,7 +2,7 @@ package com.aengine.graphics;
 
 /**
  * The graphics backend as a whole: what belongs to no single mesh, shader or renderer — the
- * window's surface, what the GPU can do, and the state every draw shares. Each
+ * window's surface, and what the GPU can do. State that belongs to draws is in a {@link PipelineAPI}. Each
  * {@link GraphicsAPI} has one; {@link RenderContext#device()} returns it.
  *
  * <p>Nothing outside a backend's package calls the graphics library directly: it goes through
@@ -17,9 +17,8 @@ public interface GraphicsDevice {
     void prepareWindow();
 
     /**
-     * Takes the window for drawing: creates what draws into it, with v-sync on, and sets the
-     * default state — depth testing on, the default clear colour. The calling thread becomes
-     * the one that draws.
+     * Takes the window for drawing: creates what draws into it, with v-sync on, and sets
+     * the default clear colour. The calling thread becomes the one that draws.
      *
      * @param windowHandle the GLFW window handle
      */
@@ -38,7 +37,11 @@ public interface GraphicsDevice {
      */
     void setClearColor(float r, float g, float b, float a);
 
-    /** Clears colour and depth of whatever is being drawn into: the window or a {@link FrameBufferAPI}. */
+    /**
+     * Clears colour and depth of whatever is being drawn into: the window or a
+     * {@link FrameBufferAPI}. All of it, whatever pipeline was bound; that pipeline is no
+     * longer bound afterwards.
+     */
     void clear();
 
     /**
@@ -50,20 +53,6 @@ public interface GraphicsDevice {
      * @param height height
      */
     void setViewport(int x, int y, int width, int height);
-
-    /**
-     * Turns depth testing on or off.
-     *
-     * @param enabled whether a fragment behind what is drawn already is dropped
-     */
-    void setDepthTest(boolean enabled);
-
-    /**
-     * Sets which faces are left out; {@link CullMode#NONE} by default.
-     *
-     * @param mode the faces to leave out
-     */
-    void setCullMode(CullMode mode);
 
     /** @return the GPU's maker, e.g. "AMD" */
     String vendor();

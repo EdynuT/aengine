@@ -46,8 +46,7 @@ public class RenderContext {
     }
 
     /**
-     * Returns the active backend's device — the window's surface, the GPU's limits and the
-     * state all drawing shares — created the first time it is asked for.
+     * Returns the active backend's device — the window's surface and the GPU's limits — created the first time it is asked for.
      *
      * @return the device
      */
@@ -83,7 +82,6 @@ public class RenderContext {
 
     /**
      * Factory execution pipeline for the base hardware command driver interface.
-     * The renderer is returned uninitialised; call {@link RendererAPI#init()} on it.
      *
      * @return a new renderer for the active backend
      */
@@ -180,6 +178,24 @@ public class RenderContext {
                 throw new UnsupportedOperationException("Vulkan Shader implementation not implemented yet.");
             case DIRECTX12:
                 throw new UnsupportedOperationException("DirectX 12 Shader implementation not implemented yet.");
+            default: throw new IllegalStateException("Unknown Graphics API target.");
+        }
+    }
+
+    /**
+     * Creates a pipeline: a shader with the state its draws need.
+     *
+     * @param description the shader and state; the shader must come from this class
+     * @return the pipeline
+     */
+    public static PipelineAPI createPipeline(PipelineDescription description) {
+        switch (activeAPI) {
+            case OPENGL: return new com.aengine.graphics.opengl.OpenGLPipeline(
+                                        (com.aengine.graphics.opengl.OpenGLDevice) device(), description);
+            case VULKAN:
+                throw new UnsupportedOperationException("Vulkan Pipeline implementation not implemented yet.");
+            case DIRECTX12:
+                throw new UnsupportedOperationException("DirectX 12 Pipeline implementation not implemented yet.");
             default: throw new IllegalStateException("Unknown Graphics API target.");
         }
     }

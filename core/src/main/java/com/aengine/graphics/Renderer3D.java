@@ -17,8 +17,8 @@ import com.aengine.utils.Logger;
  * class's {@code beginScene}/{@code endScene} and may mix both kinds of drawing.</p>
  *
  * <p>Requires {@link Renderer2D#init()} as well as {@link #init()}. All state is static,
- * and every method must run on the GL thread. Meshes go through {@link MeshAPI}; the grid
- * plane still calls OpenGL directly, so this class is still tied to the OpenGL backend.</p>
+ * and every method must run on the GL thread. Everything is tested against depth, each kind
+ * of draw through its own {@link PipelineAPI}.</p>
  *
  * <p>Meshes are lit by one directional light and an ambient term, both fixed for now, so a
  * mesh's faces are told apart by their shading.</p>
@@ -29,6 +29,11 @@ public class Renderer3D {
 
     /** Shader for meshes: position and normal in, colour lit by {@link #LIGHT_DIRECTION} out. */
     private static ShaderAPI litShader;
+
+    private static PipelineAPI gridPipeline;
+    private static PipelineAPI meshPipeline;
+    /** The mesh pipeline showing only the far side: see {@link #drawOutline}. */
+    private static PipelineAPI outlinePipeline;
 
     /** Where the light comes from, towards the light, in world space: above, front and right. */
     private static final Vector3f LIGHT_DIRECTION = new Vector3f(0.4f, 1.0f, 0.6f).normalize();
@@ -47,19 +52,21 @@ public class Renderer3D {
     /** Scratch scale for {@link #drawOutline}; GL thread only. */
     private static final Vector3f OUTLINE_SCALE = new Vector3f();
 
-    // Direct hardware pointers for isolated static geometry
+    private static final VertexAttribute[] GRID_LAYOUT = { VertexAttribute.FLOAT3 };
+
     /** The plane the grid shader draws on: a 1x1 quad lying in XZ. */
     private static MeshAPI gridPlane;
 
     private Renderer3D() {}
 
-    /** Compiles the grid and mesh shaders and uploads the plane and the built-in meshes. */
+    /** Compiles the grid and mesh shaders, creates their pipelines and uploads the plane and the built-in meshes. */
     public static void init() {
         Logger.info(Logger.System.RENDERER, "Initializing core 3D Projection Subsystem...");
         
         String vertSrc = FileUtils.readResource("/shaders/opengl/grid.vert");
         String fragSrc = FileUtils.readResource("/shaders/opengl/grid.frag");
         gridShader = RenderContext.createShader(vertSrc, fragSrc, true);
+        gridPipeline = RenderContext.createPipeline(PipelineDescription.of(gridShader, GRID_LAYOUT).withDepth());
 
         // Mesh shader. Kept inline rather than in a resource file because it is short: transform
         // the vertex and its normal, then a diffuse term from one directional light plus ambient.
@@ -90,6 +97,9 @@ public class Renderer3D {
             "}";
 
         litShader = RenderContext.createShader(litVert, litFrag, true);
+        PipelineDescription lit = PipelineDescription.of(litShader, Primitives.LAYOUT).withDepth();
+        meshPipeline    = RenderContext.createPipeline(lit);
+        outlinePipeline = RenderContext.createPipeline(lit.withCull(CullMode.FRONT));
 
         // Upload the structural floor quad directly to VRAM once
         setupGridHardware();
@@ -109,17 +119,18 @@ public class Renderer3D {
 
         int[] indices = { 0, 1, 2, 2, 3, 0 };
 
-        gridPlane = RenderContext.createMesh(vertices, indices, new VertexAttribute[] { VertexAttribute.FLOAT3 });
+        gridPlane = RenderContext.createMesh(vertices, indices, GRID_LAYOUT);
     }
 
     /**
-     * Starts a frame for both renderers.
+     * Starts a 3D frame for both renderers: what is nearer hides what is farther, quads
+     * included. For a frame of quads in drawing order see {@link Renderer2D#beginScene}.
      *
      * @param camera the camera to draw through; kept until the next {@code beginScene}
      */
     public static void beginScene(Camera camera) {
         activeCameraContext = camera;
-        Renderer2D.beginScene(camera);
+        Renderer2D.beginScene(camera, true);
     }
 
     /**
@@ -135,7 +146,7 @@ public class Renderer3D {
         // Force the 2D renderer to clear its queue to preserve depth testing order
         Renderer2D.flush();
 
-        gridShader.bind();
+        gridPipeline.bind();
         gridShader.setMat4("u_ViewProjection", activeCameraContext.getViewProjection());
         gridShader.setVec4("u_GridColor", color);
 
@@ -151,8 +162,6 @@ public class Renderer3D {
 
         // Bypass Renderer2D entirely: its own draw.
         gridPlane.draw();
-
-        gridShader.unbind();
     }
 
     /**
@@ -171,7 +180,7 @@ public class Renderer3D {
         MeshAPI drawn = meshes.get(mesh);
         if (drawn == null) return;
         modelMatrix(position, rotation, scale);
-        drawLit(drawn, color, AMBIENT);
+        drawLit(meshPipeline, drawn, color, AMBIENT);
     }
 
     /**
@@ -198,11 +207,8 @@ public class Renderer3D {
                           Math.abs(scale.z) + 2.0f * width);
         modelMatrix(position, rotation, OUTLINE_SCALE);
         // Front faces culled: of the grown mesh only the far side is drawn, which the mesh
-        // itself hides except at its edges. Set here until pipelines carry their culling.
-        GraphicsDevice device = RenderContext.device();
-        device.setCullMode(CullMode.FRONT);
-        drawLit(drawn, color, 1.0f);   // full ambient: the colour as given, unshaded
-        device.setCullMode(CullMode.NONE);
+        // itself hides except at its edges.
+        drawLit(outlinePipeline, drawn, color, 1.0f);   // full ambient: the colour as given, unshaded
     }
 
     /** Sets {@link #TRANSFORM} to the model matrix: translate, rotate X then Y then Z, scale. */
@@ -210,12 +216,12 @@ public class Renderer3D {
         com.aengine.ecs.components.TransformComponent.modelMatrix(position, rotation, scale, TRANSFORM);
     }
 
-    /** Draws a mesh through the lit shader with {@link #TRANSFORM} as its model matrix. */
-    private static void drawLit(MeshAPI mesh, Vector4f color, float ambient) {
+    /** Draws a mesh through a pipeline of the lit shader, with {@link #TRANSFORM} as its model matrix. */
+    private static void drawLit(PipelineAPI pipeline, MeshAPI mesh, Vector4f color, float ambient) {
         // Force the 2D renderer to clear its queue to preserve depth testing order
         Renderer2D.flush();
 
-        litShader.bind();
+        pipeline.bind();
         litShader.setMat4("u_ViewProjection", activeCameraContext.getViewProjection());
         litShader.setVec4("u_Color", color);
         litShader.setVec3("u_LightDirection", LIGHT_DIRECTION);
@@ -223,8 +229,6 @@ public class Renderer3D {
         litShader.setMat4("u_Transform", TRANSFORM);
 
         mesh.draw();
-
-        litShader.unbind();
     }
 
     /**
@@ -244,9 +248,12 @@ public class Renderer3D {
         Renderer2D.endScene();
     }
 
-    /** Deletes both shaders, the plane and the built-in meshes. */
+    /** Deletes the pipelines, both shaders, the plane and the built-in meshes. */
     public static void cleanup() {
         Logger.info(Logger.System.RENDERER, "3D Context terminated.");
+        if (gridPipeline    != null) gridPipeline.cleanup();
+        if (meshPipeline    != null) meshPipeline.cleanup();
+        if (outlinePipeline != null) outlinePipeline.cleanup();
         if (gridShader  != null) gridShader.cleanup();
         if (litShader   != null) litShader.cleanup();
 

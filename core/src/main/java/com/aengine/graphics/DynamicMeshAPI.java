@@ -39,7 +39,8 @@ public interface DynamicMeshAPI {
     void upload(int[] vertexWords, int vertexWordCount, int[] indices, int indexCount);
 
     /**
-     * Draws a range of the uploaded indices as triangles.
+     * Draws a range of the uploaded indices as triangles, with the
+     * {@linkplain PipelineAPI#bind() bound pipeline}.
      *
      * <p>Ranges rather than the whole buffer, because one frame of interface geometry is
      * split into commands: each carries its own clip rectangle and texture, so it must be
