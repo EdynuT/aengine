@@ -836,7 +836,7 @@ what makes incremental delivery possible.
 │                       scissor stack, SDF shader               │
 └───────────────────────────────────────────────────────────────┘
                               ↓
-                  RendererAPI  (aengine-core)
+           com.aengine.graphics  (aengine-core)
 ```
 
 ### The entry point
@@ -1970,15 +1970,17 @@ Known cross-boundary work. All of it is additive: nothing existing callers use w
 
 **Done:**
 
-- **`RendererAPI`** gained render state — `setDepthTest`, `setBlend`, `setScissor`,
-  `disableScissor`, `setRenderTargetSize`, `bindTexture`. Scissor takes top-left
+- **`RendererAPI`** gained `setScissor` and `bindTexture`, since moved to `GraphicsDevice`. Depth,
+  blending and whether the scissor applies were set here too at first; they now belong to a
+  `PipelineAPI`, built from a `PipelineDescription` and bound whole. Scissor takes top-left
   coordinates and each backend converts, so a Vulkan backend needs no change in `:ui`.
 - **`DynamicMeshAPI`**, a vertex and index buffer rewritten every frame from off-heap
   staging, described by a `VertexAttribute` layout (`FLOAT1`–`FLOAT4`, `RGBA8`).
 - **`RenderContext.createTexture` from memory**, with `TextureFormat` (`R8`, `RGBA8`), for
   textures the engine generates itself such as the glyph atlas. A separate class from the
   asset-streaming `OpenGLTexture`, which is untouched.
-- **`drawBatch`** no longer allocates a fresh array per call.
+- **`drawBatch`** no longer allocates a fresh array per call. It has since gone: the 2D batch
+  is a `DynamicMeshAPI` too, with fixed indices, and both stream through the same code.
 - **`Input`** gained an **event queue** beside its polling API (step 3e-1): characters as
   code points, key press / repeat / release with modifier bits (`Keys.MOD_SHIFT`,
   `MOD_CONTROL`, `MOD_ALT`), mouse press and release, and scrolling. Parallel arrays sized
@@ -2071,7 +2073,7 @@ enough to prove the pipeline, not enough to build an editor on. Phase 2 added:
 4. **Borders**, drawn by reading the same distance field twice rather than with extra
    geometry, so a 1px border stays exact at any corner radius.
 
-Together these gave `setScissor`, `disableScissor` and `bindTexture` their first callers.
+Together these gave `setScissor` and `bindTexture` their first callers.
 The vertex was then cut from 21 floats to 13 words by packing both colours as RGBA8,
 before text multiplied the vertex count.
 
@@ -2391,4 +2393,4 @@ Stated so they are not rediscovered as surprises:
 - **Multi-window / OS-level multi-viewport.** Docking within one window first; detachable
   OS windows much later, if at all.
 - **Vulkan backend.** Inherited free when the engine migrates, since the UI only ever talks
-  to `RendererAPI`.
+  to the interfaces of `com.aengine.graphics`.

@@ -1,8 +1,8 @@
 #version 330 core
 layout (location = 0) in vec3 a_Position;
 
-uniform mat4 u_ViewProjection;
-uniform mat4 u_Transform;
+layout (std140, binding = 0) uniform Scene { mat4 u_ViewProjection; };
+layout (std140, binding = 1) uniform Draw { mat4 u_Transform; vec4 u_GridColor; };
 
 out vec3 v_WorldPos;
 

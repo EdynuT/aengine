@@ -9,7 +9,7 @@ package com.aengine.graphics;
  */
 public interface MeshAPI {
 
-    /** Draws every triangle of the mesh with whatever shader is bound. */
+    /** Draws every triangle of the mesh with the {@linkplain PipelineAPI#bind() bound pipeline}. */
     void draw();
 
     /** @return how many indices the mesh has, three per triangle */

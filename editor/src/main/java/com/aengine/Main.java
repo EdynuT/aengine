@@ -134,7 +134,7 @@ public class Main extends Engine {
 
         // Atmospheric sky blue background clear color registration (0.45f, 0.65f, 0.85f, 1.0f) 
         // Gray background for neutral visual (0.30f, 0.30f, 0.30f, 1.0f)
-        Renderer2D.setClearColor(0.30f, 0.30f, 0.30f, 1.0f);
+        setClearColor(0.30f, 0.30f, 0.30f, 1.0f);
         
         audioSystem = new AudioSystem();
         cameraSystem = new CameraSystem();
@@ -300,13 +300,6 @@ public class Main extends Engine {
 
     @Override
     protected void onRender() {
-        // The depth test the render mode needs, set every frame rather than once at startup:
-        // the interface's pass, drawn after the scene, leaves depth testing on, which in 2D
-        // would make overlapping quads at the same Z keep the first one drawn instead of the
-        // last (KNOWN_ISSUES #10).
-        if (RenderMode.active() == RenderMode.MODE_3D) org.lwjgl.opengl.GL11.glEnable(org.lwjgl.opengl.GL11.GL_DEPTH_TEST);
-        else                                           org.lwjgl.opengl.GL11.glDisable(org.lwjgl.opengl.GL11.GL_DEPTH_TEST);
-
         // Acquire the physics sync lock for the duration of this render pass.
         synchronized (physicsThread.getSyncLock()) {
 
@@ -326,7 +319,9 @@ public class Main extends Engine {
 
             if (activeCamera == null) return;
 
-            Renderer3D.beginScene(activeCamera);
+            // In 2D the last sprite drawn is on top; in 3D the nearest is.
+            if (RenderMode.active() == RenderMode.MODE_3D) Renderer3D.beginScene(activeCamera);
+            else                                           Renderer2D.beginScene(activeCamera);
 
             // --- RENDER PHYSICAL ENVIRONMENT (THE GROUND) ---
             if (RenderMode.active() == RenderMode.MODE_3D) {
@@ -368,7 +363,7 @@ public class Main extends Engine {
                 Renderer2D.drawEntityQuad(transform, sprite);
             }
 
-            Renderer3D.endScene();
+            Renderer2D.endScene();   // ends either kind of scene
 
         } // release physicsThread.getSyncLock()
     }

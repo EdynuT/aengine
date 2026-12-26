@@ -1,9 +1,12 @@
 package com.aengine.aegis;
 
 import com.aengine.graphics.DynamicMeshAPI;
+import com.aengine.graphics.GraphicsDevice;
+import com.aengine.graphics.PipelineAPI;
+import com.aengine.graphics.PipelineDescription;
 import com.aengine.graphics.RenderContext;
-import com.aengine.graphics.RendererAPI;
 import com.aengine.graphics.ShaderAPI;
+import com.aengine.graphics.UniformData;
 import com.aengine.utils.FileUtils;
 import com.aengine.utils.Logger;
 import org.joml.Vector2f;
@@ -15,19 +18,20 @@ import org.joml.Vector2f;
  * exclusively through the API interfaces — never a backend class — so the whole of
  * {@code :ui} stays portable across renderer implementations.</p>
  *
- * <p>The pipeline configuration interface rendering needs is the opposite of the scene's:
- * depth testing off, because panels are drawn in submission order and depth would fight
- * that; alpha blending on, because every antialiased edge is partial coverage. Both are
- * restored in {@link #end()} so the engine's own passes are unaffected.</p>
+ * <p>The pipeline interface rendering needs is the opposite of the scene's: no depth, because
+ * panels are drawn in submission order and depth would fight that; alpha blending, because
+ * every antialiased edge is partial coverage; and a scissor, to clip the panels.</p>
  */
 public final class AegisRenderer {
 
-    private final RendererAPI    renderer;
+    private final GraphicsDevice device;
     private final ShaderAPI      shader;
+    private final PipelineAPI    pipeline;
     private final DynamicMeshAPI mesh;
 
-    /** Reused across frames: submitting a uniform must not allocate. */
-    private final Vector2f viewportSize = new Vector2f();
+    /** Reused across frames: submitting the shader's data must not allocate. */
+    private final Vector2f    viewportSize = new Vector2f();
+    private final UniformData drawData     = new UniformData(16);
 
     /**
      * Compiles the interface shader and reserves the GPU mesh. Must be called on the GL thread.
@@ -36,11 +40,13 @@ public final class AegisRenderer {
      *                 will draw, since the mesh is sized from it
      */
     public AegisRenderer(int maxQuads) {
-        this.renderer = RenderContext.createRenderer();
+        this.device = RenderContext.device();
 
         String vertexSource   = FileUtils.readResource("/shaders/aegis/aegis.vert");
         String fragmentSource = FileUtils.readResource("/shaders/aegis/aegis.frag");
         this.shader = RenderContext.createShader(vertexSource, fragmentSource, true);
+        this.pipeline = RenderContext.createPipeline(
+            PipelineDescription.of(shader, AegisDrawList.VERTEX_LAYOUT).withBlend().withScissor());
 
         this.mesh = RenderContext.createDynamicMesh(
             maxQuads * 4 * AegisDrawList.WORDS_PER_VERTEX,
@@ -59,40 +65,31 @@ public final class AegisRenderer {
      * @param viewportHeight target height in pixels
      */
     public void render(AegisDrawList drawList, int viewportWidth, int viewportHeight) {
-        render(drawList, viewportWidth, viewportHeight, viewportWidth, viewportHeight, 1.0f);
+        render(drawList, viewportWidth, viewportHeight, 1.0f);
     }
 
     /**
-     * Draws the accumulated geometry, laid out in units, into a framebuffer in pixels. The
-     * shader maps units to the whole framebuffer, so each unit covers {@code scale} pixels;
+     * Draws the accumulated geometry, laid out in units, into the target of the pass, in pixels.
+     * The shader maps units to the whole target, so each unit covers {@code scale} pixels;
      * the clip rectangles, which the GPU takes in pixels, are scaled here — outwards, so a
      * clip never loses the pixel its edge falls in.
      *
-     * @param drawList          geometry for this frame, in units
-     * @param unitsWidth        the frame's width in units
-     * @param unitsHeight       the frame's height in units
-     * @param framebufferWidth  the target's width in pixels
-     * @param framebufferHeight the target's height in pixels
-     * @param scale             pixels per unit
+     * @param drawList    geometry for this frame, in units
+     * @param unitsWidth  the frame's width in units
+     * @param unitsHeight the frame's height in units
+     * @param scale       pixels per unit
      */
-    public void render(AegisDrawList drawList, float unitsWidth, float unitsHeight,
-                       int framebufferWidth, int framebufferHeight, float scale) {
+    public void render(AegisDrawList drawList, float unitsWidth, float unitsHeight, float scale) {
         int indexCount = drawList.indexCount();
         if (indexCount == 0) return;
 
-        renderer.setRenderTargetSize(framebufferWidth, framebufferHeight);
-        renderer.setDepthTest(false);
-        renderer.setBlend(true);
-
-        shader.bind();
-        viewportSize.set(unitsWidth, unitsHeight);
-        shader.setVec2("u_ViewportSize", viewportSize);
-        shader.setInt("u_Texture", 0);
+        pipeline.bind();
+        pipeline.push(drawData.clear().vec2(viewportSize.set(unitsWidth, unitsHeight)));
 
         mesh.upload(drawList.vertices(), drawList.vertexWords(), drawList.indices(), indexCount);
 
-        // One draw per command. The clip rectangle is pipeline state rather than vertex
-        // data, so a frame cannot be issued as a single call once anything is clipped.
+        // One draw per command. The clip rectangle is set between draws rather than carried
+        // by the vertices, so a frame cannot be issued as a single call once anything is clipped.
         int commands = drawList.commandCount();
         for (int i = 0; i < commands; i++) {
             float left   = drawList.commandClipX(i) * scale;
@@ -100,31 +97,18 @@ public final class AegisRenderer {
             float right  = left + drawList.commandClipW(i) * scale;
             float bottom = top  + drawList.commandClipH(i) * scale;
             int x = (int) Math.floor(left), y = (int) Math.floor(top);
-            renderer.setScissor(x, y, (int) Math.ceil(right) - x, (int) Math.ceil(bottom) - y);
+            device.setScissor(x, y, (int) Math.ceil(right) - x, (int) Math.ceil(bottom) - y);
 
-            renderer.bindTexture(0, drawList.commandTexture(i));
+            device.bindTexture(0, drawList.commandTexture(i));
 
             mesh.draw(drawList.commandIndexOffset(i), drawList.commandIndexCount(i));
         }
-
-        shader.unbind();
-        end();
     }
 
-    /**
-     * Leaves the pipeline as the engine starts a frame: no scissor, no blending, depth testing
-     * on. A scene pass that wants something else — 2D draws with depth testing off — sets it
-     * at its own start, every frame, rather than counting on what it set once.
-     */
-    private void end() {
-        renderer.disableScissor();
-        renderer.setBlend(false);
-        renderer.setDepthTest(true);
-    }
-
-    /** Releases the mesh and the shader. The renderer must not be used afterwards. */
+    /** Releases the mesh, the pipeline and the shader. The renderer must not be used afterwards. */
     public void cleanup() {
         mesh.cleanup();
+        pipeline.cleanup();
         shader.cleanup();
         Logger.info(Logger.System.RENDERER, "Aegis pipeline released.");
     }

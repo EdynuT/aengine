@@ -21,7 +21,7 @@ in float v_Mode;
 in vec4  v_BorderColor;
 in float v_BorderWidth;
 
-uniform sampler2D u_Texture;
+layout (binding = 0) uniform sampler2D u_Texture;
 
 out vec4 FragColor;
 

@@ -1,8 +1,9 @@
-package com.aengine.graphics;
+package com.aengine.graphics.opengl;
 
 import static org.lwjgl.opengl.GL11.*;
 import static org.lwjgl.opengl.GL30.*;
 
+import com.aengine.graphics.FrameBufferAPI;
 import com.aengine.utils.Logger;
 
 /**
@@ -12,10 +13,9 @@ import com.aengine.utils.Logger;
  * viewport panel. Draw into it between {@link #bind()} and {@link #unbind()}; read the
  * result through {@link #getTextureID()}.</p>
  *
- * <p>This class calls OpenGL directly rather than going through {@link RenderContext},
- * so it is tied to the OpenGL backend. Every method must run on the GL thread.</p>
+ * <p>The OpenGL {@link FrameBufferAPI}. Every method must run on the GL thread.</p>
  */
-public final class FrameBuffer {
+public final class OpenGLFrameBuffer implements FrameBufferAPI {
 
     private int fboID = 0;
     private int textureID = 0;
@@ -30,7 +30,7 @@ public final class FrameBuffer {
      * @param width  width in pixels; must be greater than 0
      * @param height height in pixels; must be greater than 0
      */
-    public FrameBuffer(int width, int height) {
+    public OpenGLFrameBuffer(int width, int height) {
         this.width = width;
         this.height = height;
         invalidate();
@@ -41,6 +41,7 @@ public final class FrameBuffer {
      *
      * @return width in pixels
      */
+    @Override
     public int getWidth() { return width; }
 
     /**
@@ -48,6 +49,7 @@ public final class FrameBuffer {
      *
      * @return height in pixels
      */
+    @Override
     public int getHeight() { return height; }
 
     /**
@@ -58,6 +60,7 @@ public final class FrameBuffer {
      * @param newWidth  width in pixels; must be greater than 0
      * @param newHeight height in pixels; must be greater than 0
      */
+    @Override
     public void resize(int newWidth, int newHeight) {
         // Ignore if the resolution is the same to save CPU
         if (this.width == newWidth && this.height == newHeight) return;
@@ -72,7 +75,7 @@ public final class FrameBuffer {
      * An incomplete framebuffer is logged as an error, not thrown. Leaves the default
      * framebuffer bound.
      */
-    public void invalidate() {
+    private void invalidate() {
         if (fboID != 0) {
             cleanup();
         }
@@ -101,21 +104,11 @@ public final class FrameBuffer {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     }
 
-    /** Directs drawing into this target and sets the viewport to its full size. */
-    public void bind() {
-        glBindFramebuffer(GL_FRAMEBUFFER, fboID);
-        glViewport(0, 0, width, height);
-    }
-
-    /**
-     * Directs drawing back to the window. The viewport is not restored; set it to the
-     * window size before drawing there.
-     */
-    public void unbind() {
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    }
+    /** @return the framebuffer object, for {@link OpenGLDevice} to draw into */
+    int id() { return fboID; }
 
     /** Deletes the framebuffer, its colour texture and its depth buffer. */
+    @Override
     public void cleanup() {
         glDeleteFramebuffers(fboID);
         glDeleteTextures(textureID);
@@ -124,9 +117,10 @@ public final class FrameBuffer {
 
     /**
      * Returns the colour texture, for showing the rendered image, e.g. through
-     * {@link RendererAPI#bindTexture(int, int)}.
+     * {@link com.aengine.graphics.GraphicsDevice#bindTexture(int, int)}.
      *
      * @return the OpenGL texture name; changes on every {@link #resize}
      */
+    @Override
     public int getTextureID() { return textureID; }
 }

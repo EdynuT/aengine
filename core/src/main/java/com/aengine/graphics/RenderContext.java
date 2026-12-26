@@ -1,6 +1,5 @@
 package com.aengine.graphics;
 
-import com.aengine.graphics.opengl.OpenGLRenderer;
 import com.aengine.graphics.opengl.OpenGLShader;
 import com.aengine.graphics.opengl.OpenGLTexture;
 import com.aengine.utils.Logger;
@@ -8,7 +7,7 @@ import com.aengine.utils.Logger;
 /**
  * Factory for backend objects: the only place that knows which graphics API is in use.
  *
- * <p>Code above the backend asks this class for renderers, shaders, textures and meshes
+ * <p>Code above the backend asks this class for the device, pipelines, shaders, textures and meshes
  * and receives the {@code ...API} interfaces, never an OpenGL class, so a different backend
  * can be slotted in here without touching the callers. Only {@link GraphicsAPI#OPENGL}
  * is implemented; every factory throws {@link UnsupportedOperationException} for the
@@ -20,6 +19,7 @@ import com.aengine.utils.Logger;
 public class RenderContext {
 
     private static GraphicsAPI activeAPI = GraphicsAPI.OPENGL;
+    private static GraphicsDevice device;
 
     private RenderContext() {}
 
@@ -31,6 +31,7 @@ public class RenderContext {
      */
     public static void setAPI(GraphicsAPI api) {
         Logger.info(Logger.System.RENDERER, "Switching graphics context factory line to: %s", api);
+        if (api != activeAPI) device = null;   // the device belongs to the backend
         activeAPI = api;
     }
 
@@ -44,20 +45,36 @@ public class RenderContext {
     }
 
     /**
-     * Factory execution pipeline for the base hardware command driver interface.
-     * The renderer is returned uninitialised; call {@link RendererAPI#init()} on it.
+     * Returns the active backend's device — the window's surface and the GPU's limits — created the first time it is asked for.
      *
-     * @return a new renderer for the active backend
+     * @return the device
      */
-    public static RendererAPI createRenderer() {
+    public static GraphicsDevice device() {
+        if (device == null) {
+            switch (activeAPI) {
+                case OPENGL -> device = new com.aengine.graphics.opengl.OpenGLDevice();
+                case VULKAN -> throw new UnsupportedOperationException("Vulkan device not implemented yet.");
+                case DIRECTX12 -> throw new UnsupportedOperationException("DirectX 12 device not implemented yet.");
+                default -> throw new IllegalStateException("Unknown Graphics API target.");
+            }
+        }
+        return device;
+    }
+
+    /**
+     * Creates an image to draw into instead of the window.
+     *
+     * @param width  width in pixels; greater than 0
+     * @param height height in pixels; greater than 0
+     * @return the frame buffer
+     */
+    public static FrameBufferAPI createFrameBuffer(int width, int height) {
         switch (activeAPI) {
-            case OPENGL: return new OpenGLRenderer();
+            case OPENGL: return new com.aengine.graphics.opengl.OpenGLFrameBuffer(width, height);
             case VULKAN:
-                Logger.error(Logger.System.RENDERER, "Vulkan driver hardware rendering context layer is not implemented yet.");
-                throw new UnsupportedOperationException("Vulkan Renderer implementation not implemented yet.");
+                throw new UnsupportedOperationException("Vulkan FrameBuffer implementation not implemented yet.");
             case DIRECTX12:
-                Logger.error(Logger.System.RENDERER, "DirectX 12 driver hardware rendering context layer is not implemented yet.");
-                throw new UnsupportedOperationException("DirectX 12 Renderer implementation not implemented yet.");
+                throw new UnsupportedOperationException("DirectX 12 FrameBuffer implementation not implemented yet.");
             default: throw new IllegalStateException("Unknown Graphics API target.");
         }
     }
@@ -74,6 +91,26 @@ public class RenderContext {
         switch (activeAPI) {
             case OPENGL: return new com.aengine.graphics.opengl.OpenGLDynamicMesh(
                                         maxVertexWords, maxIndices, layout);
+            case VULKAN:
+                throw new UnsupportedOperationException("Vulkan DynamicMesh implementation not implemented yet.");
+            case DIRECTX12:
+                throw new UnsupportedOperationException("DirectX 12 DynamicMesh implementation not implemented yet.");
+            default: throw new IllegalStateException("Unknown Graphics API target.");
+        }
+    }
+
+    /**
+     * Creates a mesh whose vertices are replaced every frame under indices that never change.
+     *
+     * @param maxVertexWords capacity of the vertex buffer, in 4-byte words
+     * @param indices        three per triangle; copied
+     * @param layout         the attributes of one vertex, in location order
+     * @return a new mesh with no vertices yet
+     */
+    public static DynamicMeshAPI createDynamicMesh(int maxVertexWords, int[] indices, VertexAttribute[] layout) {
+        switch (activeAPI) {
+            case OPENGL: return new com.aengine.graphics.opengl.OpenGLDynamicMesh(
+                                        maxVertexWords, indices, layout);
             case VULKAN:
                 throw new UnsupportedOperationException("Vulkan DynamicMesh implementation not implemented yet.");
             case DIRECTX12:
@@ -142,6 +179,41 @@ public class RenderContext {
                 throw new UnsupportedOperationException("Vulkan Shader implementation not implemented yet.");
             case DIRECTX12:
                 throw new UnsupportedOperationException("DirectX 12 Shader implementation not implemented yet.");
+            default: throw new IllegalStateException("Unknown Graphics API target.");
+        }
+    }
+
+    /**
+     * Creates a pipeline: a shader with the state its draws need.
+     *
+     * @param description the shader and state; the shader must come from this class
+     * @return the pipeline
+     */
+    public static PipelineAPI createPipeline(PipelineDescription description) {
+        switch (activeAPI) {
+            case OPENGL: return new com.aengine.graphics.opengl.OpenGLPipeline(
+                                        (com.aengine.graphics.opengl.OpenGLDevice) device(), description);
+            case VULKAN:
+                throw new UnsupportedOperationException("Vulkan Pipeline implementation not implemented yet.");
+            case DIRECTX12:
+                throw new UnsupportedOperationException("DirectX 12 Pipeline implementation not implemented yet.");
+            default: throw new IllegalStateException("Unknown Graphics API target.");
+        }
+    }
+
+    /**
+     * Creates the GPU memory behind a uniform block.
+     *
+     * @param block the block shaders read it as
+     * @return the buffer, empty
+     */
+    public static UniformBufferAPI createUniformBuffer(UniformBlock block) {
+        switch (activeAPI) {
+            case OPENGL: return new com.aengine.graphics.opengl.OpenGLUniformBuffer(block);
+            case VULKAN:
+                throw new UnsupportedOperationException("Vulkan UniformBuffer implementation not implemented yet.");
+            case DIRECTX12:
+                throw new UnsupportedOperationException("DirectX 12 UniformBuffer implementation not implemented yet.");
             default: throw new IllegalStateException("Unknown Graphics API target.");
         }
     }

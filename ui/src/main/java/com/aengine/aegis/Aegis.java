@@ -65,13 +65,11 @@ public final class Aegis {
 
     /**
      * The frame being recorded: its size in interface units, which everything is laid out
-     * and drawn in, and the framebuffer it is presented to, in pixels. A unit is
+     * and drawn in. A unit is
      * {@code scale} pixels — 1 on a screen at 100 %, 1.5 at 150 %.
      */
     private float viewportWidth;
     private float viewportHeight;
-    private int   framebufferWidth;
-    private int   framebufferHeight;
     private float scale = 1.0f;
 
     /** What the font and the icons were loaded from, to bake them again at another scale, and the scale they were baked for. */
@@ -237,8 +235,6 @@ public final class Aegis {
     public void begin(int framebufferWidth, int framebufferHeight, float scale) {
         this.scale = scale > 0.0f && Float.isFinite(scale) ? scale : 1.0f;
         if (this.scale != bakedScale) rebake(this.scale);
-        this.framebufferWidth  = framebufferWidth;
-        this.framebufferHeight = framebufferHeight;
         viewportWidth  = framebufferWidth  / this.scale;
         viewportHeight = framebufferHeight / this.scale;
         drawList.begin(viewportWidth, viewportHeight);
@@ -268,7 +264,7 @@ public final class Aegis {
 
     public void end() {
         drawList.end();
-        if (renderer != null) renderer.render(drawList, viewportWidth, viewportHeight, framebufferWidth, framebufferHeight, scale);
+        if (renderer != null) renderer.render(drawList, viewportWidth, viewportHeight, scale);
     }
 
     // -----------------------------------------------------------------------------------

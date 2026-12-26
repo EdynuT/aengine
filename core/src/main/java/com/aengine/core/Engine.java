@@ -1,15 +1,15 @@
 package com.aengine.core;
 
-import com.aengine.graphics.FrameBuffer;
+import com.aengine.graphics.FrameBufferAPI;
+import com.aengine.graphics.GraphicsDevice;
+import com.aengine.graphics.RenderContext;
 import com.aengine.utils.Logger;
 import com.aengine.ecs.Registry;
+import org.joml.Vector4f;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-
-import static org.lwjgl.opengl.GL11.GL_COLOR_BUFFER_BIT;
-import static org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT;
-import static org.lwjgl.opengl.GL11.glClear;
 
 /**
  * The engine's main loop, for a host application to extend.
@@ -21,8 +21,8 @@ import static org.lwjgl.opengl.GL11.glClear;
  *   <li>the scene FrameBuffer is resized to the size the host asked for with
  *       {@link #setSceneSize}, if it asked;</li>
  *   <li>{@link #onUpdate(float)} runs;</li>
- *   <li>{@link #onRender()} draws the scene into the FrameBuffer;</li>
- *   <li>the window is cleared and {@link #onDrawInterface(int)} draws the host's interface,
+ *   <li>{@link #onRender()} draws the scene, in a pass into the FrameBuffer;</li>
+ *   <li>{@link #onDrawInterface(int)} draws the host's interface, in a pass into the window,
  *       given the scene's texture to show;</li>
  *   <li>the frame is shown.</li>
  * </ol>
@@ -37,10 +37,13 @@ public abstract class Engine {
 
     private final Window window;
     private volatile boolean running;
-    private FrameBuffer frameBuffer;
+    private FrameBufferAPI frameBuffer;
 
     /** The size the host asked the scene to render at; 0 until it asks, for the window's. */
     private volatile int sceneWidth, sceneHeight;
+
+    /** What the scene and the window start each frame filled with. */
+    private final Vector4f clearColor = new Vector4f(0.1f, 0.1f, 0.1f, 1.0f);
 
     /** The ECS world, created with the engine; also available through {@link #getRegistry()}. */
     protected final Registry registry; 
@@ -82,6 +85,16 @@ public abstract class Engine {
         this.sceneWidth  = width;
         this.sceneHeight = height;
     }
+
+    /**
+     * Sets the colour behind everything, in the scene and in the window; dark grey until set.
+     *
+     * @param r red, 0 to 1
+     * @param g green, 0 to 1
+     * @param b blue, 0 to 1
+     * @param a alpha, 0 to 1
+     */
+    public final void setClearColor(float r, float g, float b, float a) { clearColor.set(r, g, b, a); }
 
     /**
      * Points game-code hot reload at a compiled class. The engine then checks the class
@@ -128,7 +141,7 @@ public abstract class Engine {
         window.init();
         Input.init(window.getHandle());
 
-        frameBuffer = new FrameBuffer(window.getWidth(), window.getHeight());
+        frameBuffer = RenderContext.createFrameBuffer(window.getWidth(), window.getHeight());
 
         if (gameClassName != null) {
             reloadGameCode();
@@ -141,6 +154,7 @@ public abstract class Engine {
     private void loop() {
         running = true;
         long lastTime = System.nanoTime();
+        GraphicsDevice device = RenderContext.device();
         
         Logger.info(Logger.System.CORE, "Engine main loop engaged. Systems initialized successfully.");
 
@@ -170,23 +184,20 @@ public abstract class Engine {
             if (currentState == EngineState.EDITOR) {
                 onUpdate(deltaTime);
                 
-                // 1. ENGINE RENDER PASS (Virtual Texture in VRAM)
-                frameBuffer.bind();
-                glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); // Limpa apenas o FBO
-                
-                onRender(); 
-                
-                frameBuffer.unbind();
+                // 1. The scene, into its image.
+                device.beginPass(frameBuffer, clearColor);
+                onRender();
+                device.endPass();
 
-                // 2. PHYSICAL DISPLAY RENDER PASS (Physical Monitor)
-                org.lwjgl.opengl.GL11.glViewport(0, 0, window.getWidth(), window.getHeight());
-                glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT); // Clear the monitor
-
+                // 2. The interface, into the window, showing that image.
+                device.beginWindowPass(clearColor);
                 onDrawInterface(frameBuffer.getTextureID());
+                device.endPass();
 
             } else if (currentState == EngineState.LAUNCHER) {
                 // Just clear the physical monitor for the launcher state. No FBO rendering needed.
-                glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+                device.beginWindowPass(clearColor);
+                device.endPass();
             }
 
             window.swapBuffers();
@@ -264,18 +275,18 @@ public abstract class Engine {
     protected abstract void onUpdate(float deltaTime);
 
     /**
-     * Called once per frame to draw the scene. The scene FrameBuffer is bound and cleared,
-     * and the viewport covers it.
+     * Called once per frame to draw the scene, inside the pass that draws into the scene
+     * FrameBuffer. Do not start another pass here.
      */
     protected abstract void onRender();
 
     /**
-     * Called once per frame, after the scene is drawn into its FrameBuffer and the window is
-     * cleared, before the frame is shown: draw the interface here, showing the scene's
+     * Called once per frame, after the scene is drawn into its FrameBuffer, inside the pass
+     * that draws into the window, before the frame is shown: draw the interface here, showing the scene's
      * texture where it belongs, and tell {@link #setSceneSize} how big that place is. Draws
      * nothing by default, which is what a host with no interface wants.
      *
-     * @param sceneTexture OpenGL texture ID of the rendered scene FrameBuffer
+     * @param sceneTexture the backend's texture handle of the rendered scene FrameBuffer
      */
     protected void onDrawInterface(int sceneTexture) {}
 

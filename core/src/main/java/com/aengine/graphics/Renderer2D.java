@@ -20,9 +20,10 @@ import com.aengine.utils.Logger;
  * Renderer2D.endScene();                          // draws what is left
  * }</pre>
  *
- * <p>A quad is 1x1 world units before scaling, centred on its position. Quads keep their
- * real Z and rotation, so with depth testing on (the default) nearer quads hide farther
- * ones regardless of submission order; translucent pixels are not sorted.</p>
+ * <p>A quad is 1x1 world units before scaling, centred on its position, and keeps its real Z
+ * and rotation. In a scene started here, a quad drawn later covers the earlier ones; in one
+ * started with {@link Renderer3D#beginScene}, nearer quads hide farther ones regardless of
+ * order. Alpha is written, not blended.</p>
  *
  * <p>All state is static: there is one 2D renderer per process. Every method must run on
  * the GL thread, after {@link #init()}.</p>
@@ -39,8 +40,24 @@ public class Renderer2D {
     
     private static int maxTextureSlots;
 
-    private static RendererAPI renderer; 
     private static ShaderAPI   batchShader;
+    /** The batch on the GPU: its vertices streamed, its indices always the same quads. */
+    private static DynamicMeshAPI batchMesh;
+
+    /** The camera and light, for this class's shader and {@link Renderer3D}'s. */
+    private static SceneUniforms sceneUniforms;
+
+    /** The batch's vertex: position, texture coordinates, colour, texture slot. */
+    private static final VertexAttribute[] BATCH_LAYOUT = {
+        VertexAttribute.FLOAT3, VertexAttribute.FLOAT2, VertexAttribute.FLOAT4, VertexAttribute.FLOAT1
+    };
+
+    /** Quads over each other in the order drawn: 2D scenes. */
+    private static PipelineAPI orderedPipeline;
+    /** Quads hidden by what is nearer: in 3D scenes. */
+    private static PipelineAPI depthPipeline;
+    /** The one of the two the current scene uses. */
+    private static PipelineAPI batchPipeline;
 
     private static float[] vertexBuffer;
     private static int     vertexCount = 0;
@@ -48,9 +65,6 @@ public class Renderer2D {
 
     private static TextureAPI[] textureSlots;
     private static int          textureSlotIndex = 0;
-
-    /** {@code "u_Textures[i]"} for every slot, built once in {@link #init()}. */
-    private static String[] textureUniforms;
 
     /** Textures already reported as larger than the GPU accepts, so each is reported once. */
     private static final java.util.Set<Integer> oversizeReported = new java.util.HashSet<>();
@@ -78,7 +92,7 @@ public class Renderer2D {
     private Renderer2D() {}
 
     /**
-     * Reads the GPU limits, creates the backend renderer, compiles the batch shader (sized
+     * Reads the GPU limits, compiles the batch shader (sized
      * to the GPU's sampler count) and reserves the batch buffers. Call once, on the GL
      * thread, after the window exists.
      */
@@ -89,39 +103,40 @@ public class Renderer2D {
         HardwareCapabilities.initialize();
         maxTextureSlots = HardwareCapabilities.getMaxTextureSlots();
 
-        renderer = RenderContext.createRenderer();
-        renderer.init();
-        
         String vertSrc = FileUtils.readResource("/shaders/opengl/texture.vert");
         String fragSrc = FileUtils.readAndInjectResource("/shaders/opengl/texture.frag", maxTextureSlots);
         
         batchShader = RenderContext.createShader(vertSrc, fragSrc, true);
+        PipelineDescription batch = PipelineDescription.of(batchShader, BATCH_LAYOUT);
+        orderedPipeline = RenderContext.createPipeline(batch);
+        depthPipeline   = RenderContext.createPipeline(batch.withDepth());
+        sceneUniforms   = new SceneUniforms();
+
 
         vertexBuffer = new float[MAX_VERTICES * VERTEX_SIZE_FLOATS];
         textureSlots = new TextureAPI[maxTextureSlots];
-        textureUniforms = new String[maxTextureSlots];
-        for (int i = 0; i < maxTextureSlots; i++) textureUniforms[i] = "u_Textures[" + i + "]";
         
-        renderer.initBatchBuffers(MAX_VERTICES, MAX_INDICES, VERTEX_SIZE_FLOATS);
+        batchMesh = RenderContext.createDynamicMesh(MAX_VERTICES * VERTEX_SIZE_FLOATS, quadIndices(), BATCH_LAYOUT);
 
         Logger.info(Logger.System.RENDERER, "Batch storage allocations verified. Capable of %d quads per draw call.", MAX_QUADS);
     }
 
     /**
-     * Starts a frame: loads the camera's matrix into the batch shader and empties the batch.
+     * Starts a 2D frame, where quads cover each other in the order they are drawn: sends the
+     * camera to the GPU and empties the batch. For a frame with depth see
+     * {@link Renderer3D#beginScene}.
      *
      * @param camera the camera to draw through; its matrix is read now, so moving it
      *               before {@link #endScene()} does not affect this frame
      */
     public static void beginScene(Camera camera) {
-        batchShader.bind();
-        batchShader.setMat4("u_ViewProjection", camera.getViewProjection());
-        
-        for (int i = 0; i < maxTextureSlots; i++) {
-            batchShader.setInt(textureUniforms[i], i);
-        }
-        batchShader.unbind();
+        beginScene(camera, false);
+    }
 
+    /** Starts a frame; with {@code depth}, nearer quads hide farther ones. */
+    static void beginScene(Camera camera, boolean depth) {
+        batchPipeline = depth ? depthPipeline : orderedPipeline;
+        sceneUniforms.upload(camera);
         startBatch();
     }
 
@@ -149,13 +164,26 @@ public class Renderer2D {
             textureSlots[i].bind(i);
         }
 
-        batchShader.bind();
-        
-        // Zero-allocation buffer pass: streaming raw pointer boundaries directly
-        renderer.drawBatch(vertexBuffer, vertexCount, indexCount);
+        batchPipeline.bind();
 
-        batchShader.unbind();
+        batchMesh.uploadVertices(vertexBuffer, vertexCount);
+        batchMesh.draw(0, indexCount);
+
         startBatch();
+    }
+
+    /** Two triangles for every four vertices, for the largest batch. */
+    private static int[] quadIndices() {
+        int[] indices = new int[MAX_INDICES];
+        for (int i = 0, first = 0; i < indices.length; i += INDICES_PER_QUAD, first += VERTICES_PER_QUAD) {
+            indices[i]     = first;
+            indices[i + 1] = first + 1;
+            indices[i + 2] = first + 2;
+            indices[i + 3] = first + 2;
+            indices[i + 4] = first + 3;
+            indices[i + 5] = first;
+        }
+        return indices;
     }
 
     private static void nextBatch() {
@@ -280,27 +308,18 @@ public class Renderer2D {
         indexCount += INDICES_PER_QUAD;
     }
 
-    /** Deletes the batch shader and the backend renderer's buffers. */
+    /** Deletes the batch pipelines, their shader and the batch's mesh. */
     public static void cleanup() {
         Logger.info(Logger.System.RENDERER, "Deallocating internal Batch Renderer pipeline elements...");
+        if (orderedPipeline != null) orderedPipeline.cleanup();
+        if (depthPipeline   != null) depthPipeline.cleanup();
+        if (sceneUniforms   != null) sceneUniforms.cleanup();
         if (batchShader != null) 
             batchShader.cleanup();
-        if (renderer != null)
-            renderer.cleanup();
+        if (batchMesh != null)
+            batchMesh.cleanup();
     }
 
-    /**
-     * Sets the colour the render target is cleared to.
-     *
-     * @param r red, 0 to 1
-     * @param g green, 0 to 1
-     * @param b blue, 0 to 1
-     * @param a alpha, 0 to 1
-     */
-    public static void setClearColor(float r, float g, float b, float a) {
-        renderer.setClearColor(new Vector4f(r, g, b, a));
-    }
-    
     /**
      * Returns the batch slot a texture occupies, reserving the next free slot the first
      * time the texture is seen in this batch. If every slot is taken, the current batch is

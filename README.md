@@ -2,7 +2,7 @@
 
 A 2D/3D graphics engine and editor written in Java, running as a single process.
 
-The engine is a reusable runtime, separate from the editor that hosts it. Game code talks to the graphics hardware only through an abstraction layer (`RendererAPI`, `ShaderAPI`, `TextureAPI`, `BufferAPI`), so a second backend, such as Vulkan, can be added later without changing game code. Today the only backend is OpenGL.
+The engine is a reusable runtime, separate from the editor that hosts it. Game code talks to the graphics hardware only through an abstraction layer (`GraphicsDevice`, `PipelineAPI`, `MeshAPI`, `TextureAPI` and others), so a second backend, such as Vulkan, can be added later without changing game code. Today the only backend is OpenGL.
 
 ---
 
