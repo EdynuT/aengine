@@ -13,7 +13,7 @@ layout (location = 6) in float a_Mode;       // 0 = distance field, 1 = texture,
 layout (location = 7) in vec4  a_BorderColor;
 layout (location = 8) in float a_BorderWidth; // pixels, measured inward; 0 = no border
 
-layout (std140) uniform Draw { vec2 u_ViewportSize; };
+layout (std140, binding = 1) uniform Draw { vec2 u_ViewportSize; };
 
 out vec2  v_LocalPos;
 out vec2  v_HalfSize;

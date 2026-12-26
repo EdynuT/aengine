@@ -17,6 +17,6 @@ final class OpenGLDrawData {
     /** Copies the data and points the block at it. */
     void push(UniformData data) {
         int offset = stream.push(MemoryUtil.memAddress(data.bytes()), data.size(), alignment);
-        glBindBufferRange(GL_UNIFORM_BUFFER, UniformBlock.DRAW.ordinal(), stream.id(), offset, data.size());
+        glBindBufferRange(GL_UNIFORM_BUFFER, UniformBlock.DRAW.binding, stream.id(), offset, data.size());
     }
 }

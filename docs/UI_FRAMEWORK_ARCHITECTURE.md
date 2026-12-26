@@ -836,7 +836,7 @@ what makes incremental delivery possible.
 │                       scissor stack, SDF shader               │
 └───────────────────────────────────────────────────────────────┘
                               ↓
-                  RendererAPI  (aengine-core)
+           com.aengine.graphics  (aengine-core)
 ```
 
 ### The entry point
@@ -1970,7 +1970,7 @@ Known cross-boundary work. All of it is additive: nothing existing callers use w
 
 **Done:**
 
-- **`RendererAPI`** gained `setScissor` and `bindTexture`. Depth,
+- **`RendererAPI`** gained `setScissor` and `bindTexture`, since moved to `GraphicsDevice`. Depth,
   blending and whether the scissor applies were set here too at first; they now belong to a
   `PipelineAPI`, built from a `PipelineDescription` and bound whole. Scissor takes top-left
   coordinates and each backend converts, so a Vulkan backend needs no change in `:ui`.
@@ -2393,4 +2393,4 @@ Stated so they are not rediscovered as surprises:
 - **Multi-window / OS-level multi-viewport.** Docking within one window first; detachable
   OS windows much later, if at all.
 - **Vulkan backend.** Inherited free when the engine migrates, since the UI only ever talks
-  to `RendererAPI`.
+  to the interfaces of `com.aengine.graphics`.

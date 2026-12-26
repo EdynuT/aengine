@@ -1,10 +1,10 @@
 package com.aengine.aegis;
 
 import com.aengine.graphics.DynamicMeshAPI;
+import com.aengine.graphics.GraphicsDevice;
 import com.aengine.graphics.PipelineAPI;
 import com.aengine.graphics.PipelineDescription;
 import com.aengine.graphics.RenderContext;
-import com.aengine.graphics.RendererAPI;
 import com.aengine.graphics.ShaderAPI;
 import com.aengine.graphics.UniformData;
 import com.aengine.utils.FileUtils;
@@ -24,7 +24,7 @@ import org.joml.Vector2f;
  */
 public final class AegisRenderer {
 
-    private final RendererAPI    renderer;
+    private final GraphicsDevice device;
     private final ShaderAPI      shader;
     private final PipelineAPI    pipeline;
     private final DynamicMeshAPI mesh;
@@ -40,14 +40,13 @@ public final class AegisRenderer {
      *                 will draw, since the mesh is sized from it
      */
     public AegisRenderer(int maxQuads) {
-        this.renderer = RenderContext.createRenderer();
+        this.device = RenderContext.device();
 
         String vertexSource   = FileUtils.readResource("/shaders/aegis/aegis.vert");
         String fragmentSource = FileUtils.readResource("/shaders/aegis/aegis.frag");
         this.shader = RenderContext.createShader(vertexSource, fragmentSource, true);
         this.pipeline = RenderContext.createPipeline(
             PipelineDescription.of(shader, AegisDrawList.VERTEX_LAYOUT).withBlend().withScissor());
-        shader.setSampler("u_Texture", 0);
 
         this.mesh = RenderContext.createDynamicMesh(
             maxQuads * 4 * AegisDrawList.WORDS_PER_VERTEX,
@@ -98,9 +97,9 @@ public final class AegisRenderer {
             float right  = left + drawList.commandClipW(i) * scale;
             float bottom = top  + drawList.commandClipH(i) * scale;
             int x = (int) Math.floor(left), y = (int) Math.floor(top);
-            renderer.setScissor(x, y, (int) Math.ceil(right) - x, (int) Math.ceil(bottom) - y);
+            device.setScissor(x, y, (int) Math.ceil(right) - x, (int) Math.ceil(bottom) - y);
 
-            renderer.bindTexture(0, drawList.commandTexture(i));
+            device.bindTexture(0, drawList.commandTexture(i));
 
             mesh.draw(drawList.commandIndexOffset(i), drawList.commandIndexCount(i));
         }

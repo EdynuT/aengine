@@ -5,7 +5,7 @@ import org.joml.Vector3f;
 /**
  * The {@link UniformBlock#SCENE} block both renderers' shaders read:
  * <pre>{@code
- * layout (std140) uniform Scene {
+ * layout (std140, binding = 0) uniform Scene {
  *     mat4  u_ViewProjection;
  *     vec3  u_LightDirection;
  *     float u_Ambient;

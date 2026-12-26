@@ -4,7 +4,9 @@ import org.joml.Vector4f;
 
 /**
  * The graphics backend as a whole: what belongs to no single mesh, shader or renderer — the
- * window's surface, and what the GPU can do. State that belongs to draws is in a {@link PipelineAPI}. Each
+ * window's surface, and what the GPU can do. A draw's state is in a
+ * {@link PipelineAPI}, all but what changes between draws of one: the scissor rectangle and the
+ * textures. Each
  * {@link GraphicsAPI} has one; {@link RenderContext#device()} returns it.
  *
  * <p>Nothing outside a backend's package calls the graphics library directly: it goes through
@@ -57,6 +59,41 @@ public interface GraphicsDevice {
      * @throws IllegalStateException if no pass was started
      */
     void endPass();
+
+    /**
+     * Sets the rectangle that pipelines made {@linkplain PipelineDescription#withScissor() with
+     * a scissor} draw within; fragments outside it are discarded. Others ignore it.
+     *
+     * <p>Coordinates are in pixels with the origin at the <strong>top-left</strong> of the
+     * render target, which is how interface code addresses the screen. Backends with a
+     * bottom-left origin convert internally.</p>
+     *
+     * <p>This is how a UI clips its panels: a scrolling list draws every row and lets the
+     * rectangle cut away what falls outside the visible area.</p>
+     *
+     * <p>Stays in effect until set again. Only inside a pass, whose target it is measured on.</p>
+     *
+     * @param x      left edge in pixels
+     * @param y      top edge in pixels, measured down from the top of the target
+     * @param width  rectangle width in pixels; negative is treated as 0
+     * @param height rectangle height in pixels; negative is treated as 0
+     */
+    void setScissor(int x, int y, int width, int height);
+
+    /**
+     * Binds a texture to a sampler slot for subsequent draws.
+     *
+     * <p>Takes a raw backend texture handle rather than a {@link TextureAPI}, because the
+     * textures a UI draws with are usually not assets: a glyph atlas it generated, or the
+     * scene FrameBuffer's colour attachment being presented as the viewport.</p>
+     *
+     * <p>Leaves {@code slot} as the active texture unit.</p>
+     *
+     * @param slot          texture unit to bind to
+     * @param textureHandle backend texture handle, e.g. from {@link TextureAPI#getID()}
+     *                      or {@link FrameBufferAPI#getTextureID()}
+     */
+    void bindTexture(int slot, int textureHandle);
 
     /** @return the GPU's maker, e.g. "AMD" */
     String vendor();

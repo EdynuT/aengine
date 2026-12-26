@@ -1,6 +1,5 @@
 package com.aengine.graphics;
 
-import com.aengine.graphics.opengl.OpenGLRenderer;
 import com.aengine.graphics.opengl.OpenGLShader;
 import com.aengine.graphics.opengl.OpenGLTexture;
 import com.aengine.utils.Logger;
@@ -8,7 +7,7 @@ import com.aengine.utils.Logger;
 /**
  * Factory for backend objects: the only place that knows which graphics API is in use.
  *
- * <p>Code above the backend asks this class for renderers, shaders, textures and meshes
+ * <p>Code above the backend asks this class for the device, pipelines, shaders, textures and meshes
  * and receives the {@code ...API} interfaces, never an OpenGL class, so a different backend
  * can be slotted in here without touching the callers. Only {@link GraphicsAPI#OPENGL}
  * is implemented; every factory throws {@link UnsupportedOperationException} for the
@@ -76,24 +75,6 @@ public class RenderContext {
                 throw new UnsupportedOperationException("Vulkan FrameBuffer implementation not implemented yet.");
             case DIRECTX12:
                 throw new UnsupportedOperationException("DirectX 12 FrameBuffer implementation not implemented yet.");
-            default: throw new IllegalStateException("Unknown Graphics API target.");
-        }
-    }
-
-    /**
-     * Factory execution pipeline for the base hardware command driver interface.
-     *
-     * @return a new renderer for the active backend
-     */
-    public static RendererAPI createRenderer() {
-        switch (activeAPI) {
-            case OPENGL: return new OpenGLRenderer((com.aengine.graphics.opengl.OpenGLDevice) device());
-            case VULKAN:
-                Logger.error(Logger.System.RENDERER, "Vulkan driver hardware rendering context layer is not implemented yet.");
-                throw new UnsupportedOperationException("Vulkan Renderer implementation not implemented yet.");
-            case DIRECTX12:
-                Logger.error(Logger.System.RENDERER, "DirectX 12 driver hardware rendering context layer is not implemented yet.");
-                throw new UnsupportedOperationException("DirectX 12 Renderer implementation not implemented yet.");
             default: throw new IllegalStateException("Unknown Graphics API target.");
         }
     }

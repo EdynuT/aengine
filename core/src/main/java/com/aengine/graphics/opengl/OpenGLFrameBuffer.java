@@ -117,7 +117,7 @@ public final class OpenGLFrameBuffer implements FrameBufferAPI {
 
     /**
      * Returns the colour texture, for showing the rendered image, e.g. through
-     * {@link com.aengine.graphics.RendererAPI#bindTexture(int, int)}.
+     * {@link com.aengine.graphics.GraphicsDevice#bindTexture(int, int)}.
      *
      * @return the OpenGL texture name; changes on every {@link #resize}
      */

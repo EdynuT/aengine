@@ -66,7 +66,7 @@ public class Renderer3D {
         // Mesh shader. Kept inline rather than in a resource file because it is short: transform
         // the vertex and its normal, then a diffuse term from one directional light plus ambient.
         String litDraw =
-            "layout (std140) uniform Draw {\n" +
+            "layout (std140, binding = 1) uniform Draw {\n" +
             "    mat4  u_Transform;\n" +
             "    vec4  u_Color;\n" +
             "    float u_Shading;\n" +   // 1 lit by the scene, 0 the colour as given
@@ -76,7 +76,7 @@ public class Renderer3D {
             "#version 330 core\n" +
             "layout (location = 0) in vec3 a_Position;\n" +
             "layout (location = 1) in vec3 a_Normal;\n" +
-            "layout (std140) uniform Scene { mat4 u_ViewProjection; vec3 u_LightDirection; float u_Ambient; };\n" +
+            "layout (std140, binding = 0) uniform Scene { mat4 u_ViewProjection; vec3 u_LightDirection; float u_Ambient; };\n" +
             litDraw +
             "out vec3 v_Normal;\n" +
             "void main() {\n" +
@@ -89,7 +89,7 @@ public class Renderer3D {
             "#version 330 core\n" +
             "in vec3 v_Normal;\n" +
             "out vec4 FragColor;\n" +
-            "layout (std140) uniform Scene { mat4 u_ViewProjection; vec3 u_LightDirection; float u_Ambient; };\n" +
+            "layout (std140, binding = 0) uniform Scene { mat4 u_ViewProjection; vec3 u_LightDirection; float u_Ambient; };\n" +
             litDraw +
             "void main() {\n" +
             "    float diffuse = max(dot(normalize(v_Normal), u_LightDirection), 0.0);\n" +

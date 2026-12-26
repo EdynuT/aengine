@@ -5,7 +5,7 @@ layout (location = 1) in vec2 a_TexCoord;
 layout (location = 2) in vec4 a_Color;
 layout (location = 3) in float a_TexIndex;
 
-layout (std140) uniform Scene { mat4 u_ViewProjection; };
+layout (std140, binding = 0) uniform Scene { mat4 u_ViewProjection; };
 
 out vec2 v_TexCoord;
 out vec4 v_Color;

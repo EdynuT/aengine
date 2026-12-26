@@ -35,7 +35,7 @@ public interface TextureAPI {
 
     /**
      * Returns the backend's handle for the texture, e.g. the OpenGL texture name, for
-     * APIs that bind raw handles such as {@link RendererAPI#bindTexture(int, int)}.
+     * APIs that bind raw handles such as {@link GraphicsDevice#bindTexture(int, int)}.
      * The handle is valid from creation, even before an asset has loaded.
      *
      * @return the backend texture handle

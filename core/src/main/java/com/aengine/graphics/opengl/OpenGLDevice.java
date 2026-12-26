@@ -10,6 +10,8 @@ import org.lwjgl.opengl.GL;
 
 import static org.lwjgl.glfw.GLFW.*;
 import static org.lwjgl.opengl.GL11.*;
+import static org.lwjgl.opengl.GL13.GL_TEXTURE0;
+import static org.lwjgl.opengl.GL13.glActiveTexture;
 import static org.lwjgl.opengl.GL20.GL_MAX_TEXTURE_IMAGE_UNITS;
 import static org.lwjgl.opengl.GL30.*;
 
@@ -25,6 +27,7 @@ public final class OpenGLDevice implements GraphicsDevice {
     private OpenGLPipeline bound;
 
     private boolean inPass;
+    /** The height of what the pass draws into, needed to flip the scissor into GL's coordinates. */
     private int targetHeight;
     /** Where GLFW writes the window's size; kept so a frame allocates nothing. */
     private final int[] windowWidth = new int[1], windowHeight = new int[1];
@@ -93,8 +96,17 @@ public final class OpenGLDevice implements GraphicsDevice {
         inPass = false;
     }
 
-    /** @return the height of what the pass draws into, in pixels */
-    int targetHeight() { return targetHeight; }
+    @Override
+    public void setScissor(int x, int y, int width, int height) {
+        // GL measures from the bottom-left; the interface hands us top-left coordinates.
+        glScissor(x, targetHeight - (y + height), Math.max(0, width), Math.max(0, height));
+    }
+
+    @Override
+    public void bindTexture(int slot, int textureHandle) {
+        glActiveTexture(GL_TEXTURE0 + slot);
+        glBindTexture(GL_TEXTURE_2D, textureHandle);
+    }
 
     /**
      * Sets the global switches as a pipeline describes them and makes its program current. Does

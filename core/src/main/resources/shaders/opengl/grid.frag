@@ -2,7 +2,7 @@
 layout (location = 0) out vec4 color;
 
 in vec3 v_WorldPos;
-layout (std140) uniform Draw { mat4 u_Transform; vec4 u_GridColor; };
+layout (std140, binding = 1) uniform Draw { mat4 u_Transform; vec4 u_GridColor; };
 
 // Normalizes line thickness to prevent vanishing at diagonal angles
 float getGrid(vec2 coord, float stepSize, vec2 deriv) {

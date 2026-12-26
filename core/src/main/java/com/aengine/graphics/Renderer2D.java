@@ -112,8 +112,6 @@ public class Renderer2D {
         depthPipeline   = RenderContext.createPipeline(batch.withDepth());
         sceneUniforms   = new SceneUniforms();
 
-        // Slot i of the array reads texture slot i, for good.
-        for (int i = 0; i < maxTextureSlots; i++) batchShader.setSampler("u_Textures[" + i + "]", i);
 
         vertexBuffer = new float[MAX_VERTICES * VERTEX_SIZE_FLOATS];
         textureSlots = new TextureAPI[maxTextureSlots];

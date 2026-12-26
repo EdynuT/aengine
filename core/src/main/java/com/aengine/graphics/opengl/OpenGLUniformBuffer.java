@@ -19,7 +19,7 @@ public final class OpenGLUniformBuffer implements UniformBufferAPI {
      *
      * @param block the block it is read as
      */
-    public OpenGLUniformBuffer(UniformBlock block) { slot = block.ordinal(); }
+    public OpenGLUniformBuffer(UniformBlock block) { slot = block.binding; }
 
     @Override
     public void upload(UniformData data) {

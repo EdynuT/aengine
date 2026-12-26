@@ -24,7 +24,7 @@ public interface FrameBufferAPI {
 
     /**
      * Returns the colour texture, to show what was drawn, e.g. through
-     * {@link RendererAPI#bindTexture(int, int)}.
+     * {@link GraphicsDevice#bindTexture(int, int)}.
      *
      * @return the backend's texture handle; changes on every {@link #resize}
      */

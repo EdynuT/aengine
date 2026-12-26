@@ -20,7 +20,7 @@ import java.util.List;
  *                recorded; without it, what is drawn last is on top
  * @param blend   whether colour mixes with what is behind it by its alpha; without it, it replaces it
  * @param cull    the faces left out
- * @param scissor whether drawing is limited to the rectangle {@link RendererAPI#setScissor} sets
+ * @param scissor whether drawing is limited to the rectangle {@link GraphicsDevice#setScissor} sets
  */
 public record PipelineDescription(ShaderAPI shader, List<VertexAttribute> layout,
                                   boolean depth, boolean blend, CullMode cull, boolean scissor) {
