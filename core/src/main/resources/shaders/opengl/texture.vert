@@ -9,7 +9,8 @@ layout (std140, binding = 0) uniform Scene { mat4 u_ViewProjection; };
 
 out vec2 v_TexCoord;
 out vec4 v_Color;
-out float v_TexIndex;
+// Not interpolated: in perspective a 4 could arrive as 3.9999, and be read as 3.
+flat out float v_TexIndex;
 
 void main() {
     v_TexCoord = a_TexCoord;
