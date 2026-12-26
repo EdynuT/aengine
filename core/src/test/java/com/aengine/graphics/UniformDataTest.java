@@ -59,6 +59,20 @@ class UniformDataTest {
     }
 
     @Test
+    void theSceneBlockTakes80Bytes() {
+        UniformData scene = new UniformData(80);
+        scene.mat4(new Matrix4f()).vec3(new Vector3f(1, 2, 3)).number(4);
+        assertEquals(80, scene.size());
+        assertEquals(1, scene.bytes().getFloat(64));
+        assertEquals(4, scene.bytes().getFloat(76));    // beside the vec3, not after padding
+    }
+
+    @Test
+    void aCapacityThatIsNotAMultipleOf16IsRefused() {
+        assertThrows(IllegalArgumentException.class, () -> new UniformData(20));
+    }
+
+    @Test
     void writingPastTheCapacityFails() {
         UniformData small = new UniformData(16);
         assertThrows(RuntimeException.class, () -> small.mat4(new Matrix4f()));

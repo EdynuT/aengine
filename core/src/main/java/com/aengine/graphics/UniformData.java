@@ -21,10 +21,15 @@ public final class UniformData {
     /**
      * Reserves the memory, outside the Java heap.
      *
-     * @param capacity the largest block it will hold, in bytes; a multiple of 16. Writing more
-     *                 throws {@link IllegalStateException}
+     * @param capacity the largest block it will hold, in bytes, as {@link #size()} counts them.
+     *                 Writing more throws {@link IllegalStateException}
+     * @throws IllegalArgumentException if the capacity is not a multiple of 16
      */
     public UniformData(int capacity) {
+        // Otherwise the last members could fit while the padding after them does not.
+        if (capacity % 16 != 0) {
+            throw new IllegalArgumentException("A block's size is a multiple of 16 bytes, not " + capacity);
+        }
         bytes = ByteBuffer.allocateDirect(capacity).order(ByteOrder.nativeOrder());
     }
 
