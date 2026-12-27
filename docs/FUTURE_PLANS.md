@@ -14,6 +14,7 @@ open.
 | 3 | A backend server for the launcher and telemetry | Idea |
 | 4 | Exporting a finished game | Folder structure sketched; not started |
 | 5 | Textures compressed for the GPU | Format chosen, tools open; not started |
+| 6 | An interface anyone can extend: actions, settings, plugins | Direction sketched, to be reviewed; next after Vulkan |
 
 ---
 
@@ -204,3 +205,50 @@ with its mipmaps.
 - Whether to keep `.atex` or take up KTX2, a standard container that holds all of this already and
   that other tools can open.
 - Whether to also pack the file itself (LZ4, Zstandard), which saves disk but not video memory.
+
+---
+
+## 6. An interface anyone can extend: actions, settings, plugins
+
+A layout file arranges the widgets the editor's code made. It cannot make a button, nor say what one
+does, so whoever writes a layout can only move what is already there. New behaviour needs code, and
+the files must stay data (*The files are data, never behaviour*, in
+[UI_FRAMEWORK_ARCHITECTURE.md](UI_FRAMEWORK_ARCHITECTURE.md)).
+
+**The idea:** a list of *actions with names* stands between the two. A layout makes a button and
+names an action; the engine, or a jar, says what the action does.
+
+```
+layout.json  ->  { "type": "button", "icon": "stop", "action": "play.stop" }
+                                                          |
+the editor's actions  <-----------------------------------'
+   |- the engine's:  play.stop, edit.undo, view.toggleGrid, graphics.setApi
+   '- a jar's:       mapexporter.export
+```
+
+- **No Java** for another button, menu or shortcut for what the engine already does.
+- **A jar only for an action that does not exist.** It registers actions and panels, and any layout
+  may name them. The jar does not wrap a layout's button, or every layout would need one.
+- **The settings screen uses the same actions**, so any layout can have its own.
+- An action nobody registered is a warning, as an unknown widget is today.
+
+**In this order:** actions; buttons, menus and shortcuts made by a layout; the settings screen, over
+`editor.json`; plugins in jars, last.
+
+**What Godot does,** for comparison. Its scenes (`.tscn`) hold the interface as a tree, and name the
+function of a script that answers each signal, such as a click. Its editor is extended by plugins:
+a folder in `addons/` with a `plugin.cfg` and a script that puts panels and buttons in the editor.
+A plugin does nothing until the user turns it on, and then can do all that the editor can. The
+editor's own layout cannot be rewritten by a file, which here it can. Worth taking up:
+
+- a folder for each plugin, with a file for its name, author and version;
+- a plugin stays off until the user turns it on.
+
+**Open:**
+
+- **How far to trust a jar.** It can do all that the editor can, deleting files included. At least a
+  warning and the user's permission; what else was weighed is in the interface document, under
+  *plugins*. A layout with no jar stays safe to download.
+- Whether a layout and its jar travel together, in one folder, or apart.
+- What of the engine a plugin may call, which has to stay stable between versions.
+- A visual editor of layouts, so that nobody has to write JSON by hand.
