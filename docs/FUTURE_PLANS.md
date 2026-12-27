@@ -13,6 +13,7 @@ open.
 | 2 | Telemetry, with the user's consent | Idea |
 | 3 | A backend server for the launcher and telemetry | Idea |
 | 4 | Exporting a finished game | Folder structure sketched; not started |
+| 5 | Textures compressed for the GPU | Format chosen, tools open; not started |
 
 ---
 
@@ -161,7 +162,7 @@ MyGame/
   the GPU. Shipping SPIR-V would save that time and leave shaderc out, but means settling the
   number of texture slots beforehand.
 - `AssetBaker` already turns textures and sounds into `.atex` and `.aaud`. A `.pak` would gather
-  them in one file with an index; compressing textures for the GPU (KTX2, BCn) is another step.
+  them in one file with an index; compressing textures for the GPU is another step (idea 5).
 
 **Open:**
 
@@ -171,3 +172,35 @@ MyGame/
 - Whether checksums only find damaged files or are meant to stop changes, which they cannot do by
   themselves.
 - Where game code goes: a jar beside the engine's, or loaded as the editor loads it.
+
+---
+
+## 5. Textures compressed for the GPU
+
+`.atex` is not compressed: a 20-byte header, then four bytes a pixel, ready to copy to the GPU. It
+loads quickly, but is larger than the PNG it came from, and takes that room in video memory too. A
+5836×5836 picture that is 36 MB as a PNG becomes 136 MB as `.atex`, and about 180 MB of video memory
+with its mipmaps.
+
+**Decided so far:**
+
+- `AssetBaker` would write BC7, one of the block formats (BCn) that GPUs read without unpacking. It
+  takes one byte a pixel, a quarter of today's size, on disk and in video memory: that picture
+  would be 34 MB, 45 MB with mipmaps. A PNG or JPG only saves disk, as it is unpacked to be used.
+- **It is chosen for each texture, and can be turned off.** BC7 loses a little detail in each block
+  of 4×4 pixels: hard to see in photographs and painted textures, visible in pixel art and in
+  images with few flat colours.
+- **The mipmaps would be made by the baker and kept in the file.** The backends make them on the GPU
+  today, which cannot be done for compressed images.
+- **Uncompressed textures stay** for the GPUs without BCn. On Vulkan it is an optional feature
+  (`textureCompressionBC`), asked for at start; desktop GPUs have it, most phones do not.
+- The header needs the format and the number of mipmaps, so its version goes up, and files of the
+  old version are baked again.
+
+**Open:**
+
+- What compresses it. Compressing BC7 well is slow, so the baker should skip files that did not
+  change. A library's licence has to fit the engine's.
+- Whether to keep `.atex` or take up KTX2, a standard container that holds all of this already and
+  that other tools can open.
+- Whether to also pack the file itself (LZ4, Zstandard), which saves disk but not video memory.
