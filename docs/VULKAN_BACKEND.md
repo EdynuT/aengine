@@ -1,7 +1,7 @@
 # Vulkan Backend
 
 Design for a second graphics backend, behind the render API that already hides OpenGL.
-Status: approved on 2026-12-26; steps 1 and 2 of 4, the window and 3D, are done.
+Status: approved on 2026-12-26; steps 1 to 3 of 4 are done, and the whole editor runs on Vulkan.
 
 ## Why
 
@@ -37,8 +37,18 @@ path covers 1.0 to 1.4. Asking for 1.3 would make the code shorter, with dynamic
 synchronization2, but leaves out GPUs whose drivers stopped before it, such as NVIDIA's Kepler
 and AMD's GCN 1 to 3 on Windows. Doing both would mean two paths for passes and barriers, each
 to be tested. The price of 1.0 is render pass and framebuffer objects and coarser barriers; it
-is small here, as the engine has two kinds of pass, into an image and into the window. A later
-feature may use a newer version where the GPU has it, with a fallback.
+is small here, as the engine has two kinds of pass, into an image and into the window.
+
+**Newer Vulkan features.** *Chosen: one backend, split by feature, never by version.* A class for
+each version, each inheriting from the one before, would repeat what does not change, and a GPU
+often has a feature as an extension without having the version that adopted it. So:
+
+- the device is asked at start whether it has the feature, as a version, an extension or both;
+- only the part that changes gets a second implementation, behind one interface. Reading any number
+  of textures without binding them (bindless), for example, would replace what gives the draws
+  their textures, and nothing else;
+- GPUs without it keep the 1.0 way, which is always there, and both are compared as the backends are;
+- a feature is worth this only when a measurement shows what it gains. None is used today.
 
 **Shaders.** *Chosen: compile the existing GLSL to SPIR-V when the program starts*, with
 shaderc. Compiling during the build would leave shaderc out of the package (a 4 MB library on
@@ -67,7 +77,13 @@ Everything lives in `core/.../graphics/vulkan`, behind the existing interfaces.
   The `Scene` block and what streams each frame use slices of a buffer per frame.
 - **Textures.** The API passes textures as `int` handles; the backend keeps a table of them. Each
   draw that changed textures takes a descriptor set from a pool that is reset every frame. Mipmaps,
-  which OpenGL makes by itself, are made by the backend.
+  which OpenGL makes by itself, are made by the backend. A texture stays bound until its pass ends,
+  no longer, and handle 0 stands for none, which draws as white. Files are read and decoded on
+  another thread, by code both backends share; the image shown before stays until the new one is
+  copied.
+- **Clipping.** The interface measures its clip rectangles from the top, which is the window's first
+  row on Vulkan. They are turned over for an image, whose first row is its bottom one, and cut to
+  the target's edges.
 - **Shaders.** A translator does what `GlslBindings` does for OpenGL: raises the version, turns
   `Draw` into push constants and numbers the values passed between stages, by name. All eight
   current shaders were compiled this way by hand and pass `spirv-val` for Vulkan 1.0.
@@ -128,6 +144,22 @@ median of 60, on the same day; the model has 545,454 triangles.
 With many draws Vulkan takes about 30% less CPU time. With few it takes more, around a tenth of a
 millisecond. The GPU takes 8% less with the
 heavy model and 9% more with the cubes.
+
+After step 3, on the same machine, sprites of 12 pixels in one image, with one texture for all of
+them and with 64, which is twice what a batch takes:
+
+| Scene | CPU, OpenGL | CPU, Vulkan | GPU, OpenGL | GPU, Vulkan |
+|---|---|---|---|---|
+| 1,000 sprites, 1 texture | 0.10 | 0.42 | 0.02 | 0.01 |
+| 1,000 sprites, 64 textures | 0.20 | 0.38 | 0.02 | 0.01 |
+| 10,000 sprites, 1 texture | 0.29 | 0.55 | 0.08 | 0.02 |
+| 10,000 sprites, 64 textures | 1.17 | 0.66 | 0.08 | 0.03 |
+| 50,000 sprites, 1 texture | 1.18 | 1.31 | 0.36 | 0.08 |
+| 50,000 sprites, 64 textures | 6.17 | 2.90 | 0.38 | 0.12 |
+
+Vulkan again costs about 0.3 ms more for a frame that does little, and gains as the batches grow in
+number. The editor's own frame, at 1280x720, takes about 0.45 ms of CPU and 0.07 ms of GPU in 3D
+on both; in 2D, 0.35 ms of CPU on OpenGL and 0.61 ms on Vulkan.
 
 ## Reference
 
