@@ -1,7 +1,7 @@
 # Vulkan Backend
 
 Design for a second graphics backend, behind the render API that already hides OpenGL.
-Status: approved on 2026-12-26; not started.
+Status: approved on 2026-12-26; step 1 of 4, the window, is done.
 
 ## Why
 
