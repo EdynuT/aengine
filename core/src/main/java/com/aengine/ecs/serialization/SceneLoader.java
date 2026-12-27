@@ -45,7 +45,7 @@ public class SceneLoader {
             JsonObject root = gson.fromJson(reader, JsonObject.class);
             load(activeRegistry, root);
         } catch (Exception e) {
-            Logger.error(Logger.System.CORE, "Failed to parse .scene format: %s. Reason: %s", virtualPath, e.getMessage());
+            Logger.error(Logger.System.CORE, e, "Failed to parse .scene format: %s. Reason: %s", virtualPath, e.getMessage());
         }
     }
 

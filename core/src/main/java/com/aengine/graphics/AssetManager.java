@@ -106,7 +106,7 @@ public class AssetManager {
             return bufferId;
 
         } catch (Exception e) {
-            Logger.error(Logger.System.ASSET, "I/O Fault loading .aaud: %s", e.getMessage());
+            Logger.error(Logger.System.ASSET, e, "I/O Fault loading .aaud: %s", e.getMessage());
             return -1;
         }
     }

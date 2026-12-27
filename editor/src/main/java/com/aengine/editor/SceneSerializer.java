@@ -160,7 +160,7 @@ public final class SceneSerializer {
             Logger.info(Logger.System.CORE,
                 "Scene serialized: %d entities → %s", root.getAsJsonArray("entities").size(), file.getAbsolutePath());
         } catch (IOException e) {
-            Logger.error(Logger.System.CORE,
+            Logger.error(Logger.System.CORE, e,
                 "Failed to write scene file [%s]: %s", virtualPath, e.getMessage());
         }
     }

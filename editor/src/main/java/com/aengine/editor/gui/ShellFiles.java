@@ -185,7 +185,7 @@ public final class ShellFiles {
             try (var listing = Files.list(dir)) {
                 listing.filter(f -> f.getFileName().toString().endsWith(".json") && Files.isRegularFile(f)).forEach(files::add);
             } catch (IOException e) {
-                Logger.warn(Logger.System.UI, "%s cannot be listed (%s).", dir, e.getMessage());
+                Logger.warn(Logger.System.UI, e, "%s cannot be listed (%s).", dir, e.getMessage());
                 continue;
             }
             files.sort(null);
@@ -237,7 +237,7 @@ public final class ShellFiles {
             Logger.info(Logger.System.UI, "Theme \"%s\" from %s.", theme.name(), file);
             return theme;
         } catch (IOException e) {
-            Logger.warn(Logger.System.UI, "%s cannot be read (%s).", file, e.getMessage());
+            Logger.warn(Logger.System.UI, e, "%s cannot be read (%s).", file, e.getMessage());
         } catch (AegisTheme.Unusable e) {
             Logger.warn(Logger.System.UI, "%s", e.getMessage());
         }
@@ -268,7 +268,7 @@ public final class ShellFiles {
             Logger.info(Logger.System.UI, "Theme \"%s\" reloaded from %s.", theme.name(), file);
             return theme;
         } catch (IOException e) {
-            Logger.warn(Logger.System.UI, "%s cannot be read (%s); keeping the theme on screen, \"%s\".",
+            Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); keeping the theme on screen, \"%s\".",
                 file, e.getMessage(), current.name());
         } catch (AegisTheme.Unusable e) {
             Logger.warn(Logger.System.UI, "%s; keeping the theme on screen, \"%s\".", e.getMessage(), current.name());
@@ -332,7 +332,7 @@ public final class ShellFiles {
                     candidate, file.name());
                 inLine.add(file);
             } catch (IOException e) {
-                Logger.warn(Logger.System.UI, "%s cannot be read (%s); trying the next.", candidate, e.getMessage());
+                Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); trying the next.", candidate, e.getMessage());
             } catch (AegisLayoutFile.Unusable e) {
                 Logger.warn(Logger.System.UI, "%s; trying the next.", e.getMessage());
             }
@@ -419,7 +419,7 @@ public final class ShellFiles {
             JsonElement read = JsonParser.parseReader(json);
             if (read.isJsonObject() && read.getAsJsonObject().get("screens") instanceof JsonObject) return read.getAsJsonObject();
         } catch (IOException | RuntimeException e) {
-            Logger.warn(Logger.System.UI, "%s cannot be read (%s); it is written anew.", file, e.getMessage());
+            Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); it is written anew.", file, e.getMessage());
         }
         return null;
     }
@@ -444,7 +444,7 @@ public final class ShellFiles {
             out[0] = choiceIn(read.getAsJsonObject(), "theme", file);
             out[1] = choiceIn(read.getAsJsonObject(), "layout", file);
         } catch (IOException | RuntimeException e) {
-            Logger.warn(Logger.System.UI, "%s cannot be read (%s); the choices in it are passed over.", file, e.getMessage());
+            Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); the choices in it are passed over.", file, e.getMessage());
         }
         return out;
     }
@@ -480,7 +480,7 @@ public final class ShellFiles {
                 JsonElement read = JsonParser.parseReader(reader);
                 if (read.isJsonObject()) top = read.getAsJsonObject();
             } catch (IOException | RuntimeException e) {
-                Logger.warn(Logger.System.UI, "%s cannot be read (%s); it is written anew.", file, e.getMessage());
+                Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); it is written anew.", file, e.getMessage());
             }
         }
         if (top == null) top = new JsonObject();
@@ -534,7 +534,7 @@ public final class ShellFiles {
             Logger.info(Logger.System.UI, "Texts \"%s\" from %s.", locale.name(), file);
             return locale;
         } catch (IOException e) {
-            Logger.warn(Logger.System.UI, "%s cannot be read (%s); it is passed over.", file, e.getMessage());
+            Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); it is passed over.", file, e.getMessage());
         } catch (AegisLocale.Unusable e) {
             Logger.warn(Logger.System.UI, "%s; it is passed over.", e.getMessage());
         }
@@ -575,7 +575,7 @@ public final class ShellFiles {
             Files.writeString(file, out, StandardCharsets.UTF_8);
             Logger.info(Logger.System.UI, "Locale check: %d texts left to translate, written to %s.", missing.size(), file);
         } catch (IOException e) {
-            Logger.warn(Logger.System.UI, "Locale check: %s cannot be written (%s).", file, e.getMessage());
+            Logger.warn(Logger.System.UI, e, "Locale check: %s cannot be written (%s).", file, e.getMessage());
         }
     }
 
@@ -598,7 +598,7 @@ public final class ShellFiles {
                 return;
             }
         } catch (IOException | RuntimeException e) {
-            Logger.warn(Logger.System.UI, "%s cannot be read (%s); it is left as it is.", file, e.getMessage());
+            Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); it is left as it is.", file, e.getMessage());
             return;
         }
         Logger.warn(Logger.System.UI, "%s holds no screens; it is left as it is.", file);
@@ -613,7 +613,7 @@ public final class ShellFiles {
             Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             Logger.info(Logger.System.UI, written, file);
         } catch (IOException e) {
-            Logger.warn(Logger.System.UI, "%s cannot be written (%s); what it would hold is kept until the editor closes.",
+            Logger.warn(Logger.System.UI, e, "%s cannot be written (%s); what it would hold is kept until the editor closes.",
                 file, e.getMessage());
         }
     }

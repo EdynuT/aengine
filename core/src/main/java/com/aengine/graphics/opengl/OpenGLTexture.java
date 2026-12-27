@@ -119,7 +119,7 @@ public class OpenGLTexture implements TextureAPI {
             // Allocate unmanaged memory and read the entire file block from disk
             rawData = FileSystem.ioResourceToBuffer(virtualPath, 8 * 1024);
         } catch (Exception e) {
-            Logger.error(Logger.System.ASSET, "Disk IO breakdown processing byte stream: %s", virtualPath);
+            Logger.error(Logger.System.ASSET, e, "Disk IO breakdown processing byte stream: %s", virtualPath);
             uploadState.set(STATE_FAILED);
             return;
         }

@@ -115,7 +115,7 @@ public abstract class Engine {
                 this.lastKnownModificationTime = Files.getLastModifiedTime(targetClassPath).toMillis();
                 Logger.info(Logger.System.CORE, "Hot Reload system pointing to: %s", targetClassPath.toAbsolutePath());
             } catch (Exception e) {
-                Logger.error(Logger.System.CORE, "Failed to resolve initial file attributes for hot reload target.");
+                Logger.error(Logger.System.CORE, e, "Failed to resolve initial file attributes for hot reload target.");
             }
         } else {
             Logger.warn(Logger.System.CORE, "Hot reload target bytecode file not found yet at: %s.", targetClassPath.toAbsolutePath());
@@ -216,7 +216,7 @@ public abstract class Engine {
                 reloadGameCode();
             }
         } catch (Exception e) {
-            Logger.error(Logger.System.CORE, "Hot reload file attribute lookup failed: %s", e.getMessage());
+            Logger.error(Logger.System.CORE, e, "Hot reload file attribute lookup failed: %s", e.getMessage());
         }
     }
 

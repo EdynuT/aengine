@@ -37,7 +37,7 @@ public class DynamicClassLoader extends ClassLoader {
                     return defineClass(name, bytes, 0, bytes.length);
                 }
             } catch (IOException e) {
-                Logger.error(Logger.System.CORE, "Failed to read binary stream for class: %s", name);
+                Logger.error(Logger.System.CORE, e, "Failed to read binary stream for class: %s", name);
             }
         }
         return super.findClass(name);

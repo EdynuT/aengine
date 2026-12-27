@@ -88,7 +88,7 @@ public final class FPSTracker {
             file.flush();
         } catch (IOException e) {
             fileFailed = true;
-            Logger.warn(Logger.System.CORE, "Frame rate file unavailable (%s); the count stays on screen only.", e.getMessage());
+            Logger.warn(Logger.System.CORE, e, "Frame rate file unavailable (%s); the count stays on screen only.", e.getMessage());
         }
     }
 }

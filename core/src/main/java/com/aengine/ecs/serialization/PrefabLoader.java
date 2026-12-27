@@ -151,7 +151,7 @@ public class PrefabLoader {
             return entityId;
 
         } catch (Exception e) {
-            Logger.error(Logger.System.CORE, "Failed to parse .entity format: %s. Reason: %s", virtualPath, e.getMessage());
+            Logger.error(Logger.System.CORE, e, "Failed to parse .entity format: %s. Reason: %s", virtualPath, e.getMessage());
             return -1;
         }
     }

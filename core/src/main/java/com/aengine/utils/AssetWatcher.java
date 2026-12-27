@@ -70,7 +70,7 @@ public class AssetWatcher {
                     if (!key.reset()) break; // Cancel if the directory is deleted by the OS
                 }
             } catch (Exception e) {
-                Logger.error(Logger.System.ASSET, "WatchService terminated: %s", e.getMessage());
+                Logger.error(Logger.System.ASSET, e, "WatchService terminated: %s", e.getMessage());
             }
         });
 

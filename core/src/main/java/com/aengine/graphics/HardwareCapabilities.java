@@ -134,7 +134,7 @@ public final class HardwareCapabilities {
                 }
             }
         } catch (Exception e) {
-            Logger.warn(Logger.System.CORE, "Failed to resolve physical CPU identifiers from host registers.");
+            Logger.warn(Logger.System.CORE, e, "Failed to resolve physical CPU identifiers from host registers.");
         }
     }
 
