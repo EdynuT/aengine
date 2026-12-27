@@ -10,12 +10,11 @@ import com.aengine.utils.Logger;
  *
  * <p>Code above the backend asks this class for the device, pipelines, shaders, textures and meshes
  * and receives the {@code ...API} interfaces, never an OpenGL class, so a different backend
- * can be slotted in here without touching the callers. Only {@link GraphicsAPI#OPENGL}
- * is complete; the factories throw {@link UnsupportedOperationException} for what the others
- * lack.</p>
+ * can be slotted in here without touching the callers. There are two, OpenGL and Vulkan; the
+ * factories throw {@link UnsupportedOperationException} for DirectX 12.</p>
  *
- * <p>Everything created here talks to the GPU, so the factories must run on the GL
- * thread, after the window and its context exist.</p>
+ * <p>Everything created here talks to the GPU, so the factories must run on the
+ * render thread, after the window exists.</p>
  */
 public class RenderContext {
 
@@ -156,7 +155,7 @@ public class RenderContext {
     /**
      * Compiles and links a shader from two classpath resources.
      *
-     * @param vertexPath   classpath path of the vertex shader, e.g. {@code "/shaders/opengl/texture.vert"}
+     * @param vertexPath   classpath path of the vertex shader, e.g. {@code "/shaders/engine/texture.vert"}
      * @param fragmentPath classpath path of the fragment shader
      * @return the linked program
      * @throws RuntimeException if a stage fails to compile or the program fails to link;
@@ -238,7 +237,7 @@ public class RenderContext {
      * a project asset. For textures the engine generates itself, such as a glyph atlas.
      *
      * <p>The pixels are copied to the GPU before this returns; the caller keeps ownership of
-     * the buffer. Must be called on the GL thread.</p>
+     * the buffer. Must be called on the render thread.</p>
      *
      * <p>Filtering is linear and edges clamp, which suits generated images such as atlases.</p>
      *

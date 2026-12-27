@@ -8,7 +8,7 @@ import java.io.InputStreamReader;
  * Reads the GPU's limits and the CPU's name once, logs them, and keeps them for the
  * renderers to query.
  *
- * <p>Call {@link #initialize()} on the GL thread after the context exists; the 2D renderer
+ * <p>Call {@link #initialize()} on the render thread after the context exists; the 2D renderer
  * does this itself. Before that the getters return 0, 1 or {@code "Unknown"}.</p>
  */
 public final class HardwareCapabilities {

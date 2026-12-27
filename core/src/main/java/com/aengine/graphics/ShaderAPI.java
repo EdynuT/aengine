@@ -15,7 +15,7 @@ package com.aengine.graphics;
  * shares, {@link PipelineAPI#push} what each draw has. Textures are put in slots with
  * {@link TextureAPI#bind}, counted apart from the blocks; an array of samplers takes as many
  * slots as it has elements. A shader with a loose uniform, or one without a number, is refused
- * when it is created. Every method must run on the GL thread.</p>
+ * when it is created. Every method must run on the render thread.</p>
  */
 public interface ShaderAPI {
     /** Deletes the program. The shader must not be used afterwards. */

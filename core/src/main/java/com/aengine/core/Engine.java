@@ -32,7 +32,7 @@ import java.nio.file.Paths;
  * the size to render it at. The editor draws its interface with Aegis, in {@code :ui}.</p>
  *
  * <p>Steps 3 to 5 run only in {@link EngineState#EDITOR}, the default. Everything runs on
- * the thread that called {@code run()}, which is the GL thread.</p>
+ * the thread that called {@code run()}, which is the render thread.</p>
  */
 public abstract class Engine {
 

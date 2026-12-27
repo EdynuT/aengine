@@ -34,7 +34,7 @@ public final class AegisRenderer {
     private final UniformData drawData     = new UniformData(16);
 
     /**
-     * Compiles the interface shader and reserves the GPU mesh. Must be called on the GL thread.
+     * Compiles the interface shader and reserves the GPU mesh. Must be called on the render thread.
      *
      * @param maxQuads shapes per frame; must match the {@link AegisDrawList} this renderer
      *                 will draw, since the mesh is sized from it

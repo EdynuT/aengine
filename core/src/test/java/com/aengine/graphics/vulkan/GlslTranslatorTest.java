@@ -115,9 +115,9 @@ class GlslTranslatorTest {
     @Test
     void everyShaderOfTheEngineCompiles() {
         compiles(VERTEX, FRAGMENT);
-        compiles(FileUtils.readResource("/shaders/opengl/grid.vert"), FileUtils.readResource("/shaders/opengl/grid.frag"));
-        compiles(FileUtils.readResource("/shaders/opengl/texture.vert"),
-                 FileUtils.readAndInjectResource("/shaders/opengl/texture.frag", 32));
+        compiles(FileUtils.readResource("/shaders/engine/grid.vert"), FileUtils.readResource("/shaders/engine/grid.frag"));
+        compiles(FileUtils.readResource("/shaders/engine/texture.vert"),
+                 FileUtils.readAndInjectResource("/shaders/engine/texture.frag", 32));
     }
 
     @Test

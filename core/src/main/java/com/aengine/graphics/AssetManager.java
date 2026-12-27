@@ -19,7 +19,7 @@ public class AssetManager {
 
     /**
      * Returns the shared texture for a path, creating it and starting its background load
-     * on the first request. Must be called on the GL thread.
+     * on the first request. Must be called on the render thread.
      *
      * @param virtualPath virtual path of the image, e.g. {@code "assets://baked/textures/box.atex"}
      * @return the texture, possibly still loading (see {@link RenderContext#createTexture(String)});

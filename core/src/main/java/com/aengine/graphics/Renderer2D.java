@@ -27,7 +27,7 @@ import com.aengine.utils.Logger;
  * not blended.</p>
  *
  * <p>All state is static: there is one 2D renderer per process. Every method must run on
- * the GL thread, after {@link #init()}.</p>
+ * the render thread, after {@link #init()}.</p>
  */
 public class Renderer2D {
 
@@ -94,8 +94,8 @@ public class Renderer2D {
 
     /**
      * Reads the GPU limits, compiles the batch shader (sized
-     * to the GPU's sampler count) and reserves the batch buffers. Call once, on the GL
-     * thread, after the window exists.
+     * to the GPU's sampler count) and reserves the batch buffers. Call once, on the
+     * render thread, after the window exists.
      */
     public static void init() {
         Logger.info(Logger.System.RENDERER, "Initializing Batch Renderer pipeline...");
@@ -104,8 +104,8 @@ public class Renderer2D {
         HardwareCapabilities.initialize();
         maxTextureSlots = HardwareCapabilities.getMaxTextureSlots();
 
-        String vertSrc = FileUtils.readResource("/shaders/opengl/texture.vert");
-        String fragSrc = FileUtils.readAndInjectResource("/shaders/opengl/texture.frag", maxTextureSlots);
+        String vertSrc = FileUtils.readResource("/shaders/engine/texture.vert");
+        String fragSrc = FileUtils.readAndInjectResource("/shaders/engine/texture.frag", maxTextureSlots);
         
         batchShader = RenderContext.createShader(vertSrc, fragSrc, true);
         PipelineDescription batch = PipelineDescription.of(batchShader, BATCH_LAYOUT);

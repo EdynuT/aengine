@@ -4,7 +4,7 @@ package com.aengine.graphics;
  * A 2D texture on the GPU. Create one through {@link RenderContext#createTexture(String)}
  * (an asset, loaded in the background) or
  * {@link RenderContext#createTexture(int, int, TextureFormat, java.nio.ByteBuffer)}
- * (pixels already in memory). Every method must run on the GL thread.
+ * (pixels already in memory). Every method must run on the render thread.
  */
 public interface TextureAPI {
     /**

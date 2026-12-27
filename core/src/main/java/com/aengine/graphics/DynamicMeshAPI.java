@@ -9,7 +9,7 @@ package com.aengine.graphics;
  *
  * <p>This interface exists so {@code :ui} can own geometry without reaching into a backend
  * package — the boundary in docs/UI_FRAMEWORK_ARCHITECTURE.md §3 forbids that, and the
- * whole point of the graphics API layer is that a Vulkan backend can replace the OpenGL one
+ * whole point of the graphics API layer is that the Vulkan backend can replace the OpenGL one
  * underneath without the caller noticing.</p>
  *
  * <p>Instances are created through {@link RenderContext#createDynamicMesh}.</p>

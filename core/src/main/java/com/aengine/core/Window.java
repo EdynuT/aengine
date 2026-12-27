@@ -63,7 +63,7 @@ public class Window {
     }
 
     /**
-     * Initialises GLFW, opens the window, creates the OpenGL context and records the GPU's
+     * Initialises GLFW, opens the window, attaches the graphics device and records the GPU's
      * capabilities. GLFW errors are sent to the log from here on.
      *
      * @throws IllegalStateException if GLFW cannot be initialised

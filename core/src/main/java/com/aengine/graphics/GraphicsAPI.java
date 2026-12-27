@@ -3,13 +3,13 @@ package com.aengine.graphics;
 import com.aengine.utils.Logger;
 
 /**
- * The graphics backends {@link RenderContext} can create objects for. Only
- * {@link #OPENGL} is complete; the factories throw for what the others lack.
+ * The graphics backends {@link RenderContext} can create objects for. Both
+ * {@link #OPENGL} and {@link #VULKAN} are complete; the factories throw for {@link #DIRECTX12}.
  */
 public enum GraphicsAPI {
-    /** OpenGL 3.3 core, through LWJGL. The only working backend. */
+    /** OpenGL 3.3 core, through LWJGL. The default. */
     OPENGL,
-    /** Vulkan 1.0 and later, through LWJGL. Being written: it opens a window and draws nothing in it yet. */
+    /** Vulkan 1.0 and later, through LWJGL. A machine without a driver for it gets OpenGL. */
     VULKAN,
     /** Reserved; not implemented. */
     DIRECTX12;
