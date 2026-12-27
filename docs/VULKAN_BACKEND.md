@@ -1,7 +1,8 @@
 # Vulkan Backend
 
 Design for a second graphics backend, behind the render API that already hides OpenGL.
-Status: approved on 2026-12-26; steps 1 to 3 of 4 are done, and the whole editor runs on Vulkan.
+Status: approved on 2026-12-26; all four steps are done, and the editor runs on either. Tried
+only on AMD's Mesa driver, on Linux: NVIDIA, Intel and Windows are still to be.
 
 ## Why
 
@@ -62,9 +63,11 @@ but suballocation is a project of its own and drivers limit the number of alloca
 
 Everything lives in `core/.../graphics/vulkan`, behind the existing interfaces.
 
-- **Choosing.** `./gradlew :editor:run -Papi=vulkan` sets the `aengine.api` system property, as
-  the other editor options do. If the machine has no Vulkan driver, the engine says so in the
-  log and uses OpenGL.
+- **Choosing.** The editor keeps the choice made in *View › Graphics API* in `editor.json`, for the
+  next start, as the window is made for one API. The options `--vulkan` and `--opengl` come before
+  it, for one start, and so does the `aengine.api` system property, which is what Gradle's
+  `-Papi=vulkan` sets. If the machine has no Vulkan driver, the engine says so in the log and uses
+  OpenGL. A game calls `RenderContext.setAPI` before it starts.
 - **Frames.** Two frames in flight: the CPU prepares one while the GPU draws the other. `cleanup()`
   does not destroy at once; the object goes on a list that is emptied when no frame uses it.
 - **Passes.** Each kind has one render pass object, whose dependencies hold the barriers around
@@ -107,7 +110,8 @@ Each step leaves OpenGL working and is tested by hand before it is committed.
    an image in the window means sampling it, so the texture handles and descriptor sets are here.
 3. **Textures and the interface.** Textures from files, mipmaps, the sprite batch, glyphs and
    scissor: the whole editor on Vulkan.
-4. **Finishing.** Image comparison, measurements, packaging and documentation.
+4. **Finishing.** Choosing the API in the installed editor, a faster start, measurements,
+   packaging and documentation.
 
 ## Checking
 
@@ -145,21 +149,28 @@ With many draws Vulkan takes about 30% less CPU time. With few it takes more, ar
 millisecond. The GPU takes 8% less with the
 heavy model and 9% more with the cubes.
 
-After step 3, on the same machine, sprites of 12 pixels in one image, with one texture for all of
+After step 4, on the same machine, sprites of 12 pixels in one image, with one texture for all of
 them and with 64, which is twice what a batch takes:
 
 | Scene | CPU, OpenGL | CPU, Vulkan | GPU, OpenGL | GPU, Vulkan |
 |---|---|---|---|---|
-| 1,000 sprites, 1 texture | 0.10 | 0.42 | 0.02 | 0.01 |
-| 1,000 sprites, 64 textures | 0.20 | 0.38 | 0.02 | 0.01 |
-| 10,000 sprites, 1 texture | 0.29 | 0.55 | 0.08 | 0.02 |
-| 10,000 sprites, 64 textures | 1.17 | 0.66 | 0.08 | 0.03 |
-| 50,000 sprites, 1 texture | 1.18 | 1.31 | 0.36 | 0.08 |
-| 50,000 sprites, 64 textures | 6.17 | 2.90 | 0.38 | 0.12 |
+| 1,000 sprites, 1 texture | 0.05 | 0.12 | 0.01 | 0.01 |
+| 1,000 sprites, 64 textures | 0.11 | 0.12 | 0.01 | 0.01 |
+| 10,000 sprites, 1 texture | 0.20 | 0.25 | 0.08 | 0.02 |
+| 10,000 sprites, 64 textures | 1.00 | 0.46 | 0.08 | 0.03 |
+| 50,000 sprites, 1 texture | 1.00 | 1.10 | 0.34 | 0.07 |
+| 50,000 sprites, 64 textures | 5.01 | 2.25 | 0.37 | 0.11 |
 
-Vulkan again costs about 0.3 ms more for a frame that does little, and gains as the batches grow in
-number. The editor's own frame, at 1280x720, takes about 0.45 ms of CPU and 0.07 ms of GPU in 3D
-on both; in 2D, 0.35 ms of CPU on OpenGL and 0.61 ms on Vulkan.
+Vulkan again costs a little more for a frame that does little, and gains as the batches grow in
+number. How much more varies: about 0.1 ms here, 0.3 ms in a run after step 3. Blending, which 2D
+sprites have only since then, did not change the GPU's time. The editor's own frame, at 1280x720,
+takes about 0.45 ms of CPU and 0.07 ms of GPU in 3D on both; in 2D, 0.35 ms of CPU on OpenGL and
+0.61 ms on Vulkan.
+
+The packaged editor takes 0.76 s to open on OpenGL and 0.85 s on Vulkan, the median of 5. That is
+with AMD's driver alone. The system's Vulkan loader opens every driver installed, whether or not its
+card is there: with NVIDIA's present too, it takes 1.56 s. Shaders are compiled at each start, about
+0.2 s of it, loading the compiler included.
 
 ## Reference
 

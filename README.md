@@ -13,7 +13,7 @@ The engine is a reusable runtime, separate from the editor that hosts it. Game c
 | **Core Language** | Java 25 (OpenJDK) |
 | **Editor Interface** | Aegis, the engine's own UI framework — see [docs/UI_FRAMEWORK_ARCHITECTURE.md](docs/UI_FRAMEWORK_ARCHITECTURE.md) |
 | **Build System** | Gradle 9.1+ (Wrapper orchestrated, 3-module graph) |
-| **Graphics Platform** | OpenGL 3.3 Core Profile minimum (newer versions work; tested on Mesa radeonsi) via LWJGL 3.4.3 |
+| **Graphics Platform** | OpenGL 3.3 Core Profile minimum (the default), or Vulkan 1.0 and newer — see [docs/VULKAN_BACKEND.md](docs/VULKAN_BACKEND.md); both via LWJGL 3.4.3, tested on Mesa with AMD GPUs |
 | **Windowing / Input** | GLFW (Wayland, X11 and Win32; chosen automatically at startup) |
 | **Math Engine** | JOML 1.10.9 (vectors, matrices, quaternions) |
 | **Asset Decoding** | STB Image via LWJGL (decoded into native memory, off the Java heap) |
@@ -100,7 +100,7 @@ Building and running the engine requires a single toolchain:
 
 Everything else — LWJGL, GLFW, OpenGL, OpenAL and the native binaries for your platform — is resolved by the Gradle wrapper. No native compiler, no Rust toolchain and no web runtime are needed.
 
-**Graphics hardware:** a GPU and driver that expose **OpenGL 3.3 Core Profile or newer** (GLSL `#version 330 core`). If yours does not, see [Troubleshooting: OpenGL not supported](#troubleshooting-opengl-not-supported).
+**Graphics hardware:** a GPU and driver that expose **OpenGL 3.3 Core Profile or newer** (GLSL `#version 330 core`). If yours does not, see [Troubleshooting: OpenGL not supported](#troubleshooting-opengl-not-supported). Vulkan is optional, chosen in the editor's *View › Graphics API*; it needs a driver for Vulkan 1.0 or newer, and without one the editor uses OpenGL.
 ### Executing the Runtime Environment
 The framework dynamically switches execution pipelines at startup using JVM command-line arguments. You can pass these parameters straight through Gradle using the `--args` flag.
 

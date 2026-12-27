@@ -47,7 +47,8 @@ Examples:
 
 ### The Vulkan backend
 
-The editor runs on it with `-Papi=vulkan`; OpenGL stays the default. How it works is in
+The editor runs on it with `-Papi=vulkan`, or once chosen in *View › Graphics API*; OpenGL stays the
+default. How it works is in
 [VULKAN_BACKEND.md](VULKAN_BACKEND.md). To see and check it without the editor:
 
 | Command | What it does |
@@ -100,6 +101,10 @@ built on Windows and a Linux one on Linux.
 
 - **Running the folder:** `editor/build/package/AEngine/bin/AEngine` (on Windows,
   `AEngine.exe`).
+- **OpenGL or Vulkan:** choose in *View › Graphics API*; it counts from the next start, and is kept in
+  `editor.json`. If the editor does not open well afterwards, `AEngine --opengl` starts it on OpenGL
+  that once, to choose again; `--vulkan` does the opposite. The options come first, then Gradle's
+  `-Papi`, then the choice kept.
 - **The `.tar.gz`:** unpack it anywhere and run `AEngine/bin/AEngine`.
 - **The AppImage** needs `appimagetool`: install it (on Arch based distros, from the AUR), or
   point to it with `-PappImageTool=/path/to/appimagetool`. Without it, the build stops and says
