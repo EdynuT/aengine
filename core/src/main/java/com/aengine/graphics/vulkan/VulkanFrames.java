@@ -8,6 +8,7 @@ import org.lwjgl.vulkan.VkCommandBufferBeginInfo;
 import org.lwjgl.vulkan.VkCommandPoolCreateInfo;
 import org.lwjgl.vulkan.VkDevice;
 import org.lwjgl.vulkan.VkFenceCreateInfo;
+import org.lwjgl.vulkan.VkMemoryBarrier;
 import org.lwjgl.vulkan.VkPresentInfoKHR;
 import org.lwjgl.vulkan.VkSemaphoreCreateInfo;
 import org.lwjgl.vulkan.VkSubmitInfo;
@@ -27,10 +28,15 @@ import static org.lwjgl.vulkan.VK10.*;
  * <p>Two things keep them in order. A <em>fence</em> tells the CPU that the GPU has finished a
  * frame, so its command buffer may be written again. A <em>semaphore</em> orders work within the
  * GPU: draw after the window lets go of the image, show it after it is drawn.</p>
+ *
+ * <p>A frame has two command buffers. Nothing can be copied to the GPU in the middle of a pass, yet
+ * the engine may make a mesh at any moment, so copies go in a buffer that runs before the one that
+ * draws. The frame starts by itself when either is first asked for.</p>
  */
 final class VulkanFrames {
 
-    private static final int COUNT = 2;
+    /** How many frames are in flight. */
+    static final int COUNT = 2;
 
     /** How long to wait for an image, in nanoseconds. A hidden window may never give one. */
     private static final long ACQUIRE_TIMEOUT = 100_000_000L;
@@ -40,11 +46,18 @@ final class VulkanFrames {
     private final long commandPool;
 
     private final VkCommandBuffer[] commands = new VkCommandBuffer[COUNT];
+    private final VkCommandBuffer[] uploads  = new VkCommandBuffer[COUNT];
     private final long[] finished = new long[COUNT];   // fences
     private final long[] acquired = new long[COUNT];   // semaphores
-    private int current;
+    private final VulkanStream[] streams = new VulkanStream[COUNT];
+    private final RetiredObjects retired = new RetiredObjects(COUNT);
 
-    VulkanFrames(VulkanGpu gpu) {
+    /** The number of the frame in the making, or of the next one. Which of the {@link #COUNT} sets it uses follows. */
+    private long number;
+    private int current;
+    private boolean started, uploading;
+
+    VulkanFrames(VulkanGpu gpu, VulkanMemory memory) {
         this.gpu = gpu;
         this.device = gpu.device();
         try (MemoryStack stack = stackPush()) {
@@ -55,11 +68,11 @@ final class VulkanFrames {
             Vk.check(vkCreateCommandPool(device, pool, null, created), "creating the command pool");
             commandPool = created.get(0);
 
-            PointerBuffer buffers = stack.mallocPointer(COUNT);
+            PointerBuffer buffers = stack.mallocPointer(2 * COUNT);
             VkCommandBufferAllocateInfo allocate = VkCommandBufferAllocateInfo.calloc(stack).sType$Default()
                 .commandPool(commandPool)
                 .level(VK_COMMAND_BUFFER_LEVEL_PRIMARY)
-                .commandBufferCount(COUNT);
+                .commandBufferCount(2 * COUNT);
             Vk.check(vkAllocateCommandBuffers(device, allocate, buffers), "creating the command buffers");
 
             // Signalled from the start: the first frame has no earlier one to wait for.
@@ -67,6 +80,8 @@ final class VulkanFrames {
             VkSemaphoreCreateInfo semaphore = VkSemaphoreCreateInfo.calloc(stack).sType$Default();
             for (int i = 0; i < COUNT; i++) {
                 commands[i] = new VkCommandBuffer(buffers.get(i), device);
+                uploads[i]  = new VkCommandBuffer(buffers.get(COUNT + i), device);
+                streams[i]  = new VulkanStream(memory);
                 Vk.check(vkCreateFence(device, fence, null, created), "creating a fence");
                 finished[i] = created.get(0);
                 Vk.check(vkCreateSemaphore(device, semaphore, null, created), "creating a semaphore");
@@ -75,20 +90,54 @@ final class VulkanFrames {
         }
     }
 
-    /**
-     * Starts a frame, waiting for the GPU to finish the one before last.
-     *
-     * @return where the frame's commands go
-     */
-    VkCommandBuffer begin() {
+    /** Starts a frame, unless one is started, waiting for the GPU to finish the one before last. */
+    private void start() {
+        if (started) return;
+        started = true;
+        Vk.check(vkWaitForFences(device, finished[current], true, Long.MAX_VALUE), "waiting for a frame");
+        retired.started(number);
+        streams[current].start(number);
+        record(commands[current]);
+    }
+
+    private static void record(VkCommandBuffer buffer) {
         try (MemoryStack stack = stackPush()) {
-            Vk.check(vkWaitForFences(device, finished[current], true, Long.MAX_VALUE), "waiting for a frame");
             VkCommandBufferBeginInfo info = VkCommandBufferBeginInfo.calloc(stack).sType$Default()
                 .flags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
-            Vk.check(vkBeginCommandBuffer(commands[current], info), "starting a frame");
-            return commands[current];
+            Vk.check(vkBeginCommandBuffer(buffer, info), "starting a frame");
         }
     }
+
+    /** @return where the frame's drawing goes */
+    VkCommandBuffer commands() {
+        start();
+        return commands[current];
+    }
+
+    /** @return where copies to the GPU go. All of them run before any of the frame's drawing. */
+    VkCommandBuffer uploads() {
+        start();
+        if (!uploading) {
+            uploading = true;
+            record(uploads[current]);
+        }
+        return uploads[current];
+    }
+
+    /** @return memory for what only this frame uses */
+    VulkanStream stream() {
+        start();
+        return streams[current];
+    }
+
+    /** @return whether something was recorded since the last {@link #submit} */
+    boolean started() { return started; }
+
+    /** @return the number of the frame in the making, or of the next one */
+    long number() { return number; }
+
+    /** Destroys something once no frame can be using it. The engine must not draw with it again. */
+    void retire(Runnable destroy) { retired.add(number, destroy); }
 
     /**
      * Asks the window for the image to draw into.
@@ -119,8 +168,10 @@ final class VulkanFrames {
     void submit(VulkanSwapchain chain, int image) {
         VkCommandBuffer frame = commands[current];
         Vk.check(vkEndCommandBuffer(frame), "ending a frame");
+        if (uploading) endUploads(uploads[current]);
         try (MemoryStack stack = stackPush()) {
-            VkSubmitInfo work = VkSubmitInfo.calloc(stack).sType$Default().pCommandBuffers(stack.pointers(frame));
+            VkSubmitInfo work = VkSubmitInfo.calloc(stack).sType$Default()
+                .pCommandBuffers(uploading ? stack.pointers(uploads[current], frame) : stack.pointers(frame));
             if (image >= 0) {
                 work.waitSemaphoreCount(1)
                     .pWaitSemaphores(stack.longs(acquired[current]))
@@ -143,11 +194,26 @@ final class VulkanFrames {
                 else Vk.check(result, "showing a frame");
             }
         }
-        current = (current + 1) % COUNT;
+        started = uploading = false;
+        number++;
+        current = (int) (number % COUNT);
     }
 
-    /** Destroys the frames. The GPU must be idle. */
+    /** Submitting in order does not make the drawing wait for the copies; this barrier does. */
+    private static void endUploads(VkCommandBuffer copies) {
+        try (MemoryStack stack = stackPush()) {
+            VkMemoryBarrier.Buffer written = VkMemoryBarrier.calloc(1, stack).sType$Default()
+                .srcAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT)
+                .dstAccessMask(VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_INDEX_READ_BIT);
+            vkCmdPipelineBarrier(copies, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, 0, written, null, null);
+        }
+        Vk.check(vkEndCommandBuffer(copies), "ending the copies to the GPU");
+    }
+
+    /** Destroys the frames, and everything retired. The GPU must be idle. */
     void cleanup() {
+        retired.destroyAll();
+        for (VulkanStream stream : streams) stream.cleanup();
         for (int i = 0; i < COUNT; i++) {
             vkDestroyFence(device, finished[i], null);
             vkDestroySemaphore(device, acquired[i], null);

@@ -50,7 +50,7 @@ public interface DynamicMeshAPI {
     /**
      * Draws a range of the last upload's indices as triangles, with the
      * {@linkplain PipelineAPI#bind() bound pipeline}. A frame may upload and draw any number of
-     * times, but an upload can no longer be drawn once another follows it.
+     * times, but an upload can no longer be drawn once another follows it, or once the frame ends.
      *
      * <p>Ranges rather than the whole buffer, because one frame of interface geometry is
      * split into commands: each carries its own clip rectangle and texture, so it must be
