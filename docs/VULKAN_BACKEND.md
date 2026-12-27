@@ -64,7 +64,7 @@ but suballocation is a project of its own and drivers limit the number of alloca
 Everything lives in `core/.../graphics/vulkan`, behind the existing interfaces.
 
 - **Choosing.** The editor keeps the choice made in *View › Graphics API* in `editor.json`, for the
-  next start, as the window is made for one API. The options `--vulkan` and `--opengl` come before
+  next start, as the window is made for one API, and offers to open again at once. The options `--vulkan` and `--opengl` come before
   it, for one start, and so does the `aengine.api` system property, which is what Gradle's
   `-Papi=vulkan` sets. If the machine has no Vulkan driver, the engine says so in the log and uses
   OpenGL. A game calls `RenderContext.setAPI` before it starts.

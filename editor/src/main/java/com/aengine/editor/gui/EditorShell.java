@@ -14,6 +14,7 @@ import com.aengine.core.RenderMode;
 import com.aengine.core.Window;
 import com.aengine.editor.UndoHistory;
 import com.aengine.graphics.GraphicsAPI;
+import com.aengine.graphics.RenderContext;
 import com.aengine.utils.Logger;
 
 import java.nio.file.Path;
@@ -70,6 +71,10 @@ public final class EditorShell {
 
     /** View &gt; Graphics API: the one the next start uses, as the window is made for one of them. */
     private final int menuItemOpenGL, menuItemVulkan;
+
+    /** Asks whether to open the editor again now, for the API just chosen; Esc cancels. */
+    private final int dialogRestart, buttonRestartLater, buttonCancel, buttonRestartSave;
+    private boolean restartAsked;
     private List<ShellFiles.Listed> themeList = List.of(), layoutList = List.of();
     private int[] themeItems = new int[0], layoutItems = new int[0];
     private boolean viewWasOpen;
@@ -374,6 +379,15 @@ public final class EditorShell {
         buttonRevertLook = ae.button(confirmButtons, "buttonRevertLook", "Revert");
         buttonKeepLook   = ae.button(confirmButtons, "buttonKeepLook", "Keep");
 
+        // Cancel comes first, so focus lands on it: Enter pressed by habit loses nothing.
+        dialogRestart = ae.dialog("dialogRestart", "Restart the editor?");
+        ae.label(dialogRestart, "labelRestart", "The scene is saved, and the graphics API changes when the editor opens again.");
+        int restartButtons = layout.row(dialogRestart);
+        layout.setGap(restartButtons, 8.0f);
+        buttonCancel  = ae.button(restartButtons, "buttonCancel", "Cancel");
+        buttonRestartLater = ae.button(restartButtons, "buttonRestartLater", "Restart later");
+        buttonRestartSave  = ae.button(restartButtons, "buttonRestartSave", "Restart now");
+
         // ── What was chosen last, from editor.json. A development run's -PlayoutFile and
         //    -PthemeFile name a file instead, for that run.
         ShellFiles.Choice[] chosen = ShellFiles.readChoices();
@@ -483,11 +497,20 @@ public final class EditorShell {
         return items;
     }
 
-    /** Keeps the API the next start uses; this run goes on with the one it has. */
+    /** Keeps the API the next start uses, and offers that start now unless this run has it already. */
     private void chooseGraphicsApi(GraphicsAPI api) {
         ShellFiles.saveGraphicsApi(api);
         showGraphicsApi(api);
         Logger.info(Logger.System.UI, "The next start draws with %s.", api);
+        if (api != RenderContext.getAPI()) ae.openDialog(dialogRestart);
+    }
+
+    /** The answer to the restart question, if it came this frame. */
+    private void runRestartQuestion() {
+        restartAsked = ae.wasActivated(buttonRestartSave);
+        boolean cancelled = ae.wasActivated(buttonCancel) || ae.wasCancelled(dialogRestart);   // Esc and the x too
+        if (restartAsked || cancelled || ae.wasActivated(buttonRestartLater)) ae.closeDialog(dialogRestart);
+        if (cancelled) chooseGraphicsApi(RenderContext.getAPI());   // back to the one in use
     }
 
     /** Ticks one of the two; the item clicked has already flipped its own. */
@@ -839,6 +862,7 @@ public final class EditorShell {
         }
         if (ae.wasActivated(menuItemOpenGL)) chooseGraphicsApi(GraphicsAPI.OPENGL);
         if (ae.wasActivated(menuItemVulkan)) chooseGraphicsApi(GraphicsAPI.VULKAN);
+        runRestartQuestion();
         runConfirmation();
         // The way out: the factory theme and layout, kept at once, with no question — the
         // interface it rescues may be one where no question can be read.
@@ -1058,6 +1082,9 @@ public final class EditorShell {
 
     /** @return whether Quit was chosen this frame */
     public boolean quitAsked() { return quitAsked; }
+
+    /** @return whether the editor is to close and open again, asked this frame */
+    public boolean restartAsked() { return restartAsked; }
 
     /** @return whether Esc was pressed this frame while the viewport had focus and nothing was open over it */
     public boolean escapeInViewport() { return escapeInViewport; }

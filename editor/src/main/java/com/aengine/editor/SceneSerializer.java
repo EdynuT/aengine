@@ -148,8 +148,9 @@ public final class SceneSerializer {
      * @param registry    the active ECS registry
      * @param virtualPath VFS path such as {@code "assets://data/scenes/level_01.scene"}
      * @param sceneName   human-readable scene name stored in the JSON root
+     * @return whether it was written; if not, the log says why
      */
-    public static void save(Registry registry, String virtualPath, String sceneName) {
+    public static boolean save(Registry registry, String virtualPath, String sceneName) {
         JsonObject root = serializeScene(registry, sceneName);
         File file = FileSystem.resolve(virtualPath);
         try {
@@ -159,9 +160,11 @@ public final class SceneSerializer {
             }
             Logger.info(Logger.System.CORE,
                 "Scene serialized: %d entities → %s", root.getAsJsonArray("entities").size(), file.getAbsolutePath());
+            return true;
         } catch (IOException e) {
             Logger.error(Logger.System.CORE, e,
                 "Failed to write scene file [%s]: %s", virtualPath, e.getMessage());
+            return false;
         }
     }
 

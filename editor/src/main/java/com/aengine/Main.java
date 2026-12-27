@@ -26,6 +26,7 @@ import com.aengine.editor.EntityFactory;
 import com.aengine.editor.EntityLifeEdit;
 import com.aengine.editor.InspectorEdit;
 import com.aengine.editor.MoveEntityEdit;
+import com.aengine.editor.Restart;
 import com.aengine.editor.UndoHistory;
 import com.aengine.editor.SceneSerializer;
 import com.aengine.editor.gui.ShellFiles;
@@ -405,6 +406,7 @@ public class Main extends Engine {
         // Esc leaves the editor while the scene has focus, as it did before; anywhere else it
         // closes what is open, or leaves the field being typed into.
         if (shell.quitAsked() || shell.escapeInViewport()) stop();
+        if (shell.restartAsked()) restart();
 
         // ── Entity Picking ────────────────────────────────────────────────────
         // A press on the scene → in 2D, unproject to world space and hit-test every sprite's
@@ -687,12 +689,27 @@ public class Main extends Engine {
     private static final String SCENE_2D = "assets://data/scenes/level_01.scene";
     private static final String SCENE_3D = "assets://data/scenes/scene_3d.scene";
 
+    /** Whether the editor opens again once it has closed. */
+    private boolean reopen;
+
     /** How far ahead of the camera, along the ground, Create puts a new entity. */
     private static final float CREATE_DISTANCE = 5.0f;
 
-    private void saveCurrentScene() {
+    /**
+     * Closes the editor, for {@link #main} to open it again. A scene that was to be saved and
+     * could not keeps it open: closing would lose the work.
+     */
+    private void restart() {
+        if (currentState == EngineState.PLAY) enterEditor();   // the scene as edited, not as it plays
+        if (!saveCurrentScene()) return;
+        reopen = true;
+        stop();
+    }
+
+    /** @return whether it was written */
+    private boolean saveCurrentScene() {
         String scenePath = (RenderMode.active() == RenderMode.MODE_2D) ? SCENE_2D : SCENE_3D;
-        SceneSerializer.save(registry, scenePath, "Edited Scene");
+        return SceneSerializer.save(registry, scenePath, "Edited Scene");
     }
 
     /**
@@ -792,6 +809,8 @@ public class Main extends Engine {
             Logger.warn(Logger.System.CORE, "No host initialization parameters detected. Binding fallback workspace: " + activeProjectPath);
         }
 
-        new Main().run();
+        Main editor = new Main();
+        editor.run();
+        if (editor.reopen) Restart.start(Main.class, args);
     }
 }

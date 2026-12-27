@@ -102,6 +102,10 @@
 - [x] **Step 1:** The user opens the package, `editor/build/package/AEngine/bin/AEngine`, chooses Vulkan in *View > Graphics API* and opens it again.
 - [x] **Step 2:** Only when they say so, commit: the choice; compiler; folder and comments; documents. Each commit builds and passes the tests on its own. No push.
 
+## Added after the commits
+
+The user asked for a question when the API is changed: *Cancel*, which goes back to the API in use, *Restart later* or *Restart now*, which saves the scene first. `Restart` opens the editor again as it was opened, from the package, the AppImage or Gradle.
+
 ## Not in this step
 
 - **Vulkan as the default.** The user's decision. The recommendation is to wait for the tests on NVIDIA and Windows.

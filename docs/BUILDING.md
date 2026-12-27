@@ -101,8 +101,8 @@ built on Windows and a Linux one on Linux.
 
 - **Running the folder:** `editor/build/package/AEngine/bin/AEngine` (on Windows,
   `AEngine.exe`).
-- **OpenGL or Vulkan:** choose in *View › Graphics API*; it counts from the next start, and is kept in
-  `editor.json`. If the editor does not open well afterwards, `AEngine --opengl` starts it on OpenGL
+- **OpenGL or Vulkan:** choose in *View › Graphics API*; it counts from the next start, which the
+  editor offers to do at once, and is kept in `editor.json`. If the editor does not open well afterwards, `AEngine --opengl` starts it on OpenGL
   that once, to choose again; `--vulkan` does the opposite. The options come first, then Gradle's
   `-Papi`, then the choice kept.
 - **The `.tar.gz`:** unpack it anywhere and run `AEngine/bin/AEngine`.
