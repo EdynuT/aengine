@@ -18,7 +18,8 @@ import com.aengine.utils.Logger;
  */
 public class RenderContext {
 
-    private static GraphicsAPI activeAPI = GraphicsAPI.OPENGL;
+    /** Chosen by {@code -Daengine.api}, until {@link #setAPI} says otherwise. */
+    private static GraphicsAPI activeAPI = GraphicsAPI.named(System.getProperty("aengine.api"));
     private static GraphicsDevice device;
 
     private RenderContext() {}

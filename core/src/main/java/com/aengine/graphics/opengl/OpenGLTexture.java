@@ -276,6 +276,7 @@ public class OpenGLTexture implements TextureAPI {
      *
      * @param virtualPath virtual path to load from; normally the one the texture was created with
      */
+    @Override
     public void reload(String virtualPath) {
         synchronized (this) {
             if (disposed || uploadState.get() == STATE_LOADING) return; // duplicate saves in the image editor
