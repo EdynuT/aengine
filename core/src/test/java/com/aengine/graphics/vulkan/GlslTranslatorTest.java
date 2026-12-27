@@ -121,6 +121,25 @@ class GlslTranslatorTest {
     }
 
     @Test
+    void codeInCommentsIsNotTranslated() {
+        String vertex = VERTEX.replace("void main() {", """
+            /* Kept for later:
+            uniform float u_Old;
+            */
+            // Runs before void main() ends.
+            void main() {""");
+        String fragment = FRAGMENT.replace("void main() {", """
+            /*
+            in vec3 v_Old;
+            */
+            void main() {""");
+        compiles(vertex, fragment);
+        Program commented = GlslTranslator.translate(vertex, fragment);
+        assertEquals(lineOf(vertex, "gl_Position = u_ViewProjection"), lineOf(commented.vertex(), "gl_Position = u_ViewProjection"));
+        assertEquals(lineOf(fragment, "color = texture"), lineOf(commented.fragment(), "color = texture"));
+    }
+
+    @Test
     void aMistakeIsReportedOnItsLine() {
         Program broken = GlslTranslator.translate(VERTEX.replace("v_Index = 1.0;", "v_Index = nothing;"), FRAGMENT);
         String message = assertThrows(IllegalStateException.class,

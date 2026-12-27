@@ -1,5 +1,7 @@
 package com.aengine.graphics.opengl;
 
+import com.aengine.graphics.GlslComments;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -26,12 +28,12 @@ final class GlslBindings {
      * messages still point at the right place.
      *
      * @param source the shader as written
-     * @return the same shader in GLSL 3.30
+     * @return the same shader in GLSL 3.30, without its comments
      * @throws IllegalArgumentException if a name was given another number before, as when the
      *                                  two stages of a program disagree
      */
     String strip(String source) {
-        return UNIFORM.matcher(source).replaceAll(found -> Matcher.quoteReplacement(strip(found.group(),
+        return UNIFORM.matcher(GlslComments.strip(source)).replaceAll(found -> Matcher.quoteReplacement(strip(found.group(),
             found.group(1), found.group(2) != null ? found.group(2) : found.group(3))));
     }
 

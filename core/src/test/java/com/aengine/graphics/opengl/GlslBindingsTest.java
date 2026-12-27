@@ -52,6 +52,13 @@ class GlslBindingsTest {
     }
 
     @Test
+    void aBindingInACommentDoesNotCount() {
+        bindings.strip("// layout (binding = 3) uniform sampler2D u_A;\n/* layout (binding = 4) uniform sampler2D u_A;\n*/"
+            + "layout (binding = 0) uniform sampler2D u_A;");
+        assertEquals(0, bindings.of("u_A"));
+    }
+
+    @Test
     void aUniformWithoutANumberIsRefused() {
         bindings.strip("uniform vec4 u_Color;\nlayout (std140) uniform Draw { vec2 a; };");
         assertThrows(IllegalArgumentException.class, () -> bindings.of("u_Color"));
