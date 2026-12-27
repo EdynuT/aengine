@@ -67,6 +67,39 @@ tasks.register('vulkanWindow', JavaExec) {
     if (project.hasProperty('frames')) systemProperty 'frames', project.property('frames')
 }
 
+// ./gradlew :core:sceneDemo shows cubes, the grid and an outline on the Vulkan backend, checked by
+// the validation layer; -Papi=opengl shows them on OpenGL, and -Pframes=600 is as above.
+tasks.register('sceneDemo', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.aengine.graphics.SceneDemo'
+    jvmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
+    systemProperty 'aengine.api', project.findProperty('api') ?: 'vulkan'
+    systemProperty 'aengine.vulkan.validation', 'true'
+    systemProperty 'aengine.windowSize', '1280x720'
+    if (project.hasProperty('frames')) systemProperty 'frames', project.property('frames')
+}
+
+// ./gradlew :core:compareBackends draws the same scenes with OpenGL and with Vulkan, and compares
+// them. Needs a GPU, and Vulkan's validation layer. The images stay in build/compare.
+def compared = layout.buildDirectory.dir('compare')
+['opengl', 'vulkan'].each { api ->
+    tasks.register("render${api.capitalize()}", JavaExec) {
+        classpath = sourceSets.test.runtimeClasspath
+        mainClass = 'com.aengine.graphics.RenderScenes'
+        jvmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
+        systemProperty 'aengine.api', api
+        systemProperty 'aengine.vulkan.validation', 'true'
+        systemProperty 'aengine.windowSize', '480x270'
+        args compared.get().dir(api).asFile.absolutePath
+    }
+}
+tasks.register('compareBackends', JavaExec) {
+    dependsOn 'renderOpengl', 'renderVulkan'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.aengine.graphics.CompareImages'
+    args compared.get().dir('opengl').asFile.absolutePath, compared.get().dir('vulkan').asFile.absolutePath
+}
+
 publishing {
     publications {
         mavenJava(MavenPublication) {
