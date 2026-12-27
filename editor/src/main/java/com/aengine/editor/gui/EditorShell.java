@@ -13,6 +13,7 @@ import com.aengine.core.Keys;
 import com.aengine.core.RenderMode;
 import com.aengine.core.Window;
 import com.aengine.editor.UndoHistory;
+import com.aengine.graphics.GraphicsAPI;
 import com.aengine.utils.Logger;
 
 import java.nio.file.Path;
@@ -66,6 +67,9 @@ public final class EditorShell {
 
     /** View &gt; Theme and View &gt; Layout: the lists shown, their items, and the View menu's state last frame. */
     private final int menuView, menuTheme, menuLayout;
+
+    /** View &gt; Graphics API: the one the next start uses, as the window is made for one of them. */
+    private final int menuItemOpenGL, menuItemVulkan;
     private List<ShellFiles.Listed> themeList = List.of(), layoutList = List.of();
     private int[] themeItems = new int[0], layoutItems = new int[0];
     private boolean viewWasOpen;
@@ -168,7 +172,7 @@ public final class EditorShell {
     private boolean rightWasDown;
 
     /**
-     * Builds the interface. Call once, after the GL context exists.
+     * Builds the interface. Call once, after the window opens.
      *
      * @param window  the editor's window, for the clipboard
      * @param history the scene's undo history, which Edit &gt; Undo and Redo walk
@@ -235,6 +239,12 @@ public final class EditorShell {
         // The way out of a theme or layout that leaves the interface unusable — every panel
         // hidden, or pushed off the window — as its key, Ctrl+Shift+F12, which needs no menu.
         menuItemFactoryLook = ae.menuItem(menuView, "menuItemFactoryLook", "Factory theme and layout", "Ctrl+Shift+F12");
+        ae.separator(menuView, "separatorGraphics");
+        int menuGraphics = ae.subMenu(menuView, "menuGraphics", "Graphics API");
+        ae.setEnabled(ae.menuItem(menuGraphics, "menuItemGraphicsNext", "From the next start"), false);
+        menuItemOpenGL = ae.menuCheckItem(menuGraphics, "menuItemOpenGL", "OpenGL");
+        menuItemVulkan = ae.menuCheckItem(menuGraphics, "menuItemVulkan", "Vulkan");
+        showGraphicsApi(ShellFiles.readGraphicsApi());
 
         // The docks' tabs (4f): a secondary click on one, or Shift+F10 on its bar, offers to
         // close it, as the tabs of Unity's and Godot's docks do. Given to the bars once the
@@ -471,6 +481,19 @@ public final class EditorShell {
             }
         }
         return items;
+    }
+
+    /** Keeps the API the next start uses; this run goes on with the one it has. */
+    private void chooseGraphicsApi(GraphicsAPI api) {
+        ShellFiles.saveGraphicsApi(api);
+        showGraphicsApi(api);
+        Logger.info(Logger.System.UI, "The next start draws with %s.", api);
+    }
+
+    /** Ticks one of the two; the item clicked has already flipped its own. */
+    private void showGraphicsApi(GraphicsAPI api) {
+        ae.setChecked(menuItemOpenGL, api != GraphicsAPI.VULKAN);
+        ae.setChecked(menuItemVulkan, api == GraphicsAPI.VULKAN);
     }
 
     /** What a list shows for a choice; its file's name when the list does not hold it. */
@@ -814,6 +837,8 @@ public final class EditorShell {
                 layoutAskedAfter = After.ASK;
             }
         }
+        if (ae.wasActivated(menuItemOpenGL)) chooseGraphicsApi(GraphicsAPI.OPENGL);
+        if (ae.wasActivated(menuItemVulkan)) chooseGraphicsApi(GraphicsAPI.VULKAN);
         runConfirmation();
         // The way out: the factory theme and layout, kept at once, with no question — the
         // interface it rescues may be one where no question can be read.

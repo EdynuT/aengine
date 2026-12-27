@@ -28,8 +28,11 @@ import com.aengine.editor.InspectorEdit;
 import com.aengine.editor.MoveEntityEdit;
 import com.aengine.editor.UndoHistory;
 import com.aengine.editor.SceneSerializer;
+import com.aengine.editor.gui.ShellFiles;
 import com.aengine.graphics.Camera;
+import com.aengine.graphics.GraphicsAPI;
 import com.aengine.graphics.Picking;
+import com.aengine.graphics.RenderContext;
 import com.aengine.graphics.Renderer2D;
 import com.aengine.graphics.Renderer3D;
 import com.aengine.physics.PhysicsThread;
@@ -753,18 +756,31 @@ public class Main extends Engine {
     /**
      * Starts the editor.
      *
-     * @param args an optional project path, and {@code --2d} or {@code --3d}
+     * <p>The graphics API is the option's, or else {@code -Daengine.api}'s, or else the one kept
+     * in {@code editor.json}, or else OpenGL. The options are the way out when the editor does not
+     * open well with the one kept: they count for this start only.</p>
+     *
+     * @param args an optional project path, {@code --2d} or {@code --3d}, and {@code --opengl} or
+     *             {@code --vulkan}
      */
     public static void main(String[] args) {
+        GraphicsAPI api = null;
         for (String arg : args) {
             if (arg.equalsIgnoreCase("--2d")) {
                 RenderMode.setActive(RenderMode.MODE_2D);
             } else if (arg.equalsIgnoreCase("--3d")) {
                 RenderMode.setActive(RenderMode.MODE_3D);
+            } else if (arg.equalsIgnoreCase("--opengl")) {
+                api = GraphicsAPI.OPENGL;
+            } else if (arg.equalsIgnoreCase("--vulkan")) {
+                api = GraphicsAPI.VULKAN;
             } else if (arg != null && !arg.trim().isEmpty() && !arg.startsWith("-")) {
                 activeProjectPath = arg;
             }
         }
+
+        if (api == null && System.getProperty("aengine.api") == null) api = ShellFiles.readGraphicsApi();
+        if (api != null) RenderContext.setAPI(api);
 
         if (activeProjectPath == null) {
             String os = System.getProperty("os.name").toLowerCase();

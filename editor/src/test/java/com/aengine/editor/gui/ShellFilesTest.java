@@ -1,6 +1,7 @@
 package com.aengine.editor.gui;
 
 import com.aengine.aegis.AegisLayoutFile;
+import com.aengine.graphics.GraphicsAPI;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import org.junit.jupiter.api.AfterEach;
@@ -83,6 +84,30 @@ class ShellFilesTest {
         ShellFiles.Choice[] read = ShellFiles.readChoices();
         assertNull(read[0], "an origin must be a string");
         assertEquals(ShellFiles.Choice.yours("wide"), read[1]);
+    }
+
+    @Test
+    void theGraphicsApiIsKeptWithTheOtherSettings() throws Exception {
+        assertNull(ShellFiles.readGraphicsApi(), "nothing was chosen yet");
+        write(user.resolve("editor.json"), "{ \"locale\": \"pt-BR\", \"theme\": { \"origin\": \"yours\", \"file\": \"dark\" } }");
+
+        ShellFiles.saveGraphicsApi(GraphicsAPI.VULKAN);
+        assertEquals(GraphicsAPI.VULKAN, ShellFiles.readGraphicsApi());
+        assertEquals(ShellFiles.Choice.yours("dark"), ShellFiles.readChoices()[0]);
+        JsonObject top = JsonParser.parseString(Files.readString(user.resolve("editor.json"))).getAsJsonObject();
+        assertEquals("pt-BR", top.get("locale").getAsString());
+
+        ShellFiles.saveChoices(ShellFiles.Choice.FACTORY, ShellFiles.Choice.FACTORY);
+        assertEquals(GraphicsAPI.VULKAN, ShellFiles.readGraphicsApi(), "choosing a theme does not forget it");
+    }
+
+    @Test
+    void aGraphicsApiWrittenWrongIsPassedOver() throws Exception {
+        for (String text : new String[] { "{ \"graphicsApi\": \"vulcan\" }", "{ \"graphicsApi\": \"directx12\" }",
+                                          "{ \"graphicsApi\": 3 }", "[]", "not json at all" }) {
+            write(user.resolve("editor.json"), text);
+            assertNull(ShellFiles.readGraphicsApi(), text);
+        }
     }
 
     @Test
