@@ -11,24 +11,31 @@ import java.util.List;
  */
 final class TextureTable {
 
-    private static final long FREE = 0;   // no view is 0 in Vulkan either
+    /**
+     * What a shader needs to read an image.
+     *
+     * @param view    the image's view, which it is read through
+     * @param sampler how it is read between pixels and outside its edges
+     */
+    record Texture(long view, long sampler) {}
 
-    private final List<Long> views = new ArrayList<>(List.of(FREE));   // place 0 stays unused
+    private final List<Texture> all = new ArrayList<>();
     private final ArrayDeque<Integer> free = new ArrayDeque<>();
+
+    TextureTable() { all.add(null); }   // place 0 stays unused
 
     /**
      * Gives an image a handle.
      *
-     * @param view the image's view, which shaders read it through
      * @return its handle; one that was removed may be given again
      */
-    int add(long view) {
+    int add(Texture texture) {
         if (free.isEmpty()) {
-            views.add(view);
-            return views.size() - 1;
+            all.add(texture);
+            return all.size() - 1;
         }
         int handle = free.pop();
-        views.set(handle, view);
+        all.set(handle, texture);
         return handle;
     }
 
@@ -37,21 +44,31 @@ final class TextureTable {
      *
      * @throws IllegalArgumentException if it was given to none, or removed since
      */
-    long view(int handle) {
-        if (handle <= 0 || handle >= views.size() || views.get(handle) == FREE) {
+    Texture get(int handle) {
+        if (handle <= 0 || handle >= all.size() || all.get(handle) == null) {
             throw new IllegalArgumentException("There is no texture " + handle + ": it was never made, or was freed.");
         }
-        return views.get(handle);
+        return all.get(handle);
     }
 
     /**
-     * Takes a handle back. The view is not destroyed.
+     * Puts another image behind a handle, which stays the same for whoever has it.
+     *
+     * @throws IllegalArgumentException if it is not in use
+     */
+    void replace(int handle, Texture texture) {
+        get(handle);
+        all.set(handle, texture);
+    }
+
+    /**
+     * Takes a handle back. The image is not destroyed.
      *
      * @throws IllegalArgumentException if it is not in use
      */
     void remove(int handle) {
-        view(handle);
-        views.set(handle, FREE);
+        get(handle);
+        all.set(handle, null);
         free.push(handle);
     }
 }

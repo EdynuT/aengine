@@ -95,11 +95,14 @@ public interface GraphicsDevice {
      * textures a UI draws with are usually not assets: a glyph atlas it generated, or the
      * scene FrameBuffer's colour attachment being presented as the viewport.</p>
      *
+     * <p>Only inside a pass, and only until it ends: the next one starts with none bound.</p>
+     *
      * <p>Leaves {@code slot} as the active texture unit.</p>
      *
      * @param slot          texture unit to bind to
      * @param textureHandle backend texture handle, e.g. from {@link TextureAPI#getID()}
-     *                      or {@link FrameBufferAPI#getTextureID()}
+     *                      or {@link FrameBufferAPI#getTextureID()}; 0 for none, when what is drawn
+     *                      does not read it
      */
     void bindTexture(int slot, int textureHandle);
 

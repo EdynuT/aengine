@@ -7,16 +7,21 @@ import com.aengine.graphics.MeshAPI;
 import com.aengine.graphics.PipelineAPI;
 import com.aengine.graphics.PipelineDescription;
 import com.aengine.graphics.ShaderAPI;
+import com.aengine.graphics.TextureAPI;
+import com.aengine.graphics.TextureFormat;
 import com.aengine.graphics.UniformBlock;
 import com.aengine.graphics.UniformBufferAPI;
 import com.aengine.graphics.VertexAttribute;
+import com.aengine.graphics.vulkan.TextureTable.Texture;
 import com.aengine.graphics.vulkan.VulkanSwapchain.Size;
 import org.joml.Vector4f;
 import org.lwjgl.system.MemoryStack;
+import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.VkClearValue;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.lwjgl.vulkan.VkRenderPassBeginInfo;
 
+import java.nio.ByteBuffer;
 import java.nio.LongBuffer;
 
 import static org.lwjgl.glfw.GLFW.*;
@@ -27,11 +32,10 @@ import static org.lwjgl.vulkan.VK10.*;
 
 /**
  * The Vulkan {@link GraphicsDevice}, on what Vulkan 1.0 has. The design is in
- * {@code docs/VULKAN_BACKEND.md}; so far it draws meshes into images and the window, and textures
- * read from files, sprites and the interface are still to come.
+ * {@code docs/VULKAN_BACKEND.md}.
  *
  * <p>It owns the parts the others are made of, and makes the engine's objects: shaders, pipelines,
- * meshes and frame buffers.</p>
+ * meshes, textures and frame buffers.</p>
  */
 public final class VulkanDevice implements GraphicsDevice {
 
@@ -50,6 +54,10 @@ public final class VulkanDevice implements GraphicsDevice {
     private VulkanDraws draws;
     private final TextureTable textures = new TextureTable();
     private long imagePass;
+
+    /** One white pixel, for what has no image yet, or none; made when first needed. */
+    private SampledImage whiteImage;
+    private Texture white;
 
     /** The window's image drawn into this frame, or -1 when it has none. */
     private int image = -1;
@@ -98,6 +106,7 @@ public final class VulkanDevice implements GraphicsDevice {
     public void detach() {
         vkDeviceWaitIdle(gpu.device());
         if (frames != null) {   // attached: frames first, as they destroy what was retired
+            if (whiteImage != null) whiteImage.cleanup();
             frames.cleanup();
             draws.cleanup();
             descriptors.cleanup();
@@ -184,15 +193,10 @@ public final class VulkanDevice implements GraphicsDevice {
     }
 
     @Override
-    public void setScissor(int x, int y, int width, int height) { throw notYet("clip to a rectangle", 3); }
+    public void setScissor(int x, int y, int width, int height) { draws.scissor(x, y, width, height); }
 
     @Override
     public void bindTexture(int slot, int textureHandle) { draws.texture(slot, textureHandle); }
-
-    private static UnsupportedOperationException notYet(String what, int step) {
-        return new UnsupportedOperationException("The Vulkan backend cannot " + what + " yet: it comes in step "
-            + step + " of docs/VULKAN_BACKEND.md.");
-    }
 
     // --- The engine's objects, made for RenderContext ---
 
@@ -210,6 +214,12 @@ public final class VulkanDevice implements GraphicsDevice {
 
     public FrameBufferAPI createFrameBuffer(int width, int height) { return new VulkanFrameBuffer(this, width, height); }
 
+    public TextureAPI createTexture(String virtualPath) { return new VulkanFileTexture(this, virtualPath); }
+
+    public TextureAPI createTexture(int width, int height, TextureFormat format, ByteBuffer pixels) {
+        return new VulkanMemoryTexture(this, width, height, format, pixels);
+    }
+
     // --- What those objects are made with ---
 
     VulkanGpu         gpu()         { return gpu; }
@@ -218,6 +228,19 @@ public final class VulkanDevice implements GraphicsDevice {
     VulkanDescriptors descriptors() { return descriptors; }
     VulkanDraws       draws()       { return draws; }
     TextureTable      textures()    { return textures; }
+
+    /** @return one white pixel */
+    Texture white() {
+        if (white == null) {
+            try (MemoryStack stack = stackPush()) {
+                ByteBuffer pixel = stack.malloc(TextureFormat.RGBA8.bytesPerPixel);
+                MemoryUtil.memSet(pixel, 0xFF);
+                whiteImage = new SampledImage(this, 1, 1, TextureFormat.RGBA8, false, pixel);
+            }
+            white = new Texture(whiteImage.view(), descriptors.pixelated());
+        }
+        return white;
+    }
 
     /** @return the render pass that pipelines of a kind are made for */
     long renderPass(PassKind kind)  { return kind == PassKind.IMAGE ? imagePass : swapchain.renderPass(); }

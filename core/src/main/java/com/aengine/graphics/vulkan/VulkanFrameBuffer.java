@@ -1,6 +1,7 @@
 package com.aengine.graphics.vulkan;
 
 import com.aengine.graphics.FrameBufferAPI;
+import com.aengine.graphics.vulkan.TextureTable.Texture;
 import com.aengine.graphics.vulkan.VulkanMemory.VulkanImage;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.*;
@@ -54,12 +55,12 @@ final class VulkanFrameBuffer implements FrameBufferAPI {
     private void make(int width, int height) {
         this.width = width;
         this.height = height;
-        VulkanImage colour = owner.memory().image(width, height, COLOUR, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
+        VulkanImage colour = owner.memory().image(width, height, 1, COLOUR, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
             | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-        VulkanImage depth = owner.memory().image(width, height, owner.gpu().depthFormat(), VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT);
+        VulkanImage depth = owner.memory().image(width, height, 1, owner.gpu().depthFormat(), VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT);
         try (MemoryStack stack = stackPush()) {
-            long colourView = view(colour, COLOUR, VK_IMAGE_ASPECT_COLOR_BIT, stack);
-            long depthView  = view(depth, owner.gpu().depthFormat(), VK_IMAGE_ASPECT_DEPTH_BIT, stack);
+            long colourView = SampledImage.view(owner, colour, COLOUR, VK_IMAGE_ASPECT_COLOR_BIT, 1);
+            long depthView  = SampledImage.view(owner, depth, owner.gpu().depthFormat(), VK_IMAGE_ASPECT_DEPTH_BIT, 1);
             VkFramebufferCreateInfo info = VkFramebufferCreateInfo.calloc(stack).sType$Default()
                 .renderPass(owner.renderPass(PassKind.IMAGE))
                 .pAttachments(stack.longs(colourView, depthView))
@@ -68,53 +69,21 @@ final class VulkanFrameBuffer implements FrameBufferAPI {
             Vk.check(vkCreateFramebuffer(owner.gpu().device(), info, null, created), "creating a frame buffer");
             images = new Images(colour, depth, colourView, depthView, created.get(0));
         }
-        texture = owner.textures().add(images.colourView());
+        texture = owner.textures().add(new Texture(images.colourView(), owner.descriptors().smooth()));
         clear(colour.handle());
-    }
-
-    private long view(VulkanImage image, int format, int aspect, MemoryStack stack) {
-        VkImageViewCreateInfo info = VkImageViewCreateInfo.calloc(stack).sType$Default()
-            .image(image.handle())
-            .viewType(VK_IMAGE_VIEW_TYPE_2D)
-            .format(format)
-            .subresourceRange(whole -> whole.aspectMask(aspect).levelCount(1).layerCount(1));
-        LongBuffer created = stack.mallocLong(1);
-        Vk.check(vkCreateImageView(owner.gpu().device(), info, null, created), "creating an image view");
-        return created.get(0);
     }
 
     /** New memory holds whatever was there before, and may be shown before anything is drawn into it. */
     private void clear(long image) {
         VkCommandBuffer uploads = owner.frames().uploads();
         try (MemoryStack stack = stackPush()) {
-            layout(uploads, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            SampledImage.layout(uploads, image, 0, 1, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                 VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
             vkCmdClearColorImage(uploads, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VkClearColorValue.calloc(stack),
                 VkImageSubresourceRange.calloc(stack).aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).levelCount(1).layerCount(1));
-            layout(uploads, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            SampledImage.layout(uploads, image, 0, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                 VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
                 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
-        }
-    }
-
-    /**
-     * Changes a colour image's layout, after some work and before some other.
-     *
-     * @param from       its layout now
-     * @param to         its layout from here on
-     * @param afterStage the work to wait for, a {@code VK_PIPELINE_STAGE}, and what it wrote
-     * @param nextStage  the work that waits, and what it does
-     */
-    static void layout(VkCommandBuffer commands, long image, int from, int to,
-                       int afterStage, int wrote, int nextStage, int does) {
-        try (MemoryStack stack = stackPush()) {
-            VkImageMemoryBarrier.Buffer change = VkImageMemoryBarrier.calloc(1, stack).sType$Default()
-                .srcAccessMask(wrote).dstAccessMask(does)
-                .oldLayout(from).newLayout(to)
-                .srcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED).dstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
-                .image(image)
-                .subresourceRange(whole -> whole.aspectMask(VK_IMAGE_ASPECT_COLOR_BIT).levelCount(1).layerCount(1));
-            vkCmdPipelineBarrier(commands, afterStage, nextStage, 0, null, null, change);
         }
     }
 
@@ -170,6 +139,7 @@ final class VulkanFrameBuffer implements FrameBufferAPI {
 
     @Override
     public void cleanup() {
+        owner.draws().forget(texture);
         owner.textures().remove(texture);
         Images old = images;
         owner.frames().retire(() -> {

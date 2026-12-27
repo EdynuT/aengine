@@ -80,20 +80,21 @@ final class VulkanMemory {
     }
 
     /**
-     * Makes an image, in the GPU's memory: two-dimensional, without mipmaps, its contents undefined.
+     * Makes an image, in the GPU's memory: two-dimensional, its contents undefined.
      *
      * @param width  in pixels
      * @param height in pixels
+     * @param levels how many mipmap levels, the image itself included
      * @param format a {@code VK_FORMAT}
      * @param usage  what it is for, {@code VK_IMAGE_USAGE} flags
      */
-    VulkanImage image(int width, int height, int format, int usage) {
+    VulkanImage image(int width, int height, int levels, int format, int usage) {
         try (MemoryStack stack = stackPush()) {
             VkImageCreateInfo info = VkImageCreateInfo.calloc(stack).sType$Default()
                 .imageType(VK_IMAGE_TYPE_2D)
                 .format(format)
                 .extent(size -> size.set(width, height, 1))
-                .mipLevels(1)
+                .mipLevels(levels)
                 .arrayLayers(1)
                 .samples(VK_SAMPLE_COUNT_1_BIT)
                 .tiling(VK_IMAGE_TILING_OPTIMAL)

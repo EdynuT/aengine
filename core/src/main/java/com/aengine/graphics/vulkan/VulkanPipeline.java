@@ -38,6 +38,9 @@ final class VulkanPipeline implements PipelineAPI {
 
     VulkanShader shader() { return shader; }
 
+    /** @return whether drawing is limited to the rectangle the engine set */
+    boolean scissor() { return description.scissor(); }
+
     /** @return the pipeline for one kind of pass, made now if this is its first use */
     long handle(PassKind kind) {
         if (made[kind.ordinal()] == VK_NULL_HANDLE) made[kind.ordinal()] = make(kind);

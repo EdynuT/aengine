@@ -1,5 +1,6 @@
 package com.aengine.core;
 
+import com.aengine.graphics.AssetManager;
 import com.aengine.graphics.FrameBufferAPI;
 import com.aengine.graphics.GraphicsDevice;
 import com.aengine.graphics.RenderContext;
@@ -229,6 +230,7 @@ public abstract class Engine {
         onCleanup();
 
         if (frameBuffer != null) frameBuffer.cleanup();
+        AssetManager.clear();
 
         window.cleanup();
 

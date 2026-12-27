@@ -1,6 +1,7 @@
 package com.aengine.graphics.vulkan;
 
 import com.aengine.graphics.vulkan.GlslTranslator.Sampler;
+import com.aengine.graphics.vulkan.TextureTable.Texture;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.*;
 
@@ -32,7 +33,7 @@ final class VulkanDescriptors {
 
     private final VulkanFrames frames;
     private final VkDevice device;
-    private final long sceneLayout, sampler;
+    private final long sceneLayout, smooth, pixelated;
 
     private final Pools[] pools = new Pools[VulkanFrames.COUNT];
     private long frame = -1;   // the frame the pools were last emptied for
@@ -52,15 +53,27 @@ final class VulkanDescriptors {
             Vk.check(vkCreateDescriptorSetLayout(device, layout, null, created), "describing the scene's block");
             sceneLayout = created.get(0);
 
-            VkSamplerCreateInfo smooth = VkSamplerCreateInfo.calloc(stack).sType$Default()
-                .magFilter(VK_FILTER_LINEAR).minFilter(VK_FILTER_LINEAR)
-                .addressModeU(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
-                .addressModeV(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
-                .addressModeW(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
-            Vk.check(vkCreateSampler(device, smooth, null, created), "creating a sampler");
-            sampler = created.get(0);
+            smooth    = sampler(VK_FILTER_LINEAR, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, stack);
+            pixelated = sampler(VK_FILTER_NEAREST, VK_SAMPLER_ADDRESS_MODE_REPEAT, stack);
         }
     }
+
+    private long sampler(int filter, int outside, MemoryStack stack) {
+        VkSamplerCreateInfo info = VkSamplerCreateInfo.calloc(stack).sType$Default()
+            .magFilter(filter).minFilter(filter)
+            .mipmapMode(VK_SAMPLER_MIPMAP_MODE_NEAREST)
+            .maxLod(VK_LOD_CLAMP_NONE)   // every level the image has
+            .addressModeU(outside).addressModeV(outside).addressModeW(outside);
+        LongBuffer created = stack.mallocLong(1);
+        Vk.check(vkCreateSampler(device, info, null, created), "creating a sampler");
+        return created.get(0);
+    }
+
+    /** @return the sampler for frame buffers and what the engine makes: mixes neighbouring pixels, and stops at the edges */
+    long smooth() { return smooth; }
+
+    /** @return the sampler for the project's images: crisp pixels, repeated outside the edges */
+    long pixelated() { return pixelated; }
 
     /** @return the layout of set 0, the same for every shader */
     long sceneLayout() { return sceneLayout; }
@@ -88,9 +101,9 @@ final class VulkanDescriptors {
      * Makes a set 1 for this frame.
      *
      * @param shader the shader that reads it
-     * @param views  the image in each texture slot; those the shader reads must be there
+     * @param slots  the image in each texture slot; those the shader reads must be there
      */
-    long textures(VulkanShader shader, long[] views) {
+    long textures(VulkanShader shader, Texture[] slots) {
         List<Sampler> samplers = shader.program().samplers();
         int count = 0;
         for (Sampler sampler : samplers) count += sampler.count();
@@ -101,7 +114,8 @@ final class VulkanDescriptors {
                 Sampler read = samplers.get(i);
                 VkDescriptorImageInfo.Buffer images = VkDescriptorImageInfo.calloc(read.count(), stack);
                 for (int slot = 0; slot < read.count(); slot++) {
-                    images.get(slot).sampler(sampler).imageView(views[read.binding() + slot])
+                    Texture texture = slots[read.binding() + slot];
+                    images.get(slot).sampler(texture.sampler()).imageView(texture.view())
                         .imageLayout(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
                 }
                 writes.get(i).sType$Default()
@@ -161,7 +175,8 @@ final class VulkanDescriptors {
         for (Pools each : pools) {
             for (long pool : each.all) vkDestroyDescriptorPool(device, pool, null);   // the sets go with them
         }
-        vkDestroySampler(device, sampler, null);
+        vkDestroySampler(device, smooth, null);
+        vkDestroySampler(device, pixelated, null);
         vkDestroyDescriptorSetLayout(device, sceneLayout, null);
     }
 }

@@ -3,6 +3,7 @@ package com.aengine.graphics.vulkan;
 import com.aengine.graphics.PipelineAPI;
 import com.aengine.graphics.UniformData;
 import com.aengine.graphics.vulkan.GlslTranslator.Sampler;
+import com.aengine.graphics.vulkan.TextureTable.Texture;
 import com.aengine.graphics.vulkan.VulkanStream.Slice;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
@@ -11,6 +12,7 @@ import org.lwjgl.vulkan.VkRect2D;
 import org.lwjgl.vulkan.VkViewport;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 
 import static org.lwjgl.system.MemoryStack.stackPush;
 import static org.lwjgl.vulkan.VK10.*;
@@ -22,6 +24,8 @@ import static org.lwjgl.vulkan.VK10.*;
  */
 final class VulkanDraws {
 
+    /** What a slot holds until something is bound to it. 0 is not that: it is the engine saying "none". */
+    private static final int NOTHING = -1;
     private static final int BOTH_STAGES = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
     private final VulkanDevice owner;
@@ -29,18 +33,21 @@ final class VulkanDraws {
     /** Where commands go, or {@code null} in a pass over a window that has no image to draw into. */
     private VkCommandBuffer commands;
     private PassKind kind;   // null outside a pass
+    private int width, height;
 
     private VulkanPipeline pipeline;
     private final ByteBuffer push = MemoryUtil.memAlloc(PipelineAPI.MAX_PUSH_BYTES);
     private Slice scene;
     private int sceneBytes;
-    private final int[] textures;
+    private final int[] textures;   // the handle in each slot
+    private Scissor whole, clip;
 
     /** What the command buffer has already been told, so it is not told again. */
     private boolean pipelineBound, pushed;
     private Slice sceneBound;
     private VulkanShader texturesBound;
-    private final long[] viewsBound;
+    private final Texture[] imagesBound;
+    private Scissor scissorSet;
     private long vertexBuffer, vertexOffset, indexBuffer, indexOffset;
 
     /** The last set 0 made: it serves for as long as the buffer, the size and the frame stay. */
@@ -51,11 +58,12 @@ final class VulkanDraws {
     VulkanDraws(VulkanDevice owner) {
         this.owner = owner;
         this.textures = new int[owner.gpu().maxTextureSlots()];
-        this.viewsBound = new long[textures.length];
+        this.imagesBound = new Texture[textures.length];
     }
 
     /**
-     * Starts drawing into something.
+     * Starts drawing into something. No texture is bound: one left from another pass could be the
+     * very image drawn into now, which Vulkan does not allow a shader to be given.
      *
      * @param kind     what kind of pass it is
      * @param commands where the commands go, the render pass being begun there; or {@code null} to
@@ -66,6 +74,11 @@ final class VulkanDraws {
     void passStarted(PassKind kind, VkCommandBuffer commands, int width, int height) {
         this.kind = kind;
         this.commands = commands;
+        this.width = width;
+        this.height = height;
+        whole = clip = new Scissor(0, 0, width, height);
+        scissorSet = null;
+        Arrays.fill(textures, NOTHING);
         pipeline = null;
         pipelineBound = pushed = false;
         sceneBound = null;
@@ -74,9 +87,6 @@ final class VulkanDraws {
         if (commands == null) return;
         try (MemoryStack stack = stackPush()) {
             vkCmdSetViewport(commands, 0, VkViewport.calloc(1, stack).width(width).height(height).maxDepth(1.0f));
-            VkRect2D.Buffer whole = VkRect2D.calloc(1, stack);
-            whole.extent().set(width, height);
-            vkCmdSetScissor(commands, 0, whole);
         }
     }
 
@@ -106,7 +116,23 @@ final class VulkanDraws {
         sceneBytes = bytes;
     }
 
-    void texture(int slot, int handle) { textures[slot] = handle; }
+    void texture(int slot, int handle) {
+        if (kind == null) throw new IllegalStateException("A texture is bound inside a pass, and none is started.");
+        textures[slot] = handle;
+    }
+
+    /** Takes a texture out of every slot it is bound to. */
+    void forget(int handle) {
+        for (int slot = 0; slot < textures.length; slot++) {
+            if (textures[slot] == handle) textures[slot] = 0;
+        }
+    }
+
+    /** Limits what the pipelines that ask for it draw, from here to the end of the pass. */
+    void scissor(int x, int y, int width, int height) {
+        if (kind == null) throw new IllegalStateException("The scissor is set inside a pass, and none is started.");
+        clip = Scissor.of(x, y, width, height, this.width, this.height, kind);
+    }
 
     /**
      * Draws triangles with what was set.
@@ -127,6 +153,7 @@ final class VulkanDraws {
             vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.handle(kind));
             pipelineBound = true;
         }
+        setScissor(pipeline.scissor() ? clip : whole);
         VulkanShader shader = pipeline.shader();
         if (!pushed && push.hasRemaining()) vkCmdPushConstants(commands, shader.pipelineLayout(), BOTH_STAGES, 0, push);
         pushed = true;
@@ -141,6 +168,17 @@ final class VulkanDraws {
             vkCmdBindIndexBuffer(commands, indexBuffer = indices, indexOffset = indicesFrom, VK_INDEX_TYPE_UINT32);
         }
         vkCmdDrawIndexed(commands, count, 1, first, 0, 0);
+    }
+
+    private void setScissor(Scissor wanted) {
+        if (wanted.equals(scissorSet)) return;
+        try (MemoryStack stack = stackPush()) {
+            VkRect2D.Buffer area = VkRect2D.calloc(1, stack);
+            area.offset().set(wanted.x(), wanted.y());
+            area.extent().set(wanted.width(), wanted.height());
+            vkCmdSetScissor(commands, 0, area);
+        }
+        scissorSet = wanted;
     }
 
     private void bindScene(VulkanShader shader) {
@@ -166,20 +204,28 @@ final class VulkanDraws {
         boolean changed = shader != texturesBound;
         for (Sampler sampler : shader.program().samplers()) {
             for (int slot = sampler.binding(); slot < sampler.binding() + sampler.count(); slot++) {
-                if (textures[slot] == 0) {
-                    throw new IllegalStateException("'" + sampler.name() + "' reads texture slot " + slot + ", and nothing was bound there.");
-                }
-                long view = owner.textures().view(textures[slot]);
-                changed |= viewsBound[slot] != view;
-                viewsBound[slot] = view;
+                Texture image = image(sampler, slot);
+                changed |= imagesBound[slot] != image;
+                imagesBound[slot] = image;
             }
         }
         if (!changed) return;
         try (MemoryStack stack = stackPush()) {
             vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, shader.pipelineLayout(), 1,
-                stack.longs(owner.descriptors().textures(shader, viewsBound)), null);
+                stack.longs(owner.descriptors().textures(shader, imagesBound)), null);
         }
         texturesBound = shader;
+    }
+
+    /**
+     * Finds what a slot holds. Vulkan wants an image in every place a shader could read, even if it
+     * will not: where the interface draws shapes and binds none, and in what the sprites leave free
+     * of their array. Those places get a white one.
+     */
+    private Texture image(Sampler sampler, int slot) {
+        if (textures[slot] > 0) return owner.textures().get(textures[slot]);
+        if (textures[slot] == 0 || sampler.count() > 1) return owner.white();
+        throw new IllegalStateException("'" + sampler.name() + "' reads texture slot " + slot + ", and nothing was bound there in this pass.");
     }
 
     void cleanup() { MemoryUtil.memFree(push); }

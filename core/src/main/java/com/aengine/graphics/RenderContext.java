@@ -255,7 +255,7 @@ public class RenderContext {
             case OPENGL: return new com.aengine.graphics.opengl.OpenGLMemoryTexture(
                                         width, height, format, pixels);
             case VULKAN:
-                throw new UnsupportedOperationException("The Vulkan backend cannot load textures yet: it comes in step 3 of docs/VULKAN_BACKEND.md.");
+                return vulkan().createTexture(width, height, format, pixels);
             case DIRECTX12:
                 throw new UnsupportedOperationException("DirectX 12 Texture implementation not implemented yet.");
             default: throw new IllegalStateException("Unknown Graphics API target.");
@@ -279,7 +279,7 @@ public class RenderContext {
         switch (activeAPI) {
             case OPENGL: return new OpenGLTexture(resourcePath);
             case VULKAN:
-                throw new UnsupportedOperationException("The Vulkan backend cannot load textures yet: it comes in step 3 of docs/VULKAN_BACKEND.md.");
+                return vulkan().createTexture(resourcePath);
             case DIRECTX12:
                 throw new UnsupportedOperationException("DirectX 12 Texture implementation not implemented yet.");
             default: throw new IllegalStateException("Unknown Graphics API target.");
