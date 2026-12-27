@@ -23,11 +23,12 @@ import static org.lwjgl.opengl.GL11.*;
 public final class RenderScenes {
 
     /** The scenes both backends must draw alike, by the names of their files. */
-    static final List<String> COMPARED = List.of("cubes", "outline", "cameras", "overlay", "resized", "shown", "grid");
+    static final List<String> COMPARED = List.of("cubes", "outline", "cameras", "overlay", "resized", "shown", "grid",
+        "sprites", "mipmaps", "clipped", "reloaded", "leftover");
 
-    private static final int WIDTH = 960, HEIGHT = 540;
+    static final int WIDTH = 960, HEIGHT = 540;
     /** Drawn more than once, so that two frames are in flight. */
-    private static final int FRAMES = 4;
+    static final int FRAMES = 4;
 
     private static final String OVERLAY_VERTEX = """
         #version 330 core
@@ -70,6 +71,7 @@ public final class RenderScenes {
         resized();
         shown(camera, target);
         fresh();
+        TextureScenes.drawAll(target);
 
         target.cleanup();
         TestScenes.cleanup();
@@ -171,30 +173,30 @@ public final class RenderScenes {
         target.cleanup();
     }
 
-    private static void save(String name, FrameBufferAPI target, Runnable scene) throws IOException {
+    static void save(String name, FrameBufferAPI target, Runnable scene) throws IOException {
         for (int i = 0; i < FRAMES; i++) frame(target, scene);
         write(name, target);
     }
 
-    private static void frame(FrameBufferAPI target, Runnable scene) {
+    static void frame(FrameBufferAPI target, Runnable scene) {
         pass(target, scene);
         present();
     }
 
-    private static void pass(FrameBufferAPI target, Runnable scene) {
+    static void pass(FrameBufferAPI target, Runnable scene) {
         device.beginPass(target, TestScenes.BACKGROUND);
         scene.run();
         device.endPass();
     }
 
-    private static void present() {
+    static void present() {
         device.beginWindowPass(new Vector4f(0, 0, 0, 1));
         device.endPass();
         device.present();
         glfwPollEvents();
     }
 
-    private static void write(String name, FrameBufferAPI target) throws IOException {
+    static void write(String name, FrameBufferAPI target) throws IOException {
         int width = target.getWidth(), height = target.getHeight();
         ByteBuffer pixels = pixels(target);
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);

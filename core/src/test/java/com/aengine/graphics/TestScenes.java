@@ -32,7 +32,7 @@ final class TestScenes {
         void main() { color = texture(u_Image, v_TexCoord); }""";
 
     private static ShaderAPI imageShader;
-    private static PipelineAPI imagePipeline;
+    private static PipelineAPI imagePipeline, clippedPipeline;
     private static MeshAPI corners;
     private static final UniformData RECTANGLE = new UniformData(16);
 
@@ -44,6 +44,7 @@ final class TestScenes {
         VertexAttribute[] layout = { VertexAttribute.FLOAT2 };
         imageShader = RenderContext.createShader(IMAGE_VERTEX, IMAGE_FRAGMENT, true);
         imagePipeline = RenderContext.createPipeline(PipelineDescription.of(imageShader, layout));
+        clippedPipeline = RenderContext.createPipeline(PipelineDescription.of(imageShader, layout).withScissor());
         corners = RenderContext.createMesh(new float[] { 0, 0, 1, 0, 1, 1, 0, 1 }, new int[] { 0, 1, 2, 2, 3, 0 }, layout);
     }
 
@@ -102,14 +103,25 @@ final class TestScenes {
      * @param left    the part's edges, from 0 to 1, the origin at the bottom left
      */
     static void image(int texture, float left, float bottom, float right, float top) {
-        imagePipeline.bind();
+        draw(imagePipeline, texture, left, bottom, right, top);
+    }
+
+    /** Shows an image over all of what is drawn into, limited to a rectangle in pixels from the top left. */
+    static void clippedImage(int texture, int x, int y, int width, int height) {
+        RenderContext.device().setScissor(x, y, width, height);
+        draw(clippedPipeline, texture, 0, 0, 1, 1);
+    }
+
+    private static void draw(PipelineAPI pipeline, int texture, float left, float bottom, float right, float top) {
+        pipeline.bind();
         RenderContext.device().bindTexture(0, texture);
-        imagePipeline.push(RECTANGLE.clear().vec4(new Vector4f(left, bottom, right, top)));
+        pipeline.push(RECTANGLE.clear().vec4(new Vector4f(left, bottom, right, top)));
         corners.draw();
     }
 
     static void cleanup() {
         corners.cleanup();
+        clippedPipeline.cleanup();
         imagePipeline.cleanup();
         imageShader.cleanup();
         Renderer3D.cleanup();
