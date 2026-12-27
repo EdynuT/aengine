@@ -1,7 +1,7 @@
 # Vulkan Backend
 
 Design for a second graphics backend, behind the render API that already hides OpenGL.
-Status: approved on 2026-12-26; step 1 of 4, the window, is done.
+Status: approved on 2026-12-26; steps 1 and 2 of 4, the window and 3D, are done.
 
 ## Why
 
@@ -87,16 +87,18 @@ Each step leaves OpenGL working and is tested by hand before it is committed.
 1. **A window.** `AssetManager` stops creating OpenGL textures directly. The choice of API, the
    device, the swapchain, clearing, v-sync, resizing, minimising and closing.
 2. **3D.** Shader translation, pipelines, meshes, uniforms and image passes: the grid, lit cubes
-   and the outline, seen through a test program, as the editor's interface needs step 3.
-3. **Textures and the interface.** Textures, the sprite batch, glyphs and scissor: the whole
-   editor on Vulkan.
+   and the outline, seen through a test program, as the editor's interface needs step 3. Showing
+   an image in the window means sampling it, so the texture handles and descriptor sets are here.
+3. **Textures and the interface.** Textures from files, mipmaps, the sprite batch, glyphs and
+   scissor: the whole editor on Vulkan.
 4. **Finishing.** Image comparison, measurements, packaging and documentation.
 
 ## Checking
 
 - The translator and the pool of handles have unit tests, which need no GPU.
-- A program in the test sources draws the same scenes on both backends and compares the images.
-  It runs on request, not in `./gradlew test`, as it needs a GPU. Edges may differ by a pixel.
+- `./gradlew :core:compareBackends` draws the same scenes on both backends and compares the images.
+  It runs on request, not in `./gradlew test`, as it needs a GPU. Edges may differ by a pixel, and
+  the grid's thin lines in shade, as each driver rounds the ground's corners its own way.
 - It always runs with the validation layer, and any message fails it. The engine asks for Vulkan
   1.0, so the layer also reports anything newer that slips in.
 - Only AMD's Mesa driver (RADV) is available here, and it is a new one: asking it for 1.0 checks
@@ -110,6 +112,22 @@ same model, many copies, and the time per frame on the CPU and on the GPU. The e
 with one colour and no textures, which is what its 3D shader does today. They are loaded by a
 program kept outside the repository, and so are the models, whose licences may not allow
 publishing them.
+
+After step 2, on a Radeon RX 7900 XT with Mesa 26.3, at 1920x1080. Milliseconds a frame, the
+median of 60, on the same day; the model has 545,454 triangles.
+
+| Scene | CPU, OpenGL | CPU, Vulkan | GPU, OpenGL | GPU, Vulkan |
+|---|---|---|---|---|
+| Model, 1 copy | 0.02 | 0.09 | 0.06 | 0.08 |
+| Model, 100 copies | 0.08 | 0.19 | 2.68 | 2.48 |
+| Model, 200 copies | 0.09 | 0.22 | 5.37 | 4.95 |
+| 1,000 cubes | 0.36 | 0.22 | 0.04 | 0.04 |
+| 5,000 cubes | 1.50 | 1.04 | 0.16 | 0.17 |
+| 50,000 cubes | 15.64 | 10.90 | 1.52 | 1.65 |
+
+With many draws Vulkan takes about 30% less CPU time. With few it takes more, around a tenth of a
+millisecond. The GPU takes 8% less with the
+heavy model and 9% more with the cubes.
 
 ## Reference
 

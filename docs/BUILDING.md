@@ -51,8 +51,11 @@ It is being written ([VULKAN_BACKEND.md](VULKAN_BACKEND.md)) and cannot show the
 |---|---|
 | `./gradlew :core:vulkanWindow` | Opens a window on Vulkan, whose colour changes slowly |
 | `./gradlew :core:vulkanWindow -Pframes=600` | The same, resizing itself and closing after 600 frames |
+| `./gradlew :core:sceneDemo` | Cubes, the grid and an outline, with the camera turning around them |
+| `./gradlew :core:sceneDemo -Papi=opengl` | The same scene on OpenGL, to compare by eye; takes `-Pframes` too |
+| `./gradlew :core:compareBackends` | Draws the same scenes with both and compares the images, left in `core/build/compare` |
 
-Both check every Vulkan call and fail if one was wrong, or if the validation layer that checks
+On Vulkan they all check every Vulkan call and fail if one was wrong, or if the validation layer that checks
 them is not installed: it is in the [Vulkan SDK](https://vulkan.lunarg.com), or in your system's
 packages (`vulkan-validation-layers` on Arch).
 
