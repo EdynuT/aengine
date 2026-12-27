@@ -31,6 +31,8 @@ editor has none of them.
 | `-Plocale=<tag>` | Shows the editor in that language, e.g. `-Plocale=pt-BR`, instead of the system's |
 | `-PlocaleCheck` | Writes the texts left to translate to `editor/build/locale-check/<tag>.json` |
 | `-PwindowSize=<w>x<h>` | Opens the window at that size instead of maximized, e.g. `-PwindowSize=1280x720` |
+| `-Papi=vulkan` | Draws with Vulkan instead of OpenGL. Without a Vulkan driver, the log says so and OpenGL is used |
+| `-Pvalidation` | With `-Papi=vulkan`, checks every Vulkan call and logs the wrong ones; see below for what it needs |
 
 Examples:
 
@@ -45,18 +47,19 @@ Examples:
 
 ### The Vulkan backend
 
-It is being written ([VULKAN_BACKEND.md](VULKAN_BACKEND.md)) and cannot show the editor yet.
+The editor runs on it with `-Papi=vulkan`; OpenGL stays the default. How it works is in
+[VULKAN_BACKEND.md](VULKAN_BACKEND.md). To see and check it without the editor:
 
 | Command | What it does |
 |---|---|
 | `./gradlew :core:vulkanWindow` | Opens a window on Vulkan, whose colour changes slowly |
 | `./gradlew :core:vulkanWindow -Pframes=600` | The same, resizing itself and closing after 600 frames |
-| `./gradlew :core:sceneDemo` | Cubes, the grid and an outline, with the camera turning around them |
+| `./gradlew :core:sceneDemo` | Cubes, the grid, an outline and textured sprites, with the camera turning around them |
 | `./gradlew :core:sceneDemo -Papi=opengl` | The same scene on OpenGL, to compare by eye; takes `-Pframes` too |
 | `./gradlew :core:compareBackends` | Draws the same scenes with both and compares the images, left in `core/build/compare` |
 
-On Vulkan they all check every Vulkan call and fail if one was wrong, or if the validation layer that checks
-them is not installed: it is in the [Vulkan SDK](https://vulkan.lunarg.com), or in your system's
+On Vulkan these commands check every call and fail if one was wrong, or if the validation layer that
+does it is not installed. The layer is in the [Vulkan SDK](https://vulkan.lunarg.com), or in your system's
 packages (`vulkan-validation-layers` on Arch).
 
 ### Keys worth remembering in the running editor

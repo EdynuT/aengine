@@ -84,6 +84,14 @@ tasks.named('run') {
     if (project.hasProperty('locale')) {
         systemProperty 'aengine.locale', project.property('locale')
     }
+    // ./gradlew :editor:run -Papi=vulkan draws with Vulkan instead of OpenGL.
+    if (project.hasProperty('api')) {
+        systemProperty 'aengine.api', project.property('api')
+    }
+    // ...and -Pvalidation has Vulkan's validation layer check every call, and log what is wrong.
+    if (project.hasProperty('validation')) {
+        systemProperty 'aengine.vulkan.validation', 'true'
+    }
     // ./gradlew :editor:run -PlocaleCheck writes the texts the language shown has left to
     // translate to build/locale-check/<tag>.json, each with its English, ready to copy into
     // src/dist/lang/<tag>.json.
