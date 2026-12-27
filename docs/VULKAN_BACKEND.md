@@ -1,0 +1,120 @@
+# Vulkan Backend
+
+Design for a second graphics backend, behind the render API that already hides OpenGL.
+Status: approved on 2026-12-26; not started.
+
+## Why
+
+Games made with AEngine should be able to run on Vulkan, and the project should be a place to
+work with Vulkan first-hand. So the backend is written to be read: plain Vulkan, one class per
+idea, comments that say why a step exists. When clarity and speed conflict, clarity wins until
+a measurement says otherwise.
+
+The engine implements the APIs; a game only chooses one. Game code never calls Vulkan.
+
+## Goals
+
+- The editor and games draw the same on Vulkan as on OpenGL, in 2D and in 3D.
+- Vulkan is chosen when the program starts. OpenGL stays the default.
+- It runs on any GPU with a Vulkan driver, from 1.0 to 1.4.
+- No message from the Vulkan validation layer in normal use, resizing and closing included.
+- Speed is measured against OpenGL on the same scenes, and the numbers are written down.
+
+## Not goals
+
+- New graphics features: compute, shadows, post-processing.
+- Recording draws on several threads.
+- Loading 3D models in the engine. Models are used to measure (see *Measuring*), outside it.
+- DirectX 12, and macOS.
+
+It fails if `:ui`, `:editor` or a game needs to know which backend is running, or if OpenGL gets
+slower or draws differently because of it.
+
+## Approaches
+
+**The Vulkan version.** *Chosen: only what Vulkan 1.0 has.* Later versions still run it, so one
+path covers 1.0 to 1.4. Asking for 1.3 would make the code shorter, with dynamic rendering and
+synchronization2, but leaves out GPUs whose drivers stopped before it, such as NVIDIA's Kepler
+and AMD's GCN 1 to 3 on Windows. Doing both would mean two paths for passes and barriers, each
+to be tested. The price of 1.0 is render pass and framebuffer objects and coarser barriers; it
+is small here, as the engine has two kinds of pass, into an image and into the window. A later
+feature may use a newer version where the GPU has it, with a fallback.
+
+**Shaders.** *Chosen: compile the existing GLSL to SPIR-V when the program starts*, with
+shaderc. Compiling during the build would leave shaderc out of the package (a 4 MB library on
+Linux), but the sprite shader is written at run time, from the GPU's number of texture slots.
+Separate Vulkan shaders would mean keeping every shader twice.
+
+**Memory.** *Chosen: Vulkan Memory Allocator*, through LWJGL. Allocating by hand teaches more,
+but suballocation is a project of its own and drivers limit the number of allocations.
+
+## How it works
+
+Everything lives in `core/.../graphics/vulkan`, behind the existing interfaces.
+
+- **Choosing.** `./gradlew :editor:run -Papi=vulkan` sets the `aengine.api` system property, as
+  the other editor options do. If the machine has no Vulkan driver, the engine says so in the
+  log and uses OpenGL.
+- **Frames.** Two frames in flight: the CPU prepares one while the GPU draws the other. `cleanup()`
+  does not destroy at once; the object goes on a list that is emptied when no frame uses it.
+- **Passes.** Each kind has one render pass object, whose dependencies hold the barriers around
+  it. A frame buffer keeps its framebuffer object, and the window one for each of its images.
+  A pipeline is built for each kind of pass the first time it is used in it.
+- **Uploads.** Vulkan cannot copy to a texture inside a pass, and the engine does: a sprite's
+  first draw loads its texture, and the interface redraws its glyphs. Copies go in a command
+  buffer of their own, submitted before the frame's, so nothing above the backend changes.
+- **Uniforms.** The `Draw` block becomes push constants, which is why it is limited to 128 bytes.
+  The `Scene` block and what streams each frame use slices of a buffer per frame.
+- **Textures.** The API passes textures as `int` handles; the backend keeps a table of them. Each
+  draw that changed textures takes a descriptor set from a pool that is reset every frame. Mipmaps,
+  which OpenGL makes by itself, are made by the backend.
+- **Shaders.** A translator does what `GlslBindings` does for OpenGL: raises the version, turns
+  `Draw` into push constants and numbers the values passed between stages, by name. All eight
+  current shaders were compiled this way by hand and pass `spirv-val` for Vulkan 1.0.
+- **Up, down and depth.** OpenGL's clip space has Y up and depth from -1 to 1; Vulkan's has Y down
+  and depth from 0 to 1. The backend converts, so cameras stay as they are. An image pass keeps
+  the bottom row first, as OpenGL does; the window's pipelines flip Y, and which side of a
+  triangle is its front follows. Flip and depth are done at the end of the translated vertex
+  shader, as Vulkan 1.0 has no flipped viewport.
+- **Colour.** The window uses a format without sRGB conversion, to match OpenGL.
+
+New dependencies: `lwjgl-vulkan` (8.9 MB, no native part), `lwjgl-shaderc` and `lwjgl-vma`.
+
+## Steps
+
+Each step leaves OpenGL working and is tested by hand before it is committed.
+
+1. **A window.** `AssetManager` stops creating OpenGL textures directly. The choice of API, the
+   device, the swapchain, clearing, v-sync, resizing, minimising and closing.
+2. **3D.** Shader translation, pipelines, meshes, uniforms and image passes: the grid, lit cubes
+   and the outline, seen through a test program, as the editor's interface needs step 3.
+3. **Textures and the interface.** Textures, the sprite batch, glyphs and scissor: the whole
+   editor on Vulkan.
+4. **Finishing.** Image comparison, measurements, packaging and documentation.
+
+## Checking
+
+- The translator and the pool of handles have unit tests, which need no GPU.
+- A program in the test sources draws the same scenes on both backends and compares the images.
+  It runs on request, not in `./gradlew test`, as it needs a GPU. Edges may differ by a pixel.
+- It always runs with the validation layer, and any message fails it. The engine asks for Vulkan
+  1.0, so the layer also reports anything newer that slips in.
+- Only AMD's Mesa driver (RADV) is available here, and it is a new one: asking it for 1.0 checks
+  the rules, not how an old driver behaves. NVIDIA, Intel, Windows and old drivers stay
+  untested until someone runs it there.
+
+## Measuring
+
+Real 3D models are drawn on OpenGL before step 2, as the reference, and on Vulkan after it: the
+same model, many copies, and the time per frame on the CPU and on the GPU. The engine draws them
+with one colour and no textures, which is what its 3D shader does today. They are loaded by a
+program kept outside the repository, and so are the models, whose licences may not allow
+publishing them.
+
+## Reference
+
+[Oreon Engine](https://github.com/fynnfluegge/oreon-engine) (GPL v3, as this project) is a 3D
+engine in Java with a Vulkan backend on LWJGL, written for Vulkan 1.0's render passes. It is worth
+reading for how it wraps Vulkan's objects, makes mipmaps and arranges deferred shading. It does
+not resize its window, always takes the first GPU, and dates from an old LWJGL. It is a
+reference only: no code is copied from it.
