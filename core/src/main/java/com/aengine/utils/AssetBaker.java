@@ -99,12 +99,12 @@ public final class AssetBaker {
             } else {
                 String name = file.getName().toLowerCase();
                 if (name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg")) {
-                    pool.submit(() -> {
+                    pool.execute(() -> {
                         if (compileTexture(file, rootSourceDir, rootTargetDir)) successTracker.incrementAndGet();
                         else failTracker.incrementAndGet();
                     });
                 } else if (name.endsWith(".ogg") || name.endsWith(".wav")) {
-                    pool.submit(() -> {
+                    pool.execute(() -> {
                         if (compileAudio(file, rootSourceDir, rootTargetDir)) successTracker.incrementAndGet();
                         else failTracker.incrementAndGet();
                     });

@@ -98,7 +98,7 @@ public class OpenGLTexture implements TextureAPI {
         this.id = GL11.glGenTextures();
 
         // 2. Offload Disk IO and Memory Decoding to background CPU cores
-        ASSET_STREAMING_POOL.submit(() -> loadAndDecode(virtualPath));
+        ASSET_STREAMING_POOL.execute(() -> loadAndDecode(virtualPath));
     }
 
     /**
@@ -286,7 +286,7 @@ public class OpenGLTexture implements TextureAPI {
         Logger.info(Logger.System.ASSET, "Hot-Reload Signal caught. Re-streaming asset: %s", virtualPath);
         
         // Offloads decoding to the background cores.
-        ASSET_STREAMING_POOL.submit(() -> loadAndDecode(virtualPath));
+        ASSET_STREAMING_POOL.execute(() -> loadAndDecode(virtualPath));
     }
 
     @Override 
