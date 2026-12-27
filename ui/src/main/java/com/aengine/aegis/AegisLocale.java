@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 
 import java.io.IOException;
@@ -150,7 +151,7 @@ public final class AegisLocale {
         JsonElement root;
         try {
             JsonReader json = new JsonReader(new StringReader(text));
-            json.setLenient(true);   // tolerate a comment someone added, as a theme does
+            json.setStrictness(Strictness.LENIENT);   // tolerate a comment someone added, as a theme does
             root = JsonParser.parseReader(json);
         } catch (JsonParseException e) {
             throw new Unusable(AegisFindings.syntaxError(source, e), e);

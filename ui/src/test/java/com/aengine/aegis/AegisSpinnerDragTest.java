@@ -120,7 +120,7 @@ class AegisSpinnerDragTest {
 
     @Test
     void atTheWindowsEdgeThePointerIsSentRoundAndTheValueDoesNotJump() {
-        float x = build(true, 100_000.0f);
+        build(true, 100_000.0f);
         float right = layout.x(shell.root) + layout.width(shell.root);
         shell.press();
         shell.frame();
@@ -138,7 +138,7 @@ class AegisSpinnerDragTest {
 
     @Test
     void aHostThatCannotMoveThePointerLosesNothing() {
-        float x = build(true, 100_000.0f);
+        build(true, 100_000.0f);
         float right = layout.x(shell.root) + layout.width(shell.root);
         shell.press();
         shell.frame();

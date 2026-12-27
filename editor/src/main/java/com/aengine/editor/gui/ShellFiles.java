@@ -9,6 +9,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 
 import java.io.IOException;
@@ -201,7 +202,7 @@ public final class ShellFiles {
     private static String nameIn(Path file, String fallback) {
         try (java.io.Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             JsonReader json = new JsonReader(reader);
-            json.setLenient(true);
+            json.setStrictness(Strictness.LENIENT);
             JsonElement read = JsonParser.parseReader(json);
             if (read.isJsonObject() && read.getAsJsonObject().get("name") instanceof JsonPrimitive p
                     && p.isString() && !p.getAsString().isBlank()) {
@@ -414,7 +415,7 @@ public final class ShellFiles {
         if (!Files.exists(file)) return null;
         try (java.io.Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             JsonReader json = new JsonReader(reader);
-            json.setLenient(true);
+            json.setStrictness(Strictness.LENIENT);
             JsonElement read = JsonParser.parseReader(json);
             if (read.isJsonObject() && read.getAsJsonObject().get("screens") instanceof JsonObject) return read.getAsJsonObject();
         } catch (IOException | RuntimeException e) {
@@ -583,7 +584,7 @@ public final class ShellFiles {
         if (!Files.exists(file)) return;
         try (java.io.Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             JsonReader json = new JsonReader(reader);
-            json.setLenient(true);
+            json.setStrictness(Strictness.LENIENT);
             JsonElement read = JsonParser.parseReader(json);
             if (read.isJsonObject() && read.getAsJsonObject().get("screens") instanceof JsonObject screens) {
                 screens.remove(screen);
