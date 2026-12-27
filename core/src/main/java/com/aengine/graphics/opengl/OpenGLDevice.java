@@ -58,7 +58,8 @@ public final class OpenGLDevice implements GraphicsDevice {
 
         // How depth and blending work, when a pipeline turns them on.
         glDepthFunc(GL_LESS);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        // Alpha adds up instead of mixing, so what is opaque stays so under something see-through.
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 
         drawData = new OpenGLDrawData();
     }

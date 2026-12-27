@@ -20,6 +20,7 @@ final class TextureScenes {
     static void drawAll(FrameBufferAPI target) throws IOException {
         TestImages.init();
         sprites(target);
+        blended(target);
         mipmaps(target);
         clipped(target);
         reloaded(target);
@@ -52,6 +53,42 @@ final class TextureScenes {
         });
         for (TextureAPI texture : textures) texture.cleanup();
         missing.cleanup();
+    }
+
+    /**
+     * White sprites, more and less see-through, over a coloured one. What is behind must show by as
+     * much as they let it, and the image must stay opaque: the editor lays it over a panel, which
+     * would show through it.
+     */
+    private static void blended(FrameBufferAPI target) throws IOException {
+        int[] alphas = { 0x00, 0x40, 0x80, 0xFF };
+        TestImages.write("glass.atex", alphas.length, 1, (x, y) -> alphas[x] << 24 | 0xFFFFFF);
+        TextureAPI glass = RenderContext.createTexture("glass.atex");
+        TestImages.await(glass, alphas.length);
+        Vector4f behind = new Vector4f(0.2f, 0.4f, 0.6f, 1);
+        RenderScenes.save("blended", target, () -> {
+            Renderer2D.beginScene(PIXELS);
+            Renderer2D.drawQuad(new Vector3f(480, 270, 0), new Vector3f(800, 400, 1), behind);
+            Renderer2D.drawQuad(new Vector3f(480, 350, 0), new Vector3f(400, 100, 1), glass);
+            Renderer2D.drawQuad(new Vector3f(480, 190, 0), new Vector3f(400, 100, 1), glass, new Vector4f(1, 1, 1, 0.5f));
+            Renderer2D.endScene();
+        });
+        ByteBuffer pixels = RenderScenes.pixels(target);
+        for (int i = 0; i < alphas.length; i++) {
+            check(pixels, 330 + i * 100, 350, behind, alphas[i] / 255.0f);
+            check(pixels, 330 + i * 100, 190, behind, alphas[i] / 255.0f * 0.5f);
+        }
+        glass.cleanup();
+    }
+
+    /** Fails unless a pixel is {@code behind} covered by white of that alpha, and opaque. */
+    private static void check(ByteBuffer pixels, int x, int y, Vector4f behind, float alpha) {
+        for (int channel = 0; channel < 4; channel++) {
+            float expected = 255 * (behind.get(channel) * (1 - alpha) + alpha);
+            int drawn = pixels.get((y * WIDTH + x) * 4 + channel) & 0xFF;
+            if (Math.abs(drawn - expected) > 2) throw new IllegalStateException(
+                "Alpha " + alpha + ", channel " + channel + ": " + drawn + " was drawn instead of " + Math.round(expected) + ".");
+        }
     }
 
     /** Images drawn smaller and smaller. Every second pixel differs, so without mipmaps they would sparkle. */

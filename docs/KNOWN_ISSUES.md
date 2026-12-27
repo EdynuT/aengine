@@ -30,6 +30,7 @@ not been reproduced in the running editor.
 | 18 | Low | Tooling | `ProjectWizard` writes the project name into JSON unescaped | **Fixed** |
 | 19 | Low (latent) | UI | A clip pushed past 32 levels unbalances the clip stack | **Fixed** |
 | 20 | Low | UI | On Windows, AltGr shortcuts can fire Ctrl shortcuts in text fields | **Fixed** |
+| 21 | Medium | Graphics | See-through sprites hide what is behind them in 3D scenes | Open, fixed in 2D |
 
 ---
 
@@ -427,3 +428,22 @@ way on other layouts. Linux is not affected.
 **Fixed:** `Keys.isCtrlShortcut(mods)` — Control held, Alt not — is what the text fields and
 the editor's own keys (Ctrl+S, Ctrl+R, Ctrl+Z, Ctrl+Y) test now, so AltGr+R typing ® no longer
 reloads the theme either. Guarded by `AegisWidgetsTest.altGrIsNotCtrlInATextField`.
+
+## 21. See-through sprites hide what is behind them in 3D scenes
+
+**Where:** `Renderer2D.depthPipeline` in `core/src/main/java/com/aengine/graphics/Renderer2D.java`.
+
+**What happens:** the sprite batch wrote alpha over what was there instead of blending with it,
+on both backends. In 2D scenes it blends now; in 3D scenes it does not yet.
+
+**Effect:** the see-through part of a sprite is a hole: neither the scene nor the clear colour
+shows through it, and in the editor the panel behind the viewport does.
+
+**Fix direction:** blending alone is not enough in 3D. A see-through pixel also records its
+depth, so what is drawn behind it later is dropped. Draw see-through sprites after everything
+opaque, the farthest first, blended and without recording depth. As a first step, dropping the
+pixels whose alpha is almost 0 already gives cut-out images, such as a tree, without sorting.
+
+**Fixed in 2D:** `Renderer2D` blends in scenes started with its own `beginScene`, and blending
+keeps the image opaque where it was, on both backends. Guarded by the `blended` scene of
+`./gradlew :core:compareBackends`, which needs a GPU.

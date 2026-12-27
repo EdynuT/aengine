@@ -18,7 +18,8 @@ import java.util.List;
  *                drawn. OpenGL reads it from the mesh instead; other backends need it here
  * @param depth   whether fragments behind what is drawn already are dropped, and the others
  *                recorded; without it, what is drawn last is on top
- * @param blend   whether colour mixes with what is behind it by its alpha; without it, it replaces it
+ * @param blend   whether colour mixes with what is behind it by its alpha, what is
+ *                opaque staying so; without it, it replaces it
  * @param cull    the faces left out
  * @param scissor whether drawing is limited to the rectangle {@link GraphicsDevice#setScissor} sets
  */

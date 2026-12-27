@@ -24,7 +24,7 @@ public final class RenderScenes {
 
     /** The scenes both backends must draw alike, by the names of their files. */
     static final List<String> COMPARED = List.of("cubes", "outline", "cameras", "overlay", "resized", "shown", "grid",
-        "sprites", "mipmaps", "clipped", "reloaded", "leftover");
+        "sprites", "blended", "mipmaps", "clipped", "reloaded", "leftover");
 
     static final int WIDTH = 960, HEIGHT = 540;
     /** Drawn more than once, so that two frames are in flight. */
@@ -211,7 +211,8 @@ public final class RenderScenes {
         ImageIO.write(image, "png", new File(directory, name + ".png"));
     }
 
-    private static ByteBuffer pixels(FrameBufferAPI target) {
+    /** @return its pixels, red first, the bottom row first */
+    static ByteBuffer pixels(FrameBufferAPI target) {
         if (device instanceof VulkanDevice vulkan) return VulkanPixels.read(vulkan, target);
         ByteBuffer pixels = BufferUtils.createByteBuffer(target.getWidth() * target.getHeight() * 4);
         glBindTexture(GL_TEXTURE_2D, target.getTextureID());
