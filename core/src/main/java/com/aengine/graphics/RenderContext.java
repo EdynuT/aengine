@@ -10,8 +10,8 @@ import com.aengine.utils.Logger;
  * <p>Code above the backend asks this class for the device, pipelines, shaders, textures and meshes
  * and receives the {@code ...API} interfaces, never an OpenGL class, so a different backend
  * can be slotted in here without touching the callers. Only {@link GraphicsAPI#OPENGL}
- * is implemented; every factory throws {@link UnsupportedOperationException} for the
- * other values.</p>
+ * is complete; the factories throw {@link UnsupportedOperationException} for what the others
+ * lack.</p>
  *
  * <p>Everything created here talks to the GPU, so the factories must run on the GL
  * thread, after the window and its context exist.</p>
@@ -54,12 +54,23 @@ public class RenderContext {
         if (device == null) {
             switch (activeAPI) {
                 case OPENGL -> device = new com.aengine.graphics.opengl.OpenGLDevice();
-                case VULKAN -> throw new UnsupportedOperationException("Vulkan device not implemented yet.");
+                case VULKAN -> device = vulkanDevice();
                 case DIRECTX12 -> throw new UnsupportedOperationException("DirectX 12 device not implemented yet.");
                 default -> throw new IllegalStateException("Unknown Graphics API target.");
             }
         }
         return device;
+    }
+
+    /** The Vulkan device, or OpenGL's, from now on, on a machine that cannot use Vulkan. */
+    private static GraphicsDevice vulkanDevice() {
+        try {
+            return new com.aengine.graphics.vulkan.VulkanDevice();
+        } catch (com.aengine.graphics.vulkan.VulkanUnavailable e) {
+            Logger.warn(Logger.System.RENDERER, "Vulkan cannot be used: %s. Using OpenGL.", e.getMessage());
+            activeAPI = GraphicsAPI.OPENGL;
+            return new com.aengine.graphics.opengl.OpenGLDevice();
+        }
     }
 
     /**

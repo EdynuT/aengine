@@ -13,6 +13,7 @@ dependencies {
     implementation "org.lwjgl:lwjgl:${lwjglVersion}"
     implementation "org.lwjgl:lwjgl-glfw:${lwjglVersion}"
     implementation "org.lwjgl:lwjgl-opengl:${lwjglVersion}"
+    implementation "org.lwjgl:lwjgl-vulkan:${lwjglVersion}"   // no natives: it calls the driver's loader
     implementation "org.lwjgl:lwjgl-stb:${lwjglVersion}"
     implementation "org.lwjgl:lwjgl-openal:${lwjglVersion}"
 
@@ -48,6 +49,18 @@ tasks.named('test') {
         events 'failed', 'skipped'
         exceptionFormat = 'full'
     }
+}
+
+// ./gradlew :core:vulkanWindow opens a window on the Vulkan backend, checked by the validation
+// layer; -Pframes=600 makes it resize itself and close after that many frames.
+tasks.register('vulkanWindow', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.aengine.graphics.vulkan.VulkanWindowDemo'
+    jvmArgs '--enable-native-access=ALL-UNNAMED', '--sun-misc-unsafe-memory-access=allow'
+    systemProperty 'aengine.api', 'vulkan'
+    systemProperty 'aengine.vulkan.validation', 'true'
+    systemProperty 'aengine.windowSize', '1280x720'
+    if (project.hasProperty('frames')) systemProperty 'frames', project.property('frames')
 }
 
 publishing {

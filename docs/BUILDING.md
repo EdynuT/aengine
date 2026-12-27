@@ -43,6 +43,19 @@ Examples:
 `editor/test-shell/` is a local folder, not in the repository: create it, with `themes/` and
 `layouts/` inside, the first time.
 
+### The Vulkan backend
+
+It is being written ([VULKAN_BACKEND.md](VULKAN_BACKEND.md)) and cannot show the editor yet.
+
+| Command | What it does |
+|---|---|
+| `./gradlew :core:vulkanWindow` | Opens a window on Vulkan, whose colour changes slowly |
+| `./gradlew :core:vulkanWindow -Pframes=600` | The same, resizing itself and closing after 600 frames |
+
+Both check every Vulkan call and fail if one was wrong, or if the validation layer that checks
+them is not installed: it is in the [Vulkan SDK](https://vulkan.lunarg.com), or in your system's
+packages (`vulkan-validation-layers` on Arch).
+
 ### Keys worth remembering in the running editor
 
 | Key | What it does |

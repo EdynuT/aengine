@@ -9,7 +9,7 @@ import com.aengine.utils.Logger;
 public enum GraphicsAPI {
     /** OpenGL 3.3 core, through LWJGL. The only working backend. */
     OPENGL,
-    /** Reserved; not implemented. */
+    /** Vulkan 1.0 and later, through LWJGL. Being written: it opens a window and draws nothing in it yet. */
     VULKAN,
     /** Reserved; not implemented. */
     DIRECTX12;

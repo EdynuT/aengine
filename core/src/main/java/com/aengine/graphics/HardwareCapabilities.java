@@ -88,7 +88,7 @@ public final class HardwareCapabilities {
         Logger.info(Logger.System.RENDERER, " -> CPU Host Identifier   : %s", cpuModel);
         Logger.info(Logger.System.RENDERER, " -> CPU Logical Cores     : %d active threads", cpuLogicalCores);
         Logger.info(Logger.System.RENDERER, " -> Graphics Accelerator  : %s", gpuHardware);
-        Logger.info(Logger.System.RENDERER, " -> OpenGL Driver Scope   : %s", glVersion);
+        Logger.info(Logger.System.RENDERER, " -> Graphics Driver Scope : %s", glVersion);
         Logger.info(Logger.System.RENDERER, " -> Hardware Texture Units: %d active slots", maxTextureSlots);
         Logger.info(Logger.System.RENDERER, " -> Texture Resolution Max: %dx%d px", maxTextureSize, maxTextureSize);
         Logger.info(Logger.System.RENDERER, " -> FrameBuffer Render Cap: %d px", maxRenderBufferSize);

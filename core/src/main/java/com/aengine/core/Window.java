@@ -237,12 +237,13 @@ public class Window {
     }
 
     /**
-     * Destroys the window and shuts GLFW down. Call last, after everything that uses the
-     * OpenGL context has been released.
+     * Destroys the window and shuts GLFW down. Call last, after everything the graphics
+     * backend made has been released: the device goes with the window.
      */
     public void cleanup() {
         Logger.info(Logger.System.WINDOW, "Destroying graphics context and releasing native display allocations...");
         if (handle != NULL) {
+            RenderContext.device().detach();
             glfwDestroyWindow(handle);
         }
         glfwTerminate();

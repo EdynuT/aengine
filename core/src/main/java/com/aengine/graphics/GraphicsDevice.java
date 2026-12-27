@@ -29,6 +29,13 @@ public interface GraphicsDevice {
      */
     void attach(long windowHandle);
 
+    /**
+     * Lets go of the window and releases what the device holds. Called before the window is
+     * destroyed, with everything the backend made already cleaned up; the device is not used
+     * again.
+     */
+    void detach();
+
     /** Shows the frame drawn into the window, and waits for v-sync. */
     void present();
 
@@ -46,7 +53,8 @@ public interface GraphicsDevice {
     void beginPass(FrameBufferAPI target, Vector4f clearColor);
 
     /**
-     * Starts drawing into the window, as {@link #beginPass} does into an image.
+     * Starts drawing into the window, as {@link #beginPass} does into an image. Once a frame: the
+     * next time after {@link #present()}.
      *
      * @param clearColor RGBA from 0 to 1, what the window starts filled with; read, not kept
      * @throws IllegalStateException if the last pass was not ended
@@ -101,7 +109,7 @@ public interface GraphicsDevice {
     /** @return the GPU's name, as the driver gives it */
     String renderer();
 
-    /** @return the graphics library's version, as the driver gives it */
+    /** @return the graphics library and its version, as the driver gives it, e.g. "Vulkan 1.4.363" */
     String apiVersion();
 
     /** @return how many textures one draw can sample */

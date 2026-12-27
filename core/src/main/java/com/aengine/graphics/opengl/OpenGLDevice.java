@@ -64,6 +64,9 @@ public final class OpenGLDevice implements GraphicsDevice {
     }
 
     @Override
+    public void detach() {}   // the context, and all in it, goes with the window
+
+    @Override
     public void present() { glfwSwapBuffers(window); }
 
     @Override
@@ -140,7 +143,7 @@ public final class OpenGLDevice implements GraphicsDevice {
 
     @Override public String vendor()     { return glGetString(GL_VENDOR); }
     @Override public String renderer()   { return glGetString(GL_RENDERER); }
-    @Override public String apiVersion() { return glGetString(GL_VERSION); }
+    @Override public String apiVersion() { return "OpenGL " + glGetString(GL_VERSION); }
 
     @Override public int maxTextureSlots()     { return glGetInteger(GL_MAX_TEXTURE_IMAGE_UNITS); }
     @Override public int maxTextureSize()      { return glGetInteger(GL_MAX_TEXTURE_SIZE); }
