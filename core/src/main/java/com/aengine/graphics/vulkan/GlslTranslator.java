@@ -1,5 +1,6 @@
 package com.aengine.graphics.vulkan;
 
+import com.aengine.graphics.GlslComments;
 import com.aengine.graphics.UniformBlock;
 
 import java.util.ArrayList;
@@ -105,7 +106,7 @@ final class GlslTranslator {
     }
 
     private String stage(String source, boolean vertex) {
-        String raised = VERSION.matcher(source).replaceFirst("#version 450");
+        String raised = VERSION.matcher(GlslComments.strip(source)).replaceFirst("#version 450");
         String bound  = replace(UNIFORM, raised, this::uniform);
         return replace(PASSED, bound, found -> vertex ? vertexValue(found) : fragmentValue(found));
     }
