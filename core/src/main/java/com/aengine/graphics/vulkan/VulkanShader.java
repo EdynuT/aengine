@@ -30,6 +30,12 @@ import static org.lwjgl.vulkan.VK10.*;
  */
 final class VulkanShader implements ShaderAPI {
 
+    /**
+     * shaderc's compiler, 0 until the first shader. Kept because each new one prepares GLSL's
+     * built-in functions again, about 45 ms: the editor's six stages took 300 ms, and take 70.
+     */
+    private static long compiler;
+
     private final VulkanDevice owner;
     private final Program program;
     private final long vertexModule, fragmentModule, textureLayout, pipelineLayout;
@@ -62,7 +68,8 @@ final class VulkanShader implements ShaderAPI {
      * @throws IllegalStateException with the compiler's messages, if there is a mistake in it
      */
     static ByteBuffer compile(String source, boolean vertex) {
-        long compiler = shaderc_compiler_initialize(), options = shaderc_compile_options_initialize();
+        if (compiler == 0) compiler = shaderc_compiler_initialize();
+        long options = shaderc_compile_options_initialize();
         shaderc_compile_options_set_target_env(options, shaderc_target_env_vulkan, shaderc_env_version_vulkan_1_0);
         long result = shaderc_compile_into_spv(compiler, source, vertex ? shaderc_vertex_shader : shaderc_fragment_shader,
             vertex ? "vertex" : "fragment", "main", options);
@@ -75,8 +82,13 @@ final class VulkanShader implements ShaderAPI {
         } finally {
             shaderc_result_release(result);
             shaderc_compile_options_release(options);
-            shaderc_compiler_release(compiler);
         }
+    }
+
+    /** Frees the compiler, if there is one. The next shader makes another. */
+    static void releaseCompiler() {
+        if (compiler != 0) shaderc_compiler_release(compiler);
+        compiler = 0;
     }
 
     private static long module(VkDevice device, ByteBuffer code) {

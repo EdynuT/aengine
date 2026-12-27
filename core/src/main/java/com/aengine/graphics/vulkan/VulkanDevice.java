@@ -105,6 +105,7 @@ public final class VulkanDevice implements GraphicsDevice {
     @Override
     public void detach() {
         vkDeviceWaitIdle(gpu.device());
+        VulkanShader.releaseCompiler();
         if (frames != null) {   // attached: frames first, as they destroy what was retired
             if (whiteImage != null) whiteImage.cleanup();
             frames.cleanup();
