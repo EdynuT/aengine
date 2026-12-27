@@ -45,7 +45,8 @@ class BackendBoundaryTest {
         try (Stream<String> lines = Files.lines(file)) {
             return lines.map(String::strip)
                 .filter(line -> !line.startsWith("*") && !line.startsWith("/*") && !line.startsWith("//"))
-                .anyMatch(line -> line.contains("graphics.opengl.") || line.contains("graphics.vulkan."));
+                .anyMatch(line -> line.contains("graphics.opengl.") || line.contains("graphics.vulkan.")
+                    || line.contains("glfwGetCurrentContext"));   // only OpenGL has one: elsewhere the window is asked for
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

@@ -293,8 +293,7 @@ public class Input {
      *
      * <p>While grabbed, the cursor is hidden and the mouse position keeps counting past the
      * window edges, so read movement from {@link #getMouseDeltaX()} and
-     * {@link #getMouseDeltaY()}. Not used by the editor, whose camera manages the cursor
-     * itself.</p>
+     * {@link #getMouseDeltaY()}.</p>
      *
      * @param grabbed {@code true} to hide and capture the cursor, {@code false} to release it
      */
