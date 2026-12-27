@@ -7,6 +7,7 @@ import org.lwjgl.vulkan.VkDevice;
 import org.lwjgl.vulkan.VkDeviceCreateInfo;
 import org.lwjgl.vulkan.VkDeviceQueueCreateInfo;
 import org.lwjgl.vulkan.VkExtensionProperties;
+import org.lwjgl.vulkan.VkFormatProperties;
 import org.lwjgl.vulkan.VkInstance;
 import org.lwjgl.vulkan.VkPhysicalDevice;
 import org.lwjgl.vulkan.VkPhysicalDeviceLimits;
@@ -58,6 +59,7 @@ final class VulkanGpu {
 
     private final String name, vendor, version;
     private final int maxTextureSlots, maxTextureSize, maxRenderTargetSize;
+    private final int uniformAlignment, depthFormat;
 
     /**
      * Chooses a GPU and opens it.
@@ -90,6 +92,8 @@ final class VulkanGpu {
             version = "Vulkan " + VK_VERSION_MAJOR(api) + "." + VK_VERSION_MINOR(api) + "." + VK_VERSION_PATCH(api);
             maxTextureSlots     = textureSlots(limits.maxPerStageDescriptorSamplers(), limits.maxPerStageDescriptorSampledImages());
             maxTextureSize      = limits.maxImageDimension2D();
+            uniformAlignment    = (int) limits.minUniformBufferOffsetAlignment();
+            depthFormat         = depthFormat(stack);
             maxRenderTargetSize = Math.min(limits.maxFramebufferWidth(), limits.maxFramebufferHeight());
 
             device = open(stack);
@@ -177,6 +181,14 @@ final class VulkanGpu {
         }
     }
 
+    /** Every GPU has at least one of these two. The first is what the OpenGL backend uses. */
+    private int depthFormat(MemoryStack stack) {
+        VkFormatProperties properties = VkFormatProperties.malloc(stack);
+        vkGetPhysicalDeviceFormatProperties(physical, VK_FORMAT_X8_D24_UNORM_PACK32, properties);
+        boolean usable = (properties.optimalTilingFeatures() & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) != 0;
+        return usable ? VK_FORMAT_X8_D24_UNORM_PACK32 : VK_FORMAT_D32_SFLOAT;
+    }
+
     private VkDevice open(MemoryStack stack) {
         VkDeviceQueueCreateInfo.Buffer queues = VkDeviceQueueCreateInfo.calloc(1, stack).sType$Default()
             .queueFamilyIndex(queueFamily)
@@ -211,6 +223,10 @@ final class VulkanGpu {
     int     maxTextureSlots()     { return maxTextureSlots; }
     int     maxTextureSize()      { return maxTextureSize; }
     int     maxRenderTargetSize() { return maxRenderTargetSize; }
+    /** @return what a uniform buffer's offsets must be multiples of */
+    int     uniformAlignment()    { return uniformAlignment; }
+    /** @return the {@code VK_FORMAT} of depth buffers */
+    int     depthFormat()         { return depthFormat; }
 
     /** Closes the GPU. Everything made on it must be gone. */
     void cleanup() { vkDestroyDevice(device, null); }
