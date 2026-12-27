@@ -12,6 +12,7 @@ open.
 | 1 | Launcher | How it works decided; not started |
 | 2 | Telemetry, with the user's consent | Idea |
 | 3 | A backend server for the launcher and telemetry | Idea |
+| 4 | Exporting a finished game | Folder structure sketched; not started |
 
 ---
 
@@ -115,3 +116,58 @@ or a separate one; whether it is needed at all before there are users to send da
 *Origin:* items 1–3 came from a conversation about Spring Boot. Its conclusions were kept;
 where it suggested a Spring Boot or web-view launcher, this file records the engine's own
 direction instead.
+
+---
+
+## 4. Exporting a finished game
+
+**What:** the editor turns a project into a folder a player can run, without the editor, Gradle
+or a Java installation.
+
+**The structure proposed:**
+
+```
+MyGame/
+├── MyGame.exe             # or MyGame on Linux: starts the game, whichever API it draws with
+├── game.manifest.json     # id, version, first scene, API wanted and fallback, checksums
+├── engine/
+│   ├── core/              # the engine's jars
+│   ├── render/
+│   │   ├── gl/            # what only OpenGL needs
+│   │   └── vk/            # what only Vulkan needs: SPIR-V
+│   ├── natives/           # LWJGL, VMA, shaderc, audio: this system's only
+│   └── jre/               # the Java runtime
+├── content/
+│   ├── data.pak           # scenes, prefabs, tables
+│   ├── textures.pak
+│   ├── audio.pak
+│   └── localization/      # texts and fonts by language, loose so they can be updated alone
+└── legal/
+    ├── LICENSE.txt
+    └── THIRD_PARTY_NOTICES.txt
+```
+
+**What is known:**
+
+- **The Java runtime is not optional**: the engine is in Java, and the player may have none.
+  The editor's own package already brings one, made by `jpackage` (`editor/packaging.gradle`),
+  which also decides part of the folder's shape.
+- **One package for each system**, with that system's natives alone. `jpackage` only builds for
+  the system it runs on. macOS is not a target of the Vulkan backend.
+- **What the game writes goes to the user's data folder**, not beside the game, which may be
+  read-only: logs, settings, saves, and Vulkan's pipeline cache, which is only good for the GPU
+  and driver that made it.
+- **Shaders are compiled when the game starts**, for both APIs, and the sprite shader depends on
+  the GPU. Shipping SPIR-V would save that time and leave shaderc out, but means settling the
+  number of texture slots beforehand.
+- `AssetBaker` already turns textures and sounds into `.atex` and `.aaud`. A `.pak` would gather
+  them in one file with an index; compressing textures for the GPU (KTX2, BCn) is another step.
+
+**Open:**
+
+- **The licence, before anything else.** The engine is GPL v3, and a game shipped with it may have
+  to be published under the same terms. If closed games are to be allowed, the engine needs an
+  exception or another licence, which everyone who holds rights to its code has to agree to.
+- Whether checksums only find damaged files or are meant to stop changes, which they cannot do by
+  themselves.
+- Where game code goes: a jar beside the engine's, or loaded as the editor loads it.
