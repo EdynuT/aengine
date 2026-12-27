@@ -15,7 +15,7 @@ public class FileUtils {
     /**
      * Reads a classpath resource as UTF-8 text.
      *
-     * @param path absolute classpath path, e.g. {@code "/shaders/opengl/texture.vert"}
+     * @param path absolute classpath path, e.g. {@code "/shaders/engine/texture.vert"}
      * @return the whole resource as a string
      * @throws RuntimeException if the resource is missing or cannot be read
      */

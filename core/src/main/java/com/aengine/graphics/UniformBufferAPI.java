@@ -9,7 +9,8 @@ public interface UniformBufferAPI {
 
     /**
      * Replaces the contents, for the draws that follow. Meant for once a frame; data that
-     * changes with each draw goes through {@link PipelineAPI#push}.
+     * changes with each draw goes through {@link PipelineAPI#push}. The contents last until the
+     * frame ends: upload them again in the next.
      *
      * @param data the block's members, in order; read, not kept
      */

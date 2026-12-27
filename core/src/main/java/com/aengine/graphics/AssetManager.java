@@ -1,6 +1,5 @@
 package com.aengine.graphics;
 
-import com.aengine.graphics.opengl.OpenGLTexture;
 import com.aengine.utils.Logger;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -16,11 +15,11 @@ public class AssetManager {
     private AssetManager() {}
 
     // Thread-safe map to handle async loading and main-thread reading simultaneously
-    private static final ConcurrentHashMap<String, OpenGLTexture> textureCache = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, TextureAPI> textureCache = new ConcurrentHashMap<>();
 
     /**
      * Returns the shared texture for a path, creating it and starting its background load
-     * on the first request. Must be called on the GL thread.
+     * on the first request. Must be called on the render thread.
      *
      * @param virtualPath virtual path of the image, e.g. {@code "assets://baked/textures/box.atex"}
      * @return the texture, possibly still loading (see {@link RenderContext#createTexture(String)});
@@ -28,7 +27,7 @@ public class AssetManager {
      */
     public static TextureAPI getTexture(String virtualPath) {
         // If it exists, return the pointer. If not, allocate and return.
-        return textureCache.computeIfAbsent(virtualPath, OpenGLTexture::new);
+        return textureCache.computeIfAbsent(virtualPath, RenderContext::createTexture);
     }
 
     /**
@@ -40,7 +39,7 @@ public class AssetManager {
      * @param virtualPath virtual path of the changed image
      */
     public static void hotReloadTexture(String virtualPath) {
-        OpenGLTexture texture = textureCache.get(virtualPath);
+        TextureAPI texture = textureCache.get(virtualPath);
         if (texture != null) {
             texture.reload(virtualPath);
         } else {
@@ -107,7 +106,7 @@ public class AssetManager {
             return bufferId;
 
         } catch (Exception e) {
-            Logger.error(Logger.System.ASSET, "I/O Fault loading .aaud: %s", e.getMessage());
+            Logger.error(Logger.System.ASSET, e, "I/O Fault loading .aaud: %s", e.getMessage());
             return -1;
         }
     }
@@ -117,7 +116,7 @@ public class AssetManager {
      * become invalid, so clear only when nothing will draw them again, e.g. at shutdown.
      */
     public static void clear() {
-        for (OpenGLTexture tex : textureCache.values()) {
+        for (TextureAPI tex : textureCache.values()) {
             tex.cleanup();
         }
         textureCache.clear();

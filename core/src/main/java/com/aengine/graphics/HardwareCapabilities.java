@@ -8,7 +8,7 @@ import java.io.InputStreamReader;
  * Reads the GPU's limits and the CPU's name once, logs them, and keeps them for the
  * renderers to query.
  *
- * <p>Call {@link #initialize()} on the GL thread after the context exists; the 2D renderer
+ * <p>Call {@link #initialize()} on the render thread after the context exists; the 2D renderer
  * does this itself. Before that the getters return 0, 1 or {@code "Unknown"}.</p>
  */
 public final class HardwareCapabilities {
@@ -88,7 +88,7 @@ public final class HardwareCapabilities {
         Logger.info(Logger.System.RENDERER, " -> CPU Host Identifier   : %s", cpuModel);
         Logger.info(Logger.System.RENDERER, " -> CPU Logical Cores     : %d active threads", cpuLogicalCores);
         Logger.info(Logger.System.RENDERER, " -> Graphics Accelerator  : %s", gpuHardware);
-        Logger.info(Logger.System.RENDERER, " -> OpenGL Driver Scope   : %s", glVersion);
+        Logger.info(Logger.System.RENDERER, " -> Graphics Driver Scope : %s", glVersion);
         Logger.info(Logger.System.RENDERER, " -> Hardware Texture Units: %d active slots", maxTextureSlots);
         Logger.info(Logger.System.RENDERER, " -> Texture Resolution Max: %dx%d px", maxTextureSize, maxTextureSize);
         Logger.info(Logger.System.RENDERER, " -> FrameBuffer Render Cap: %d px", maxRenderBufferSize);
@@ -134,7 +134,7 @@ public final class HardwareCapabilities {
                 }
             }
         } catch (Exception e) {
-            Logger.warn(Logger.System.CORE, "Failed to resolve physical CPU identifiers from host registers.");
+            Logger.warn(Logger.System.CORE, e, "Failed to resolve physical CPU identifiers from host registers.");
         }
     }
 

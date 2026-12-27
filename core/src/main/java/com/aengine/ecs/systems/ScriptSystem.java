@@ -69,9 +69,10 @@ public class ScriptSystem {
             ScriptRuntime runtime = (ScriptRuntime) clazz.getDeclaredConstructor().newInstance();
             runtimes.put(extension, runtime);
             Logger.info(Logger.System.CORE, "Scripting runtime bound for extension: " + extension);
-        } catch (Throwable e) {
-            // Throwable is intentionally caught to capture NoClassDefFoundError.
+        } catch (ClassNotFoundException | NoClassDefFoundError e) {
             // The plugin is not installed.
+        } catch (Throwable e) {
+            Logger.error(Logger.System.CORE, e, "The scripting runtime for %s is installed but could not start", extension);
         }
     }
 

@@ -1,5 +1,7 @@
 package com.aengine.utils;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 
@@ -18,6 +20,11 @@ import java.time.format.DateTimeFormatter;
  * {@link System#setLevel(Level)}. A dropped line costs only the level check (plus boxing
  * of primitive arguments); a printed one also walks the stack to find its caller, so keep
  * logging out of per-frame paths.</p>
+ *
+ * <p>A {@code catch} that logs passes the exception too: {@code Logger.error(Logger.System.ASSET,
+ * e, "Cannot read %s", path)} prints its stack trace under the message. The engine's own
+ * exceptions whose message already says everything, such as a theme file's mistakes, are
+ * logged by their message alone.</p>
  *
  * <p>Output goes to standard out. The colours are ANSI codes, which most terminals
  * understand.</p>
@@ -87,7 +94,7 @@ public class Logger {
     private static final String RESET = "\u001B[0m";
     private static final DateTimeFormatter timeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
 
-    private static void log(System sys, Level lvl, String msg, Object... args) {
+    private static void log(System sys, Level lvl, Throwable thrown, String msg, Object... args) {
         if (lvl.priority >= sys.currentLevel.priority) {
             String timestamp = LocalTime.now().format(timeFormatter);
             String formattedMsg = String.format(msg, args);
@@ -103,9 +110,17 @@ public class Logger {
             }
 
             // Standard console output with ANSI color coding for terminal readability
-            java.lang.System.out.printf("[%s] %s%-5s%s [%-8s] [%s] %s%n", 
-                timestamp, lvl.color, lvl.name(), RESET, sys.label, originInfo, formattedMsg);
+            // One print call for the line and its stack trace, so other threads' lines cannot fall between them.
+            java.lang.System.out.print(String.format("[%s] %s%-5s%s [%-8s] [%s] %s%n",
+                timestamp, lvl.color, lvl.name(), RESET, sys.label, originInfo, formattedMsg) + stackTraceOf(thrown));
         }
+    }
+
+    private static String stackTraceOf(Throwable thrown) {
+        if (thrown == null) return "";
+        StringWriter text = new StringWriter();
+        thrown.printStackTrace(new PrintWriter(text, true));
+        return text.toString();
     }
 
     /**
@@ -115,7 +130,7 @@ public class Logger {
      * @param msg  the message, with {@link String#format} placeholders
      * @param args values for the placeholders
      */
-    public static void trace(System sys, String msg, Object... args) { log(sys, Level.TRACE, msg, args); }
+    public static void trace(System sys, String msg, Object... args) { log(sys, Level.TRACE, null, msg, args); }
 
     /**
      * Logs at {@link Level#DEBUG}.
@@ -124,7 +139,7 @@ public class Logger {
      * @param msg  the message, with {@link String#format} placeholders
      * @param args values for the placeholders
      */
-    public static void debug(System sys, String msg, Object... args) { log(sys, Level.DEBUG, msg, args); }
+    public static void debug(System sys, String msg, Object... args) { log(sys, Level.DEBUG, null, msg, args); }
 
     /**
      * Logs at {@link Level#INFO}.
@@ -133,7 +148,7 @@ public class Logger {
      * @param msg  the message, with {@link String#format} placeholders
      * @param args values for the placeholders
      */
-    public static void info (System sys, String msg, Object... args) { log(sys, Level.INFO,  msg, args); }
+    public static void info (System sys, String msg, Object... args) { log(sys, Level.INFO, null, msg, args); }
 
     /**
      * Logs at {@link Level#WARN}.
@@ -142,7 +157,18 @@ public class Logger {
      * @param msg  the message, with {@link String#format} placeholders
      * @param args values for the placeholders
      */
-    public static void warn (System sys, String msg, Object... args) { log(sys, Level.WARN,  msg, args); }
+    public static void warn (System sys, String msg, Object... args) { log(sys, Level.WARN, null, msg, args); }
+
+    /**
+     * Logs a caught exception at {@link Level#WARN}, with its stack trace and causes under the
+     * message.
+     *
+     * @param sys    the subsystem logging
+     * @param thrown the exception that was caught
+     * @param msg    the message, with {@link String#format} placeholders
+     * @param args   values for the placeholders
+     */
+    public static void warn(System sys, Throwable thrown, String msg, Object... args) { log(sys, Level.WARN, thrown, msg, args); }
 
     /**
      * Logs at {@link Level#ERROR}.
@@ -151,5 +177,16 @@ public class Logger {
      * @param msg  the message, with {@link String#format} placeholders
      * @param args values for the placeholders
      */
-    public static void error(System sys, String msg, Object... args) { log(sys, Level.ERROR, msg, args); }
+    public static void error(System sys, String msg, Object... args) { log(sys, Level.ERROR, null, msg, args); }
+
+    /**
+     * Logs a caught exception at {@link Level#ERROR}, with its stack trace and causes under the
+     * message.
+     *
+     * @param sys    the subsystem logging
+     * @param thrown the exception that was caught
+     * @param msg    the message, with {@link String#format} placeholders
+     * @param args   values for the placeholders
+     */
+    public static void error(System sys, Throwable thrown, String msg, Object... args) { log(sys, Level.ERROR, thrown, msg, args); }
 }

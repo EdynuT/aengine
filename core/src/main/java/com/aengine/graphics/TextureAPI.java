@@ -4,7 +4,7 @@ package com.aengine.graphics;
  * A 2D texture on the GPU. Create one through {@link RenderContext#createTexture(String)}
  * (an asset, loaded in the background) or
  * {@link RenderContext#createTexture(int, int, TextureFormat, java.nio.ByteBuffer)}
- * (pixels already in memory). Every method must run on the GL thread.
+ * (pixels already in memory). Every method must run on the render thread.
  */
 public interface TextureAPI {
     /**
@@ -41,6 +41,18 @@ public interface TextureAPI {
      * @return the backend texture handle
      */
     int  getID();
+
+    /**
+     * Loads the image again, after its file changed. The texture and its handle stay the same,
+     * and the previous image is shown until the new one is ready. Ignored while a load is
+     * already running.
+     *
+     * @param virtualPath virtual path to load from; normally the one the texture was created with
+     * @throws UnsupportedOperationException if the texture was made from pixels, not from a file
+     */
+    default void reload(String virtualPath) {
+        throw new UnsupportedOperationException("This texture was not loaded from a file.");
+    }
 
     /** Deletes the GPU texture and any pixels still held in memory. */
     void cleanup();

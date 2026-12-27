@@ -63,7 +63,7 @@ public class Window {
     }
 
     /**
-     * Initialises GLFW, opens the window, creates the OpenGL context and records the GPU's
+     * Initialises GLFW, opens the window, attaches the graphics device and records the GPU's
      * capabilities. GLFW errors are sent to the log from here on.
      *
      * @throws IllegalStateException if GLFW cannot be initialised
@@ -237,12 +237,13 @@ public class Window {
     }
 
     /**
-     * Destroys the window and shuts GLFW down. Call last, after everything that uses the
-     * OpenGL context has been released.
+     * Destroys the window and shuts GLFW down. Call last, after everything the graphics
+     * backend made has been released: the device goes with the window.
      */
     public void cleanup() {
         Logger.info(Logger.System.WINDOW, "Destroying graphics context and releasing native display allocations...");
         if (handle != NULL) {
+            RenderContext.device().detach();
             glfwDestroyWindow(handle);
         }
         glfwTerminate();

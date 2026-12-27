@@ -9,6 +9,7 @@ bin/
 
 # IDE
 .vscode/
+.settings/
 .idea/
 *.iml
 *.ini

@@ -1,5 +1,6 @@
 package com.aengine.core;
 
+import com.aengine.graphics.AssetManager;
 import com.aengine.graphics.FrameBufferAPI;
 import com.aengine.graphics.GraphicsDevice;
 import com.aengine.graphics.RenderContext;
@@ -31,7 +32,7 @@ import java.nio.file.Paths;
  * the size to render it at. The editor draws its interface with Aegis, in {@code :ui}.</p>
  *
  * <p>Steps 3 to 5 run only in {@link EngineState#EDITOR}, the default. Everything runs on
- * the thread that called {@code run()}, which is the GL thread.</p>
+ * the thread that called {@code run()}, which is the render thread.</p>
  */
 public abstract class Engine {
 
@@ -115,7 +116,7 @@ public abstract class Engine {
                 this.lastKnownModificationTime = Files.getLastModifiedTime(targetClassPath).toMillis();
                 Logger.info(Logger.System.CORE, "Hot Reload system pointing to: %s", targetClassPath.toAbsolutePath());
             } catch (Exception e) {
-                Logger.error(Logger.System.CORE, "Failed to resolve initial file attributes for hot reload target.");
+                Logger.error(Logger.System.CORE, e, "Failed to resolve initial file attributes for hot reload target.");
             }
         } else {
             Logger.warn(Logger.System.CORE, "Hot reload target bytecode file not found yet at: %s.", targetClassPath.toAbsolutePath());
@@ -216,7 +217,7 @@ public abstract class Engine {
                 reloadGameCode();
             }
         } catch (Exception e) {
-            Logger.error(Logger.System.CORE, "Hot reload file attribute lookup failed: %s", e.getMessage());
+            Logger.error(Logger.System.CORE, e, "Hot reload file attribute lookup failed: %s", e.getMessage());
         }
     }
 
@@ -229,6 +230,7 @@ public abstract class Engine {
         onCleanup();
 
         if (frameBuffer != null) frameBuffer.cleanup();
+        AssetManager.clear();
 
         window.cleanup();
 

@@ -84,7 +84,7 @@ public final class ThemeWatcher implements AutoCloseable {
                 + " applies it at once.", watcher.file, directories);
             return watcher;
         } catch (IOException e) {
-            Logger.warn(Logger.System.UI, "Theme watching could not start (%s); themes apply on Ctrl+R only.", e.getMessage());
+            Logger.warn(Logger.System.UI, e, "Theme watching could not start (%s); themes apply on Ctrl+R only.", e.getMessage());
             return null;
         }
     }
@@ -105,7 +105,7 @@ public final class ThemeWatcher implements AutoCloseable {
         try {
             service.close();
         } catch (IOException e) {
-            Logger.warn(Logger.System.UI, "Theme watching did not stop cleanly: %s", e.getMessage());
+            Logger.warn(Logger.System.UI, e, "Theme watching did not stop cleanly: %s", e.getMessage());
         }
     }
 

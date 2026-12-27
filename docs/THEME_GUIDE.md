@@ -604,7 +604,7 @@ a rule reaches nothing.
 | Menu bar title | File, Edit, View | `menu` | `menu.menuBarMain.menuFile` | `"menu.menuBarMain.menuFile.text"` |
 | File menu | Save scene, Quit | `menu` | `menuFile.menuItemSaveScene`, `menuFile.menuItemQuit` | `"menuFile.menuItemQuit.text"` |
 | Edit menu | Undo, Redo | `menu` | `menuEdit.menuItemUndo`, `menuEdit.menuItemRedo` | |
-| View menu | Hierarchy … Output, Undo my changes to this layout, Factory theme and layout | `menu` | `menuView.menuItemHierarchy`, `…Assets`, `…Inspector`, `…Console`, `…Output`, `menuView.menuItemRestoreLayout`, `menuView.menuItemFactoryLook` | |
+| View menu | Hierarchy … Output, Undo my changes to this layout, Factory theme and layout, Graphics API | `menu` | `menuView.menuItemHierarchy`, `…Assets`, `…Inspector`, `…Console`, `…Output`, `menuView.menuItemRestoreLayout`, `menuView.menuItemFactoryLook`, `menuView.menuGraphics`; inside the last, `menuGraphics.menuItemGraphicsNext` (the heading), `…OpenGL` and `…Vulkan` | |
 | View › Theme, View › Layout | The submenus' items, and the lists in them | `menu` | `menuView.menuTheme`, `menuView.menuLayout`; inside, `menuTheme.menuItemThemesYours`, `…Installed` (the headings) and `menuTheme.menuItemTheme1`, `…2`, … in list order; the same under `menuLayout` | |
 | Dock tabs' context menu | Close | `menu` | `menuDock.menuItemClose` | |
 | Toolbar | Select, Move, Rotate, Scale | `toggle` | `toolbar.toggleSelect`, `…toggleMove`, `…toggleRotate`, `…toggleScale` | `"toolbar.toggle.radius": 2` |

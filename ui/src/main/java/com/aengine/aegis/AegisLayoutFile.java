@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 
 import java.io.IOException;
@@ -243,7 +244,7 @@ public final class AegisLayoutFile {
         JsonElement root;
         try {
             JsonReader json = new JsonReader(new StringReader(text));
-            json.setLenient(true);   // a comment someone added is tolerated, as in a theme
+            json.setStrictness(Strictness.LENIENT);   // a comment someone added is tolerated, as in a theme
             root = JsonParser.parseReader(json);
         } catch (JsonParseException e) {
             throw new Unusable(AegisFindings.syntaxError(source, e), e);

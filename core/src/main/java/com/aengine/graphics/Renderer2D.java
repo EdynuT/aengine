@@ -21,12 +21,13 @@ import com.aengine.utils.Logger;
  * }</pre>
  *
  * <p>A quad is 1x1 world units before scaling, centred on its position, and keeps its real Z
- * and rotation. In a scene started here, a quad drawn later covers the earlier ones; in one
- * started with {@link Renderer3D#beginScene}, nearer quads hide farther ones regardless of
- * order. Alpha is written, not blended.</p>
+ * and rotation. In a scene started here, a quad drawn later covers the earlier ones, which show
+ * through where it is see-through. In one started with {@link Renderer3D#beginScene}, nearer
+ * quads hide farther ones regardless of order, and see-through ones too: there alpha is written,
+ * not blended.</p>
  *
  * <p>All state is static: there is one 2D renderer per process. Every method must run on
- * the GL thread, after {@link #init()}.</p>
+ * the render thread, after {@link #init()}.</p>
  */
 public class Renderer2D {
 
@@ -52,7 +53,7 @@ public class Renderer2D {
         VertexAttribute.FLOAT3, VertexAttribute.FLOAT2, VertexAttribute.FLOAT4, VertexAttribute.FLOAT1
     };
 
-    /** Quads over each other in the order drawn: 2D scenes. */
+    /** Quads over each other in the order drawn, blended: 2D scenes. */
     private static PipelineAPI orderedPipeline;
     /** Quads hidden by what is nearer: in 3D scenes. */
     private static PipelineAPI depthPipeline;
@@ -93,8 +94,8 @@ public class Renderer2D {
 
     /**
      * Reads the GPU limits, compiles the batch shader (sized
-     * to the GPU's sampler count) and reserves the batch buffers. Call once, on the GL
-     * thread, after the window exists.
+     * to the GPU's sampler count) and reserves the batch buffers. Call once, on the
+     * render thread, after the window exists.
      */
     public static void init() {
         Logger.info(Logger.System.RENDERER, "Initializing Batch Renderer pipeline...");
@@ -103,12 +104,12 @@ public class Renderer2D {
         HardwareCapabilities.initialize();
         maxTextureSlots = HardwareCapabilities.getMaxTextureSlots();
 
-        String vertSrc = FileUtils.readResource("/shaders/opengl/texture.vert");
-        String fragSrc = FileUtils.readAndInjectResource("/shaders/opengl/texture.frag", maxTextureSlots);
+        String vertSrc = FileUtils.readResource("/shaders/engine/texture.vert");
+        String fragSrc = FileUtils.readAndInjectResource("/shaders/engine/texture.frag", maxTextureSlots);
         
         batchShader = RenderContext.createShader(vertSrc, fragSrc, true);
         PipelineDescription batch = PipelineDescription.of(batchShader, BATCH_LAYOUT);
-        orderedPipeline = RenderContext.createPipeline(batch);
+        orderedPipeline = RenderContext.createPipeline(batch.withBlend());
         depthPipeline   = RenderContext.createPipeline(batch.withDepth());
         sceneUniforms   = new SceneUniforms();
 

@@ -31,6 +31,8 @@ editor has none of them.
 | `-Plocale=<tag>` | Shows the editor in that language, e.g. `-Plocale=pt-BR`, instead of the system's |
 | `-PlocaleCheck` | Writes the texts left to translate to `editor/build/locale-check/<tag>.json` |
 | `-PwindowSize=<w>x<h>` | Opens the window at that size instead of maximized, e.g. `-PwindowSize=1280x720` |
+| `-Papi=vulkan` | Draws with Vulkan instead of OpenGL. Without a Vulkan driver, the log says so and OpenGL is used |
+| `-Pvalidation` | With `-Papi=vulkan`, checks every Vulkan call and logs the wrong ones; see below for what it needs |
 
 Examples:
 
@@ -42,6 +44,24 @@ Examples:
 
 `editor/test-shell/` is a local folder, not in the repository: create it, with `themes/` and
 `layouts/` inside, the first time.
+
+### The Vulkan backend
+
+The editor runs on it with `-Papi=vulkan`, or once chosen in *View › Graphics API*; OpenGL stays the
+default. How it works is in
+[VULKAN_BACKEND.md](VULKAN_BACKEND.md). To see and check it without the editor:
+
+| Command | What it does |
+|---|---|
+| `./gradlew :core:vulkanWindow` | Opens a window on Vulkan, whose colour changes slowly |
+| `./gradlew :core:vulkanWindow -Pframes=600` | The same, resizing itself and closing after 600 frames |
+| `./gradlew :core:sceneDemo` | Cubes, the grid, an outline and textured sprites, with the camera turning around them |
+| `./gradlew :core:sceneDemo -Papi=opengl` | The same scene on OpenGL, to compare by eye; takes `-Pframes` too |
+| `./gradlew :core:compareBackends` | Draws the same scenes with both and compares the images, left in `core/build/compare` |
+
+On Vulkan these commands check every call and fail if one was wrong, or if the validation layer that
+does it is not installed. The layer is in the [Vulkan SDK](https://vulkan.lunarg.com), or in your system's
+packages (`vulkan-validation-layers` on Arch).
 
 ### Keys worth remembering in the running editor
 
@@ -81,6 +101,10 @@ built on Windows and a Linux one on Linux.
 
 - **Running the folder:** `editor/build/package/AEngine/bin/AEngine` (on Windows,
   `AEngine.exe`).
+- **OpenGL or Vulkan:** choose in *View › Graphics API*; it counts from the next start, which the
+  editor offers to do at once, and is kept in `editor.json`. If the editor does not open well afterwards, `AEngine --opengl` starts it on OpenGL
+  that once, to choose again; `--vulkan` does the opposite. The options come first, then Gradle's
+  `-Papi`, then the choice kept.
 - **The `.tar.gz`:** unpack it anywhere and run `AEngine/bin/AEngine`.
 - **The AppImage** needs `appimagetool`: install it (on Arch based distros, from the AUR), or
   point to it with `-PappImageTool=/path/to/appimagetool`. Without it, the build stops and says

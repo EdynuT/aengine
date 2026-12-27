@@ -10,7 +10,6 @@ import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.graphics.Camera;
 import org.joml.Vector3f;
-import static org.lwjgl.glfw.GLFW.*;
 
 /**
  * The editor's fly camera: moves the primary camera from mouse and keyboard input
@@ -26,7 +25,8 @@ import static org.lwjgl.glfw.GLFW.*;
  *       left, back and right along where the camera looks; in 2D up, left, down and right.
  *       Held with the button, as in Unity, Unreal and Godot, so the letters stay free to type
  *       and to use as shortcuts otherwise.</li>
- *   <li><b>Space / Ctrl</b> — moves straight up / down at 6 units per second, in 2D and 3D.</li>
+ *   <li><b>Space / Ctrl + Space</b> — moves straight up / down at 6 units per second, in 2D and
+ *       3D. Ctrl alone does nothing, so shortcuts such as Ctrl+Z leave the camera still.</li>
  * </ul>
  *
  * <p>The cursor is hidden and captured while the right button is held and moving, and
@@ -133,8 +133,7 @@ public final class CameraSystem extends System {
             if (inputEnabled && Input.isMouseButtonPressed(BUTTON_RIGHT)) {
                 
                 if (!isCursorHidden && (Math.abs(deltaX) > 0.0f || Math.abs(deltaY) > 0.0f)) {
-                    long windowHandle = glfwGetCurrentContext();
-                    glfwSetInputMode(windowHandle, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+                    Input.setCursorMode(true);
                     isCursorHidden = true;
                 }
 
@@ -174,8 +173,7 @@ public final class CameraSystem extends System {
             } else {
                 // Restore the cursor when releasing the right button
                 if (isCursorHidden) {
-                    long windowHandle = glfwGetCurrentContext();
-                    glfwSetInputMode(windowHandle, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+                    Input.setCursorMode(false);
                     isCursorHidden = false;
                 }
             }
@@ -196,13 +194,11 @@ public final class CameraSystem extends System {
                 }
             }
 
-            // 5. Vertical Space Elevation Processing (Space to Ascend / Left Ctrl to Descend)
+            // 5. Vertical Space Elevation Processing (Space to Ascend / Ctrl + Space to Descend)
             // Works identically in 2D and 3D as requested
             if (inputEnabled && Input.isKeyPressed(Keys.SPACE)) {
-                movementDelta.add(new Vector3f(verticalUp).mul(speedModifier));
-            }
-            if (inputEnabled && (Input.isKeyPressed(Keys.CTRL_L) || Input.isKeyPressed(Keys.CTRL_R))) {
-                movementDelta.sub(new Vector3f(verticalUp).mul(speedModifier));
+                boolean down = Input.isKeyPressed(Keys.CTRL_L) || Input.isKeyPressed(Keys.CTRL_R);
+                movementDelta.fma(down ? -speedModifier : speedModifier, verticalUp);
             }
 
             // Apply calculated structural translations straight to component storage

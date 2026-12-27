@@ -29,7 +29,7 @@ package com.aengine.aegis;
  * flattened into one method per widget, or this becomes a class with two hundred members and
  * the layering it fronts stops meaning anything.</p>
  *
- * <p>Must be created on the GL thread: the renderer compiles shaders and the font uploads a
+ * <p>Must be created on the render thread: the renderer compiles shaders and the font uploads a
  * texture.</p>
  * 
  * @author EdynuT
@@ -80,7 +80,7 @@ public final class Aegis {
 
     /**
      * Creates the renderer, draw list, layout, tree and widgets. No font is loaded yet; call
-     * {@link #loadFont} before drawing text. Must be called on the GL thread.
+     * {@link #loadFont} before drawing text. Must be called on the render thread.
      *
      * @param maxQuads shapes per frame, pre-allocated; one visible character is one quad, so
      *                 a screen of text counts for more than it looks
@@ -542,7 +542,7 @@ public final class Aegis {
      */
     public AegisDrawList drawList() { return drawList; }
 
-    /** Releases the font and the renderer. Must run on the GL thread, before the context goes. */
+    /** Releases the font and the renderer. Must run on the render thread, before the context goes. */
     public void cleanup() {
         if (font != null) font.cleanup();
         if (icons != null) icons.cleanup();

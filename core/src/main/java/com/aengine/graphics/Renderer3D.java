@@ -17,7 +17,7 @@ import com.aengine.utils.Logger;
  * class's {@code beginScene}/{@code endScene} and may mix both kinds of drawing.</p>
  *
  * <p>Requires {@link Renderer2D#init()} as well as {@link #init()}. All state is static,
- * and every method must run on the GL thread. Everything is tested against depth, each kind
+ * and every method must run on the render thread. Everything is tested against depth, each kind
  * of draw through its own {@link PipelineAPI}.</p>
  *
  * <p>Meshes are lit by one directional light and an ambient term, both fixed for now, so a
@@ -38,13 +38,13 @@ public class Renderer3D {
     /** The built-in meshes, by the name a {@link MeshComponent} gives. */
     private static final java.util.Map<String, MeshAPI> meshes = new java.util.HashMap<>();
 
-    /** Scratch model matrix for {@link #drawPlane} and {@link #drawMesh}; GL thread only. */
+    /** Scratch model matrix for {@link #drawPlane} and {@link #drawMesh}; render thread only. */
     private static final Matrix4f TRANSFORM = new Matrix4f();
 
-    /** What {@link PipelineAPI#push} takes for the grid and for meshes; GL thread only. */
+    /** What {@link PipelineAPI#push} takes for the grid and for meshes; render thread only. */
     private static final UniformData DRAW = new UniformData(PipelineAPI.MAX_PUSH_BYTES);
 
-    /** Scratch scale for {@link #drawOutline}; GL thread only. */
+    /** Scratch scale for {@link #drawOutline}; render thread only. */
     private static final Vector3f OUTLINE_SCALE = new Vector3f();
 
     private static final VertexAttribute[] GRID_LAYOUT = { VertexAttribute.FLOAT3 };
@@ -58,8 +58,8 @@ public class Renderer3D {
     public static void init() {
         Logger.info(Logger.System.RENDERER, "Initializing core 3D Projection Subsystem...");
         
-        String vertSrc = FileUtils.readResource("/shaders/opengl/grid.vert");
-        String fragSrc = FileUtils.readResource("/shaders/opengl/grid.frag");
+        String vertSrc = FileUtils.readResource("/shaders/engine/grid.vert");
+        String fragSrc = FileUtils.readResource("/shaders/engine/grid.frag");
         gridShader = RenderContext.createShader(vertSrc, fragSrc, true);
         gridPipeline = RenderContext.createPipeline(PipelineDescription.of(gridShader, GRID_LAYOUT).withDepth());
 

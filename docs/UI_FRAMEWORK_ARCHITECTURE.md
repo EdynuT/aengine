@@ -2336,7 +2336,8 @@ Seen working on Wayland (KDE) at 100 % and 150 %, switching while open, and movi
 pointer path differs (ratio 1); the formula covers it, a run there will tell.
 
 - **The panels themselves**, as they are decided, with what each asks of the framework.
-- **Settings**: `editor.json` in the user's directory, the language, the theme list with the
+- **Settings**: `editor.json` in the user's directory, the graphics API (in the View menu until
+  then), the language, the theme list with the
   development option, *Restore default layout*.
 
 **Later, a phase of its own — plugins.** Behaviour other developers add, without the files

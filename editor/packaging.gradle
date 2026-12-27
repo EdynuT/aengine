@@ -110,6 +110,8 @@ tasks.register('packageAppDir', Sync) {
     dependsOn 'packageApp'
     onlyIf('an AppImage is a Linux package') { isLinux }
     into(packageDir.map { it.dir('AEngine.AppDir') })
+    // Emptied first: the runtime's licences are read-only, so they cannot be written over.
+    doFirst { delete(destinationDir) }
     from(packageDir.map { it.dir('AEngine') })
     // jpackage's own icon until the engine has one of its own (the designer's).
     from(packageDir.map { it.file('AEngine/lib/AEngine.png') }) { rename { 'aengine.png' } }
@@ -144,6 +146,7 @@ tasks.register('packageAppImage', Exec) {
     def appDir = packageDir.get().dir('AEngine.AppDir').asFile
     def out = distDir.get().file("AEngine-${project.version}-x86_64.AppImage").asFile
     def tool = project.findProperty('appImageTool') ?: 'appimagetool'
+    inputs.dir(appDir)   // or Gradle takes the first AppImage made as still good
     outputs.file(out)
     doFirst {
         def found = new File(tool.toString()).canExecute() ||

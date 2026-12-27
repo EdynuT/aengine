@@ -36,7 +36,7 @@ import static org.lwjgl.stb.STBTruetype.stbtt_ScaleForPixelHeight;
  * <p>The atlas is one byte per pixel, where each byte is glyph coverage rather than colour,
  * so the shader tints it with the vertex colour.</p>
  *
- * <p>Must be created on the GL thread, since baking ends with a texture upload.</p>
+ * <p>Must be created on the render thread, since baking ends with a texture upload.</p>
  */
 public final class AegisFont {
 

@@ -80,7 +80,7 @@ public final class AssetBaker {
         try {
             compilerPool.awaitTermination(60, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
-            Logger.error(Logger.System.ASSET, "Bake Pipeline interrupted forcefully.");
+            Logger.error(Logger.System.ASSET, e, "Bake Pipeline interrupted forcefully.");
         }
 
         long elapsedMs = (System.nanoTime() - startTime) / 1_000_000;
@@ -99,12 +99,12 @@ public final class AssetBaker {
             } else {
                 String name = file.getName().toLowerCase();
                 if (name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg")) {
-                    pool.submit(() -> {
+                    pool.execute(() -> {
                         if (compileTexture(file, rootSourceDir, rootTargetDir)) successTracker.incrementAndGet();
                         else failTracker.incrementAndGet();
                     });
                 } else if (name.endsWith(".ogg") || name.endsWith(".wav")) {
-                    pool.submit(() -> {
+                    pool.execute(() -> {
                         if (compileAudio(file, rootSourceDir, rootTargetDir)) successTracker.incrementAndGet();
                         else failTracker.incrementAndGet();
                     });
@@ -172,7 +172,7 @@ public final class AssetBaker {
             return true;
 
         } catch (Exception e) {
-            Logger.error(Logger.System.ASSET, "I/O Fault writing .atex binary: %s", e.getMessage());
+            Logger.error(Logger.System.ASSET, e, "I/O Fault writing .atex binary: %s", e.getMessage());
             return false;
         }
     }
@@ -225,7 +225,7 @@ public final class AssetBaker {
                 return true;
 
             } catch (Exception e) {
-                Logger.error(Logger.System.ASSET, "I/O Fault writing .aaud from OGG: %s", e.getMessage());
+                Logger.error(Logger.System.ASSET, e, "I/O Fault writing .aaud from OGG: %s", e.getMessage());
                 return false;
             }
 
@@ -274,7 +274,7 @@ public final class AssetBaker {
                 return true;
 
             } catch (Exception e) {
-                Logger.error(Logger.System.ASSET, "I/O Fault writing .aaud from WAV: %s", e.getMessage());
+                Logger.error(Logger.System.ASSET, e, "I/O Fault writing .aaud from WAV: %s", e.getMessage());
                 return false;
             }
         }

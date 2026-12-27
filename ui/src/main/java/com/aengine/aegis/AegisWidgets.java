@@ -286,7 +286,7 @@ public final class AegisWidgets {
     private int     pendingDockSteps;
     private boolean layoutChanged;
 
-    /** What each surface shows: an OpenGL texture, or 0 for nothing yet. */
+    /** What each surface shows: a texture's handle, or 0 for nothing yet. */
     private final int[]     surfaceTexture;
     /** Whether a surface's texture is stored bottom row first, as a framebuffer's is. */
     private final boolean[] surfaceUpsideDown;
@@ -6184,7 +6184,7 @@ public final class AegisWidgets {
      * a new one — or every frame, which costs nothing.
      *
      * @param node       the surface
-     * @param texture    an OpenGL texture, or 0 to show nothing
+     * @param texture    a texture's handle, or 0 to show nothing
      * @param upsideDown {@code true} for a texture stored bottom row first, as a framebuffer's
      *                   colour attachment is
      */

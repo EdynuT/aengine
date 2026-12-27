@@ -3,12 +3,14 @@ package com.aengine.editor.gui;
 import com.aengine.aegis.AegisLayoutFile;
 import com.aengine.aegis.AegisLocale;
 import com.aengine.aegis.AegisTheme;
+import com.aengine.graphics.GraphicsAPI;
 import com.aengine.utils.Logger;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 
 import java.io.IOException;
@@ -20,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Where the shell's files live, and which of them the editor uses — the one place that knows
@@ -28,8 +31,8 @@ import java.util.Map;
  * <p>Two directories. The <b>installation's</b>, {@code <install>/gui/}, holds the defaults the
  * engine ships — made by the shell's designer, read and never written. The <b>user's</b>, in
  * the system's per-user data directory, holds what the user made or changed: their themes and
- * layouts, their arrangement of each layout, and {@code editor.json} with the theme and the
- * layout chosen in View &gt; Theme and View &gt; Layout. When the file chosen is missing or cannot
+ * layouts, their arrangement of each layout, and {@code editor.json} with the theme, the
+ * layout and the graphics API chosen in the View menu. When the file chosen is missing or cannot
  * be used, the factory defaults compiled into the engine are, so the editor always opens.</p>
  *
  * <p>Both directories can be moved with a system property, which is how development runs
@@ -184,7 +187,7 @@ public final class ShellFiles {
             try (var listing = Files.list(dir)) {
                 listing.filter(f -> f.getFileName().toString().endsWith(".json") && Files.isRegularFile(f)).forEach(files::add);
             } catch (IOException e) {
-                Logger.warn(Logger.System.UI, "%s cannot be listed (%s).", dir, e.getMessage());
+                Logger.warn(Logger.System.UI, e, "%s cannot be listed (%s).", dir, e.getMessage());
                 continue;
             }
             files.sort(null);
@@ -201,7 +204,7 @@ public final class ShellFiles {
     private static String nameIn(Path file, String fallback) {
         try (java.io.Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             JsonReader json = new JsonReader(reader);
-            json.setLenient(true);
+            json.setStrictness(Strictness.LENIENT);
             JsonElement read = JsonParser.parseReader(json);
             if (read.isJsonObject() && read.getAsJsonObject().get("name") instanceof JsonPrimitive p
                     && p.isString() && !p.getAsString().isBlank()) {
@@ -236,7 +239,7 @@ public final class ShellFiles {
             Logger.info(Logger.System.UI, "Theme \"%s\" from %s.", theme.name(), file);
             return theme;
         } catch (IOException e) {
-            Logger.warn(Logger.System.UI, "%s cannot be read (%s).", file, e.getMessage());
+            Logger.warn(Logger.System.UI, e, "%s cannot be read (%s).", file, e.getMessage());
         } catch (AegisTheme.Unusable e) {
             Logger.warn(Logger.System.UI, "%s", e.getMessage());
         }
@@ -267,7 +270,7 @@ public final class ShellFiles {
             Logger.info(Logger.System.UI, "Theme \"%s\" reloaded from %s.", theme.name(), file);
             return theme;
         } catch (IOException e) {
-            Logger.warn(Logger.System.UI, "%s cannot be read (%s); keeping the theme on screen, \"%s\".",
+            Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); keeping the theme on screen, \"%s\".",
                 file, e.getMessage(), current.name());
         } catch (AegisTheme.Unusable e) {
             Logger.warn(Logger.System.UI, "%s; keeping the theme on screen, \"%s\".", e.getMessage(), current.name());
@@ -331,7 +334,7 @@ public final class ShellFiles {
                     candidate, file.name());
                 inLine.add(file);
             } catch (IOException e) {
-                Logger.warn(Logger.System.UI, "%s cannot be read (%s); trying the next.", candidate, e.getMessage());
+                Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); trying the next.", candidate, e.getMessage());
             } catch (AegisLayoutFile.Unusable e) {
                 Logger.warn(Logger.System.UI, "%s; trying the next.", e.getMessage());
             }
@@ -414,11 +417,11 @@ public final class ShellFiles {
         if (!Files.exists(file)) return null;
         try (java.io.Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             JsonReader json = new JsonReader(reader);
-            json.setLenient(true);
+            json.setStrictness(Strictness.LENIENT);
             JsonElement read = JsonParser.parseReader(json);
             if (read.isJsonObject() && read.getAsJsonObject().get("screens") instanceof JsonObject) return read.getAsJsonObject();
         } catch (IOException | RuntimeException e) {
-            Logger.warn(Logger.System.UI, "%s cannot be read (%s); it is written anew.", file, e.getMessage());
+            Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); it is written anew.", file, e.getMessage());
         }
         return null;
     }
@@ -443,7 +446,7 @@ public final class ShellFiles {
             out[0] = choiceIn(read.getAsJsonObject(), "theme", file);
             out[1] = choiceIn(read.getAsJsonObject(), "layout", file);
         } catch (IOException | RuntimeException e) {
-            Logger.warn(Logger.System.UI, "%s cannot be read (%s); the choices in it are passed over.", file, e.getMessage());
+            Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); the choices in it are passed over.", file, e.getMessage());
         }
         return out;
     }
@@ -472,6 +475,49 @@ public final class ShellFiles {
      * @param layout the layout chosen
      */
     public static void saveChoices(Choice theme, Choice layout) {
+        changeSettings(top -> {
+            top.add("theme", choiceObject(theme));
+            top.add("layout", choiceObject(layout));
+        });
+    }
+
+    /**
+     * The graphics API to start with, chosen in an earlier run: {@code "graphicsApi"} in {@code
+     * editor.json}, {@code "opengl"} or {@code "vulkan"}. Read before the window opens, as the
+     * window is made for one of them.
+     *
+     * @return the API, or {@code null} when none was chosen or, with a warning, when it is written wrong
+     */
+    public static GraphicsAPI readGraphicsApi() {
+        Path file = settingsFile();
+        if (!Files.exists(file)) return null;
+        try (java.io.Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            if (!(JsonParser.parseReader(reader) instanceof JsonObject top)) return null;   // readChoices says so
+            JsonElement e = top.get("graphicsApi");
+            if (e == null) return null;
+            if (e instanceof JsonPrimitive p && p.isString()) {
+                if (p.getAsString().equalsIgnoreCase("opengl")) return GraphicsAPI.OPENGL;
+                if (p.getAsString().equalsIgnoreCase("vulkan")) return GraphicsAPI.VULKAN;
+            }
+            Logger.warn(Logger.System.UI, "%s: \"graphicsApi\" should be \"opengl\" or \"vulkan\"; it is passed over.", file);
+        } catch (IOException | RuntimeException e) {
+            Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); the graphics API in it is passed over.", file, e.getMessage());
+        }
+        return null;
+    }
+
+    /**
+     * Keeps the graphics API to start with, for {@link #readGraphicsApi()}. Other settings in
+     * the file are kept as they are.
+     *
+     * @param api the API chosen
+     */
+    public static void saveGraphicsApi(GraphicsAPI api) {
+        changeSettings(top -> top.addProperty("graphicsApi", api.name().toLowerCase(Locale.ROOT)));
+    }
+
+    /** Changes {@code editor.json}, keeping what {@code change} does not touch. */
+    private static void changeSettings(Consumer<JsonObject> change) {
         Path file = settingsFile();
         JsonObject top = null;
         if (Files.exists(file)) {
@@ -479,12 +525,11 @@ public final class ShellFiles {
                 JsonElement read = JsonParser.parseReader(reader);
                 if (read.isJsonObject()) top = read.getAsJsonObject();
             } catch (IOException | RuntimeException e) {
-                Logger.warn(Logger.System.UI, "%s cannot be read (%s); it is written anew.", file, e.getMessage());
+                Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); it is written anew.", file, e.getMessage());
             }
         }
         if (top == null) top = new JsonObject();
-        top.add("theme", choiceObject(theme));
-        top.add("layout", choiceObject(layout));
+        change.accept(top);
         writeJson(file, top, "Choices written to %s.");
     }
 
@@ -533,7 +578,7 @@ public final class ShellFiles {
             Logger.info(Logger.System.UI, "Texts \"%s\" from %s.", locale.name(), file);
             return locale;
         } catch (IOException e) {
-            Logger.warn(Logger.System.UI, "%s cannot be read (%s); it is passed over.", file, e.getMessage());
+            Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); it is passed over.", file, e.getMessage());
         } catch (AegisLocale.Unusable e) {
             Logger.warn(Logger.System.UI, "%s; it is passed over.", e.getMessage());
         }
@@ -574,7 +619,7 @@ public final class ShellFiles {
             Files.writeString(file, out, StandardCharsets.UTF_8);
             Logger.info(Logger.System.UI, "Locale check: %d texts left to translate, written to %s.", missing.size(), file);
         } catch (IOException e) {
-            Logger.warn(Logger.System.UI, "Locale check: %s cannot be written (%s).", file, e.getMessage());
+            Logger.warn(Logger.System.UI, e, "Locale check: %s cannot be written (%s).", file, e.getMessage());
         }
     }
 
@@ -583,7 +628,7 @@ public final class ShellFiles {
         if (!Files.exists(file)) return;
         try (java.io.Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
             JsonReader json = new JsonReader(reader);
-            json.setLenient(true);
+            json.setStrictness(Strictness.LENIENT);
             JsonElement read = JsonParser.parseReader(json);
             if (read.isJsonObject() && read.getAsJsonObject().get("screens") instanceof JsonObject screens) {
                 screens.remove(screen);
@@ -597,7 +642,7 @@ public final class ShellFiles {
                 return;
             }
         } catch (IOException | RuntimeException e) {
-            Logger.warn(Logger.System.UI, "%s cannot be read (%s); it is left as it is.", file, e.getMessage());
+            Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); it is left as it is.", file, e.getMessage());
             return;
         }
         Logger.warn(Logger.System.UI, "%s holds no screens; it is left as it is.", file);
@@ -612,7 +657,7 @@ public final class ShellFiles {
             Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             Logger.info(Logger.System.UI, written, file);
         } catch (IOException e) {
-            Logger.warn(Logger.System.UI, "%s cannot be written (%s); what it would hold is kept until the editor closes.",
+            Logger.warn(Logger.System.UI, e, "%s cannot be written (%s); what it would hold is kept until the editor closes.",
                 file, e.getMessage());
         }
     }
