@@ -119,36 +119,91 @@ class AegisSpinnerDragTest {
     }
 
     @Test
-    void atTheWindowsEdgeThePointerIsSentRoundAndTheValueDoesNotJump() {
-        build(true, 100_000.0f);
-        float right = layout.x(shell.root) + layout.width(shell.root);
+    void aDraggedNumberHoldsThePointerUntilItIsLetGo() {
+        float x = build(true, 100_000.0f);
         shell.press();
         shell.frame();
-        moveTo(right - 1.0f);                       // to the right edge
-        float atEdge = ae.spinnerValue(spinner);
-        assertTrue(ae.pointerWarpAsked(), "sent round");
-        assertTrue(ae.pointerWarpX() < layout.x(shell.root) + 10.0f, "to the left edge");
-
-        // The host moves it there; then it carries on moving right, 8 pixels.
-        moveTo(ae.pointerWarpX());
-        assertEquals(atEdge, ae.spinnerValue(spinner), "the jump is not movement");
-        moveTo(ae.pointerWarpX() + 8.0f);
-        assertEquals(atEdge + 2.0f, ae.spinnerValue(spinner));
+        moveTo(x + 2.0f);
+        assertFalse(ae.isPointerHeld(), "a click so far");
+        moveTo(x + 8.0f);
+        assertTrue(ae.isPointerHeld());
+        moveTo(x + 40_000.0f);   // held, it counts on past the window
+        assertEquals(10_050.0f, ae.spinnerValue(spinner));
+        shell.release();
+        shell.frame();
+        assertFalse(ae.isPointerHeld());
+        moveTo(x);               // back where the press was
+        assertEquals(10_050.0f, ae.spinnerValue(spinner), "the way back is not a drag");
     }
 
     @Test
-    void aHostThatCannotMoveThePointerLosesNothing() {
-        build(true, 100_000.0f);
-        float right = layout.x(shell.root) + layout.width(shell.root);
+    void aSpinnerTakenAwayLetsThePointerGo() {
+        float x = build(true);
         shell.press();
         shell.frame();
-        moveTo(right - 1.0f);
-        float atEdge = ae.spinnerValue(spinner);
-        assertTrue(ae.pointerWarpAsked());
-        moveTo(right - 1.0f);                       // it stayed where it was
-        assertEquals(atEdge, ae.spinnerValue(spinner));
-        moveTo(right - 9.0f);                       // and moved back 8 pixels
-        assertEquals(atEdge - 2.0f, ae.spinnerValue(spinner));
-        assertFalse(ae.pointerWarpAsked() && ae.pointerWarpX() > right - 10.0f, "never sent to where it is");
+        moveTo(x + 20.0f);
+        assertTrue(ae.isPointerHeld());
+        ae.remove(spinner);
+        shell.frame();
+        assertFalse(ae.isPointerHeld());
+    }
+
+    @Test
+    void aDoubleClickSelectsTheNumberToWriteOver() {
+        for (boolean draggable : new boolean[] { true, false }) {
+            TestShell other = new TestShell();
+            int number = other.ae.spinner(other.root, "spinnerSize", 0.0f, 100.0f, 50.0f, 1.0f);
+            other.ae.setSpinnerDraggable(number, draggable);
+            other.frame();
+            other.pointerAt(other.layout.x(number) + 10.0f, other.layout.y(number) + 8.0f);
+            other.frame();
+            clickOn(other);
+            assertEquals(other.ae.selectionStart(number), other.ae.selectionEnd(number), "one click only puts the caret");
+            other.waitMillis(200);
+            clickOn(other);
+            assertEquals(0, other.ae.selectionStart(number));
+            assertEquals(2, other.ae.selectionEnd(number));
+            other.type("7");
+            assertEquals("7", other.ae.text(number).toString());
+            other.key(com.aengine.core.Keys.ENTER);
+            assertEquals(7.0f, other.ae.spinnerValue(number));
+        }
+    }
+
+    @Test
+    void twoClicksApartOrAfterADragAreNotADoubleClick() {
+        float x = build(true);
+        clickOn(shell);
+        shell.waitMillis(800);
+        clickOn(shell);
+        assertEquals(ae.selectionStart(spinner), ae.selectionEnd(spinner));
+
+        shell.waitMillis(800);
+        shell.press();
+        shell.frame();
+        moveTo(x + 20.0f);
+        shell.release();
+        shell.frame();
+        moveTo(x);
+        clickOn(shell);
+        assertEquals(ae.selectionStart(spinner), ae.selectionEnd(spinner));
+    }
+
+    @Test
+    void aDoubleClickThatMovesIsADrag() {
+        float x = build(true);
+        clickOn(shell);
+        shell.press();
+        shell.frame();
+        moveTo(x + 20.0f);
+        assertEquals(55.0f, ae.spinnerValue(spinner));
+    }
+
+    private static void clickOn(TestShell shell) {
+        shell.press();
+        shell.frame();
+        shell.frame();   // held a moment, as a hand does
+        shell.release();
+        shell.frame();
     }
 }

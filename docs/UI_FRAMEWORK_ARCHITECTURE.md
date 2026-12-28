@@ -368,7 +368,10 @@ and Down step it, Shift making it ten steps; a number can be typed, and only wha
 hold gets in (digits, a minus, a point or a comma). What is typed becomes the value on Enter,
 on a step or when focus leaves; text that is not a number puts the last value back, a number
 out of range goes to the nearest end, and Esc gives the typing up. Arriving by Tab selects the
-number, so typing replaces it — the one departure from Swing, and what editors do. It is
+number, so typing replaces it — the one departure from Swing, and what editors do — and so
+does a double click on it. With `setSpinnerDraggable` the number is also dragged sideways, for
+as far as the hand goes: meanwhile `isPointerHeld` asks the host to hide and hold the pointer,
+which works on Wayland too, where a program cannot move it. It is
 shown and kept with the decimals its step has (`setSpinnerDecimals` to say otherwise), so ten
 steps of 0.1 are exactly 1. `wasChanged` reports a new value, not each key typed. It edits
 through the text field's code — caret, selection, clipboard, undo — and shares the field's

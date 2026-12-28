@@ -71,6 +71,8 @@ public final class EditorShell {
     private float pressNdcX, pressNdcY;
     private float viewportWheel;
     private boolean rightWasDown;
+    /** Whether the pointer is held for a number being dragged. */
+    private boolean holdsPointer;
 
     /**
      * Builds the interface. Call once, after the window opens.
@@ -233,9 +235,11 @@ public final class EditorShell {
         }
 
         ae.update(look.root());
-        // A drag that reached the window's edge wraps the pointer round to the other side.
-        if (ae.pointerWarpAsked()) {
-            Input.setMousePosition(ae.pointerWarpX() / unitsPerMouse, ae.pointerWarpY() / unitsPerMouse);
+        // A number dragged is not stopped by the screen's edge. The pointer cannot be moved on
+        // Wayland, but it can be held anywhere.
+        if (ae.isPointerHeld() != holdsPointer) {
+            holdsPointer = !holdsPointer;
+            Input.setCursorMode(holdsPointer);
         }
 
         inspector.readChanges();

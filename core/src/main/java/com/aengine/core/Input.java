@@ -80,6 +80,8 @@ public class Input {
     private static double lastMouseX, lastMouseY;
     private static double mouseDeltaX, mouseDeltaY;
     private static boolean firstMouseInput = true;
+    /** What GLFW writes the position in when asked for it. */
+    private static final double[] positionX = new double[1], positionY = new double[1];
     private static long activeWindowHandle;
 
     private Input() {}
@@ -293,7 +295,8 @@ public class Input {
      *
      * <p>While grabbed, the cursor is hidden and the mouse position keeps counting past the
      * window edges, so read movement from {@link #getMouseDeltaX()} and
-     * {@link #getMouseDeltaY()}.</p>
+     * {@link #getMouseDeltaY()}. Released, it is back where it was grabbed, which counts as no
+     * movement.</p>
      *
      * @param grabbed {@code true} to hide and capture the cursor, {@code false} to release it
      */
@@ -303,26 +306,12 @@ public class Input {
             firstMouseInput = true; // Prevents sudden rotation snaps on context lock
         } else {
             glfwSetInputMode(activeWindowHandle, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+            // It is back where it was grabbed, and GLFW says so only once the mouse moves.
+            glfwGetCursorPos(activeWindowHandle, positionX, positionY);
+            mouseX = positionX[0];
+            mouseY = positionY[0];
+            firstMouseInput = true;
         }
-    }
-
-    /**
-     * Moves the cursor to a point of the window's content area, as an interface does to wrap
-     * it around while something is dragged. The move is not counted as movement:
-     * {@link #getMouseDeltaX()} and {@link #getMouseDeltaY()} do not see the jump.
-     *
-     * <p>Wayland does not let a program move the cursor, so there it stays where it is.</p>
-     *
-     * @param x where, from the left edge, in GLFW screen coordinates as {@link #getMouseX()}
-     * @param y where, from the top edge
-     */
-    public static void setMousePosition(double x, double y) {
-        if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) return;
-        glfwSetCursorPos(activeWindowHandle, x, y);
-        mouseX = x;
-        mouseY = y;
-        lastMouseX = x;
-        lastMouseY = y;
     }
 
     /**

@@ -100,7 +100,7 @@ public final class AegisWidgets {
     /** "No item" — the parent of a tree's top level, and what is selected in a tree with none. */
     public static final int NO_ITEM = -1;
 
-    /** Two presses on the same tree item within this long are a double click. */
+    /** Two presses on the same tree item, or on the same number, within this long are a double click. */
     private static final long DOUBLE_CLICK_NANOS = 500_000_000L;
 
     /** How long the pointer rests on a node before its tooltip shows, as Swing's initial delay. */
@@ -325,6 +325,10 @@ public final class AegisWidgets {
     private int  treePressItem = NO_ITEM;
     private int  treePressTree = AegisLayout.NONE;
     private long treePressAt;
+    // The same on a spinner's number, and whether the press going on is the second of two.
+    private int  numberPressed = AegisLayout.NONE;
+    private long numberPressedAt;
+    private boolean numberPressedTwice;
 
     /** Whether the last name of a widget's {@link #themePath} is its own, or its nearest named container's. */
     private final boolean[] themeNamed;
@@ -397,20 +401,13 @@ public final class AegisWidgets {
     private float spinDragStartValue;
     private boolean spinDragging;
     /**
-     * A drag counts the pointer's movement frame by frame — {@link #spinDragMoved} — rather
-     * than its distance from where it began, so the pointer can be wrapped around the window
-     * without the value jumping. Where it was last frame; and a wrap asked for, still to be
-     * seen: where the pointer was before it and where it was sent.
+     * Where the press began, X. The host holds the pointer while it drags, so it counts on past
+     * the window's edges: {@link #isPointerHeld}.
      */
-    private float spinDragMoved, spinDragLastX;
-    private boolean warpAsked, warpPending;
-    private float warpX, warpY, warpFromX;
+    private float spinDragStartX;
     /** Spinners whose value goes round, as an angle does: {@link #setSpinnerWraps}. */
     private final boolean[] spinnerWraps;
     private final boolean[] invalid;       // a text field whose text is no good
-
-    /** How near the window's edge the pointer is wrapped to the other side, during a drag. */
-    private static final float WARP_EDGE = 2.0f;
 
     /** How far the pointer must move before a press on a draggable spinner is a drag, in pixels. */
     private static final float SPIN_DRAG_THRESHOLD = 3.0f;
@@ -1294,10 +1291,8 @@ public final class AegisWidgets {
      * as before; the arrows step as before. A drag ends without focus, so the next key is not
      * typed into the number.
      *
-     * <p>The pointer never runs out of room: when it reaches an edge of the window during a
-     * drag, it is sent to the opposite edge — the left to the right at the same height, the
-     * top to the bottom at the same x — and the drag carries on. The host moves the pointer:
-     * see {@link #pointerWarpAsked()}.</p>
+     * <p>The pointer never runs out of room, if the host holds it: see
+     * {@link #isPointerHeld()}.</p>
      *
      * @param node      the spinner
      * @param draggable whether its number is dragged
@@ -1336,19 +1331,14 @@ public final class AegisWidgets {
     }
 
     /**
-     * Whether a drag asked, this frame, for the pointer to be moved — to wrap it around the
-     * window, see {@link #setSpinnerDraggable}. The host moves it there, in its own units,
-     * after {@link #update}; a host that cannot simply leaves it, and the drag goes on.
+     * Whether a number is being dragged, see {@link #setSpinnerDraggable}. Meanwhile the host
+     * hides the pointer and lets it count on without the window's edges stopping it; afterwards
+     * it puts it back where it was. A host that does not leaves the drag to end at the screen's
+     * edge.
      *
-     * @return {@code true} in the frame the move is asked for
+     * @return {@code true} from when a press on a number becomes a drag until it is let go
      */
-    public boolean pointerWarpAsked() { return warpAsked; }
-
-    /** @return where the pointer is to be moved, X in interface units, when {@link #pointerWarpAsked()} */
-    public float pointerWarpX() { return warpX; }
-
-    /** @return where the pointer is to be moved, Y in interface units, when {@link #pointerWarpAsked()} */
-    public float pointerWarpY() { return warpY; }
+    public boolean isPointerHeld() { return spinDragging; }
 
     /** A value brought to the decimals a spinner keeps, so stepping by 0.1 ten times is exactly 1. */
     private float rounded(int node, float value) {
@@ -1383,48 +1373,23 @@ public final class AegisWidgets {
      * once the pointer has moved past the threshold, the value follows it.
      */
     private void dragSpinner(int node, boolean freshPress) {
-        float x = tree.pointerX(), y = tree.pointerY();
+        float x = tree.pointerX();
         if (freshPress) {
             spinDragStartValue = sliderValue[node];
-            spinDragMoved = 0.0f;
-            spinDragLastX = x;
+            spinDragStartX = x;
             spinDragging = false;
-            warpPending = false;
             return;
         }
-        // A wrap asked for last frame: if the pointer went, it starts again from where it was
-        // sent; if the host could not move it, from where it was.
-        if (warpPending) {
-            warpPending = false;
-            spinDragLastX = Math.abs(x - warpX) < Math.abs(x - warpFromX) ? warpX : warpFromX;
-        }
-        spinDragMoved += x - spinDragLastX;
-        spinDragLastX = x;
-        if (!spinDragging && Math.abs(spinDragMoved) < SPIN_DRAG_THRESHOLD) return;
+        float moved = x - spinDragStartX;
+        if (!spinDragging && Math.abs(moved) < SPIN_DRAG_THRESHOLD) return;
         spinDragging = true;
 
-        float steps = (int) (spinDragMoved / SPIN_DRAG_PIXELS_PER_STEP);   // towards zero: the same both ways
+        float steps = (int) (moved / SPIN_DRAG_PIXELS_PER_STEP);   // towards zero: the same both ways
         float value = rounded(node, inRange(node, spinDragStartValue + steps * sliderStep[node]));
         if (value != sliderValue[node]) {
             sliderValue[node] = value;
             writeSpinnerText(node);
             changed = node;
-        }
-
-        // At an edge of the window, the pointer goes round to the opposite one.
-        float left = layout.x(lastRoot), top = layout.y(lastRoot);
-        float right = left + layout.width(lastRoot), bottom = top + layout.height(lastRoot);
-        float toX = x, toY = y;
-        if (x <= left + WARP_EDGE)   toX = right - WARP_EDGE - 1.0f;
-        if (x >= right - WARP_EDGE)  toX = left + WARP_EDGE + 1.0f;
-        if (y <= top + WARP_EDGE)    toY = bottom - WARP_EDGE - 1.0f;
-        if (y >= bottom - WARP_EDGE) toY = top + WARP_EDGE + 1.0f;
-        if (toX != x || toY != y) {
-            warpAsked = true;
-            warpPending = true;
-            warpX = toX;
-            warpY = toY;
-            warpFromX = x;
         }
     }
 
@@ -3902,7 +3867,8 @@ public final class AegisWidgets {
         activated = AegisLayout.NONE;
         changed   = AegisLayout.NONE;
         edited    = AegisLayout.NONE;
-        lastPressed = AegisLayout.NONE;
+        lastPressed = numberPressed = AegisLayout.NONE;
+        spinDragging = false;
         resetHistory();
     }
 
@@ -4555,7 +4521,6 @@ public final class AegisWidgets {
         activated = AegisLayout.NONE;
         changed   = AegisLayout.NONE;
         activatedByKeyboard = false;
-        warpAsked = false;
 
         // Text was edited as the keys arrived; this frame reports it. Typing in a spinner is
         // not a change yet — its value is, once confirmed — but a step by a key is.
@@ -4697,6 +4662,7 @@ public final class AegisWidgets {
         // The press on a dragged spinner is over: it shows its value and lets focus go.
         if (spinDragging && pressed != lastPressed) {
             spinDragging = false;
+            numberPressed = AegisLayout.NONE;   // no half of a double click
             if (lastPressed != AegisLayout.NONE && kind[lastPressed] == SPINNER) {
                 writeSpinnerText(lastPressed);
                 if (tree.focused() == lastPressed) tree.focus(AegisLayout.NONE);
@@ -4705,8 +4671,18 @@ public final class AegisWidgets {
 
         if (isText(pressed) && !onArrows && !spinDragging) {
             boolean freshPress = pressed != lastPressed;
+            if (freshPress) {
+                numberPressedTwice = kind[pressed] == SPINNER && numberPressed == pressed
+                    && now() - numberPressedAt < DOUBLE_CLICK_NANOS;
+                numberPressed = pressed;
+                numberPressedAt = now();
+            }
             int at = caretAt(pressed, tree.pointerX(), tree.pointerY());
-            if (freshPress || at != caret[pressed]) {
+            if (numberPressedTwice) {
+                anchor[pressed] = 0;   // the number selected, so typing replaces it
+                caret[pressed]  = fieldText[pressed].length();
+                hOpen = false;
+            } else if (freshPress || at != caret[pressed]) {
                 hOpen = false;   // the caret moved: the block being typed is over
                 moveCaret(pressed, at, !freshPress);
             }
@@ -6171,7 +6147,11 @@ public final class AegisWidgets {
         if (isGone(gone, lastRoot))       lastRoot       = AegisLayout.NONE;
         if (isGone(gone, tipCandidate))   tipCandidate   = AegisLayout.NONE;
         if (isGone(gone, tipShown))       tipShown       = AegisLayout.NONE;
-        if (isGone(gone, lastPressed))    lastPressed    = AegisLayout.NONE;
+        if (isGone(gone, lastPressed)) {
+            lastPressed  = AegisLayout.NONE;
+            spinDragging = false;   // or the pointer would be held for good
+        }
+        if (isGone(gone, numberPressed))  numberPressed  = AegisLayout.NONE;
         if (isGone(gone, stepped))        stepped        = AegisLayout.NONE;
         if (isGone(gone, edited))         edited         = AegisLayout.NONE;
         if (isGone(gone, lastFocused))    lastFocused    = AegisLayout.NONE;
