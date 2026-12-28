@@ -1,18 +1,14 @@
 package com.aengine.editor;
 
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 import com.aengine.audio.AudioDevice;
 import com.aengine.core.Engine;
 import com.aengine.core.Input;
-import com.aengine.core.RenderMode;
-import com.aengine.ecs.EntityOrder;
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.NameComponent;
-import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.ecs.serialization.ComponentField;
 import com.aengine.ecs.serialization.ComponentRegistry;
@@ -24,6 +20,7 @@ import com.aengine.editor.gui.HierarchyPanel;
 import com.aengine.graphics.Camera;
 import com.aengine.graphics.Renderer2D;
 import com.aengine.graphics.Renderer3D;
+import com.aengine.graphics.SceneRenderer;
 import com.aengine.physics.PhysicsThread;
 import com.aengine.utils.FPSTracker;
 import com.aengine.utils.Logger;
@@ -54,25 +51,28 @@ public final class Editor extends Engine implements EditorCommands.Host {
     private AudioSystem audioSystem;
 
     private ViewportPicking picking;
-    /** The order sprites are drawn in. */
-    private final EntityOrder drawOrder = new EntityOrder();
-    /** Where the entity being drawn is in the world. */
+    private SceneRenderer sceneRenderer;
+    private final Ground ground = new Ground();
+    /** Where the selected entity is in the world. */
     private final Matrix4f place = new Matrix4f();
     private UndoHistory history;
     private SceneFile scene;
     private EditorCommands commands;
 
-    // Allocation-free temporary structural containers for 3D physical environment alignment
-    private static final Vector3f GROUND_POSITION = new Vector3f(0.0f, EditorCommands.GROUND_Y, 0.0f); 
-    private static final Vector3f GROUND_SIZE = new Vector3f(1024.0f, 1.0f, 1024.0f);
-    private static final Vector4f GROUND_COLOR = new Vector4f(0.50f, 0.50f, 0.50f, 1.0f); // Light Gray Floor
-
     private final Workspace workspace;
+    /** Whether the project's 2D scene is the one open, and seen flat at first. */
+    private final boolean flat;
 
-    /** Creates the editor. The window, and the interface with it, open in {@link #run()}. */
-    public Editor(Workspace workspace) {
+    /**
+     * Creates the editor. The window, and the interface with it, open in {@link #run()}.
+     *
+     * @param workspace the project
+     * @param flat      whether to open its 2D scene, seen flat, and not its 3D one
+     */
+    public Editor(Workspace workspace, boolean flat) {
         super("AEngine - ECS Fly-Camera Runtime");
         this.workspace = workspace;
+        this.flat = flat;
     }
 
     @Override
@@ -90,7 +90,8 @@ public final class Editor extends Engine implements EditorCommands.Host {
         setClearColor(0.30f, 0.30f, 0.30f, 1.0f);
         
         audioSystem = new AudioSystem();
-        view = new EditorCamera();
+        view = new EditorCamera(flat);
+        sceneRenderer = new SceneRenderer();
 
         // Construct PhysicsSystem, wrap it in a dedicated background thread, and start it.
         PhysicsSystem physicsSystem = new PhysicsSystem();
@@ -104,7 +105,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
         // and the language applied. See EditorShell.
         history = new UndoHistory(physicsThread.getSyncLock());
         picking = new ViewportPicking(registry, physicsThread.getSyncLock(), recorder);
-        scene = new SceneFile(registry, history);
+        scene = new SceneFile(registry, history, flat);
         commands = new EditorCommands(registry, physicsThread.getSyncLock(), history, recorder, playMode, picking, scene, this);
         shell = new EditorShell(getWindow(), commands);
         shell.showScene(scene.name(), workspace.path());
@@ -128,13 +129,13 @@ public final class Editor extends Engine implements EditorCommands.Host {
     protected void onUpdate(float deltaTime) {
         FPSTracker.update(deltaTime);    // Optional: Enable FPS tracking for the editor stats panel. Comment it but DO NOT REMOVE
         // The viewport's size, as the interface last solved it: the scene renders at it.
-        view.resize((int) shell.viewportWidth(), (int) shell.viewportHeight());
+        view.resize((int) shell.viewportWidth() / shell.unitsPerMouse(), (int) shell.viewportHeight() / shell.unitsPerMouse());
 
-        // The wheel over the viewport changes the field of view — or, while an entity is held,
-        // how far from the camera it is held.
+        // The wheel over the viewport zooms — or, while an entity is held in 3D, changes how far
+        // from the camera it is held.
         float scroll = shell.viewportWheel();
-        if (scroll != 0.0f && picking.isDragging()) picking.wheel(scroll);
-        else                                        view.wheel(scroll);
+        if (picking.isDragging() && !view.isFlat()) picking.wheel(scroll);
+        else                                        view.wheel(scroll, shell.pointerNdcX(), shell.pointerNdcY());
 
         // Cap deltaTime before any system update to prevent spiral-of-death if the main
         // thread falls behind (e.g., during asset loading or OS scheduling spikes).
@@ -162,47 +163,12 @@ public final class Editor extends Engine implements EditorCommands.Host {
         // Acquire the physics sync lock for the duration of this render pass.
         synchronized (physicsThread.getSyncLock()) {
 
-            Camera activeCamera = view.camera();
-
-            // In 2D the last sprite drawn is on top; in 3D the nearest is.
-            if (RenderMode.active() == RenderMode.MODE_3D) Renderer3D.beginScene(activeCamera);
-            else                                           Renderer2D.beginScene(activeCamera);
-
-            // --- RENDER PHYSICAL ENVIRONMENT (THE GROUND) ---
-            if (RenderMode.active() == RenderMode.MODE_3D) {
-                // Rotates the structural quad -90 degrees on the X-axis to lay it flat perpendicular to Y
-                Renderer3D.drawPlane(GROUND_POSITION, new Vector3f(0.0f, 0.0f, 0.0f), GROUND_SIZE, GROUND_COLOR);
-            }
-
-            // --- RENDER ECS DYNAMIC ENTITIES SET ---
-            // Meshes, in 3D: lit, with the entity's real position, rotation and scale.
-            if (RenderMode.active() == RenderMode.MODE_3D) {
-                var meshEntities = registry.getEntitiesWith(TransformComponent.class, MeshComponent.class);
-                for (int i = 0; i < meshEntities.size(); i++) {
-                    int entityID = meshEntities.get(i);
-                    var mesh = registry.getComponent(entityID, MeshComponent.class);
-                    Renderer3D.drawMesh(mesh.mesh, EntityTree.world(registry, entityID, place), mesh.color);
-                }
-
-                // The selected entity, outlined.
-                int selected = EditorState.getSelectedEntity();
-                MeshComponent selectedMesh = selected == -1 ? null : registry.getComponent(selected, MeshComponent.class);
-                if (selectedMesh != null && registry.hasComponent(selected, TransformComponent.class)) {
-                    Renderer3D.drawOutline(selectedMesh.mesh, EntityTree.world(registry, selected, place), SELECTION_COLOR, SELECTION_WIDTH);
-                }
-            }
-
-            // Sprites, in both modes: flat quads, in the Hierarchy's order, which the file keeps: of
-            // two at one depth, the later is over the other.
-            drawOrder.update(registry);
-            for (int i = 0; i < drawOrder.size(); i++) {
-                int entityID = drawOrder.get(i);
-                var sprite = registry.getComponent(entityID, SpriteComponent.class);
-                if (sprite == null || !registry.hasComponent(entityID, TransformComponent.class)) continue;
-                Renderer2D.drawEntityQuad(EntityTree.world(registry, entityID, place), sprite);
-            }
-
-            Renderer2D.endScene();   // ends either kind of scene
+            Camera camera = view.camera();
+            sceneRenderer.begin(camera);
+            if (commands.isGridShown()) ground.draw(camera, Math.round(shell.viewportHeight() * shell.pixelScale()));
+            outlineSelection();   // before the entities: flat, sprites go over it as over its mesh
+            sceneRenderer.entities(registry);
+            sceneRenderer.end();
 
         } // release physicsThread.getSyncLock()
     }
@@ -301,11 +267,21 @@ public final class Editor extends Engine implements EditorCommands.Host {
     private static final Vector4f SELECTION_COLOR = new Vector4f(1.0f, 0.6f, 0.1f, 1.0f);
     private static final float SELECTION_WIDTH = 0.04f;
 
+    /** Outlines the selected entity's mesh. The mesh covers all of it but its edge. */
+    private void outlineSelection() {
+        int selected = EditorState.getSelectedEntity();
+        MeshComponent mesh = selected == -1 ? null : registry.getComponent(selected, MeshComponent.class);
+        if (mesh == null || !registry.hasComponent(selected, TransformComponent.class)) return;
+        Renderer3D.drawOutline(mesh.mesh, EntityTree.world(registry, selected, place), SELECTION_COLOR, SELECTION_WIDTH);
+    }
+
     // =========================================================================
     // Helpers
     // =========================================================================
 
     @Override public Camera camera() { return view.camera(); }
+    @Override public boolean isFlat() { return view.isFlat(); }
+    @Override public void setFlat(boolean flat) { view.setFlat(flat); }
     @Override public void askToQuit() { shell.askToQuit(); }
     @Override public void renameEntity(int entity) { shell.renameEntity(entity); }
 

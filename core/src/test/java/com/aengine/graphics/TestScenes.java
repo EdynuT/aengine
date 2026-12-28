@@ -63,6 +63,29 @@ final class TestScenes {
         return camera;
     }
 
+    /** Two cubes and two sprites without perspective. One cube is nearer than both sprites, which are over it. */
+    static void flat() {
+        Camera camera = Camera.orthographic(-1, 1, -1, 1);
+        camera.setOrthographic(10, (float) RenderScenes.WIDTH / RenderScenes.HEIGHT, -1000, 1000);
+        camera.setPosition(1, 0, 0);
+        Registry registry = new Registry();
+        for (int i = 0; i < 4; i++) {
+            int e = registry.createEntity();
+            registry.addComponent(e, new TransformComponent(new Vector3f(i * 1.5f - 1, i * 0.4f, i == 0 ? 8 : -i),
+                new Vector3f(20 * i, 30, 10), new Vector3f(2, 2, 2)));
+            if (i % 2 == 0) registry.addComponent(e, new MeshComponent());
+            else {
+                SpriteComponent sprite = new SpriteComponent();
+                sprite.color.set(0.2f + 0.2f * i, 0.7f, 0.3f, 0.6f);
+                registry.addComponent(e, sprite);
+            }
+        }
+        SceneRenderer scene = new SceneRenderer();
+        scene.begin(camera);
+        scene.entities(registry);
+        scene.end();
+    }
+
     /** 30 cubes turned and stretched; one is mirrored by a negative scale. */
     static void cubes(Camera camera) {
         Renderer3D.beginScene(camera);

@@ -62,10 +62,12 @@ class EditorActionsTest {
     }
 
     @Test
-    void theCubeNeeds3D() {
-        editor.scene3D = false;
-        assertFalse(actions.find("create.cube").isEnabled());
-        assertTrue(actions.find("create.quad").isEnabled());
+    void theFlatViewAndTheGridAreShownAsOnAndOff() {
+        assertFalse(actions.find("view.flat").isChecked());
+        assertTrue(actions.find("view.grid").isChecked());
+        editor.toggleFlat();
+        assertTrue(actions.find("view.flat").isChecked());
+        assertTrue(actions.find("create.cube").isEnabled(), "a mesh is seen in either view");
     }
 
     @Test

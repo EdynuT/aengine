@@ -61,8 +61,14 @@ public final class EditorActions {
        void createChild();
        /** Creates a camera of the game that sees what the editor's view sees. */
        void createCamera();
-       /** @return whether the scene is a 3D one */
-       boolean is3D();
+       /** @return whether the scene is seen flat, as a 2D game is, and not in 3D */
+       boolean isFlat();
+       /** Shows it the other way. */
+       void toggleFlat();
+       /** @return whether the editor draws a grid under the scene */
+       boolean isGridShown();
+       /** Draws it, or no longer does. */
+       void toggleGrid();
 
        /** Starts the scene. */
        void play();
@@ -147,10 +153,9 @@ public final class EditorActions {
        actions.add("edit.clearSelection", "Clear the selection", null, "Escape", commands::clearSelection)
               .enabledWhen(() -> commands.hasSelection() && screen.isSceneFocused()).yieldsToTyping();
 
-       // What is created while the scene plays would vanish when it stops. A cube is a mesh,
-       // which only the 3D renderer draws.
+       // What is created while the scene plays would vanish when it stops.
        actions.add("create.cube", "Cube", "cube", null, commands::createCube)
-              .enabledWhen(() -> !commands.isPlaying() && commands.is3D());
+              .enabledWhen(() -> !commands.isPlaying());
        actions.add("create.quad", "Quad", "quad", null, commands::createQuad)
               .enabledWhen(() -> !commands.isPlaying());
        actions.add("create.camera", "Camera", "camera", null, commands::createCamera)
@@ -168,6 +173,9 @@ public final class EditorActions {
               .enabledWhen(commands::isPlaying).checkedWhen(commands::isPaused);
        actions.add("play.stop", "Stop", "stop", null, commands::stopPlaying)
               .enabledWhen(commands::isPlaying);
+
+       actions.add("view.flat", "2D", null, null, commands::toggleFlat).checkedWhen(commands::isFlat);
+       actions.add("view.grid", "Grid", "grid", null, commands::toggleGrid).checkedWhen(commands::isGridShown);
 
        panel(actions, screen, "hierarchy", "Hierarchy");
        panel(actions, screen, "assets",    "Assets");

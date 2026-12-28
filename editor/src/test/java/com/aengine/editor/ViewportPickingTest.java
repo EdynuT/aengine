@@ -2,7 +2,6 @@ package com.aengine.editor;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.aengine.core.RenderMode;
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.MeshComponent;
@@ -11,7 +10,6 @@ import com.aengine.ecs.components.TransformComponent;
 import com.aengine.graphics.Camera;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -19,20 +17,18 @@ import java.util.List;
 
 class ViewportPickingTest {
 
-    private final RenderMode before = RenderMode.active();
     private final Registry registry = new Registry();
     private final List<UndoableEdit> edits = new ArrayList<>();
     private final ViewportPicking picking = new ViewportPicking(registry, new Object(), edits::add);
     /** Ten units to each side: a tenth of the viewport's half is one unit. */
     private final Camera flat = Camera.orthographic(-10, 10, -10, 10);
-
-    @BeforeEach
-    void in2D() { RenderMode.setActive(RenderMode.MODE_2D); }
+    /** The same, seeing far ahead and behind, as the editor's flat view does. */
+    private final Camera deep = Camera.orthographic(-10, 10, -10, 10);
+    { deep.setOrthographic(20, 1, -1000, 1000); }
 
     @AfterEach
     void asItWas() {
         EditorState.deselect();
-        RenderMode.setActive(before);
     }
 
     private int sprite(float x, float y) {
@@ -102,7 +98,6 @@ class ViewportPickingTest {
 
     @Test
     void in3DTheNearestMeshIsHeldAndTheWheelTakesItAway() {
-        RenderMode.setActive(RenderMode.MODE_3D);
         Camera camera = Camera.perspective(60, 1, 0.1f, 100);
         Vector3f ahead = new Vector3f(), eye = new Vector3f();
         com.aengine.graphics.Picking.ray(camera.getViewProjection(), 0, 0, eye, ahead);
@@ -117,6 +112,51 @@ class ViewportPickingTest {
         picking.drag(camera, 0, 0);
         assertTrue(position(near).distance(eye) > start.distance(eye) + 0.5f);
         assertEquals(20, position(far).distance(eye), 1e-3f);
+    }
+
+    @Test
+    void aMeshIsPickedInTheFlatView() {
+        int far = mesh(new Vector3f(0, 0, -500)), near = mesh(new Vector3f(0, 0, 3));
+        deep.setPosition(0, 0, 0);
+        picking.press(deep, 0, 0);
+        assertEquals(near, EditorState.getSelectedEntity());
+        picking.drag(deep, 0.1f, 0);
+        assertEquals(0, new Vector3f(1, 0, 3).distance(position(near)), 1e-4f, "it keeps its Z");
+        picking.release();
+        picking.press(deep, 0, 0);
+        assertEquals(far, EditorState.getSelectedEntity());
+    }
+
+    @Test
+    void aSpriteIsPickedBeforeAMeshNearerInZ() {
+        int sprite = sprite(0, 0);
+        mesh(new Vector3f(0, 0, 3));
+        picking.press(deep, 0, 0);
+        assertEquals(sprite, EditorState.getSelectedEntity());
+    }
+
+    @Test
+    void ofTwoSpritesTheLaterInTheHierarchyIsPickedWhateverTheirZ() {
+        int first = sprite(0, 0), later = sprite(0, 0);
+        position(first).z = 5;
+        picking.press(deep, 0, 0);
+        assertEquals(later, EditorState.getSelectedEntity());
+    }
+
+    @Test
+    void in3DASpriteIsPickedToo() {
+        Camera camera = Camera.perspective(60, 1, 0.1f, 100);
+        camera.setYaw(-90);
+        camera.setPosition(0, 0, 10);
+        int sprite = sprite(0, 0), behind = mesh(new Vector3f(0, 0, -5));
+        picking.press(camera, 0, 0);
+        assertEquals(sprite, EditorState.getSelectedEntity());
+        position(behind).z = 5;
+        picking.press(camera, 0, 0);
+        assertEquals(behind, EditorState.getSelectedEntity(), "in 3D the nearest is");
+        camera.setPosition(0, 0, -20);   // both are behind it now
+        picking.press(camera, 0, 0);
+        assertFalse(EditorState.hasSelection());
     }
 
     private int mesh(Vector3f at) {

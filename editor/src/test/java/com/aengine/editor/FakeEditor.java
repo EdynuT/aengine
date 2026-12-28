@@ -7,7 +7,7 @@ import java.util.List;
 /** An editor that only writes down what it was asked. */
 public final class FakeEditor implements EditorActions.Commands, EditorActions.Screen {
     public final List<String> done = new ArrayList<>();
-    public boolean playing, paused, undoable, redoable, selected, inside, sceneFocused, scene3D = true;
+    public boolean playing, paused, undoable, redoable, selected, inside, sceneFocused, flat, grid = true;
 
     @Override public void save()           { done.add("save"); }
     @Override public void saveAndQuit()    { done.add("saveAndQuit"); }
@@ -30,7 +30,10 @@ public final class FakeEditor implements EditorActions.Commands, EditorActions.S
     @Override public boolean hasSelection() { return selected; }
     @Override public void createCube()     { done.add("cube"); }
     @Override public void createQuad()     { done.add("quad"); }
-    @Override public boolean is3D()        { return scene3D; }
+    @Override public boolean isFlat()      { return flat; }
+    @Override public void toggleFlat()     { flat = !flat; }
+    @Override public boolean isGridShown() { return grid; }
+    @Override public void toggleGrid()     { grid = !grid; }
     @Override public void play()           { done.add("play"); playing = true; }
     @Override public void stopPlaying()    { done.add("stop"); playing = false; }
     @Override public void togglePause()    { paused = !paused; }

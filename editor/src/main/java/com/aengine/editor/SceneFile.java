@@ -1,6 +1,5 @@
 package com.aengine.editor;
 
-import com.aengine.core.RenderMode;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.serialization.SceneLoader;
 import com.aengine.utils.FileSystem;
@@ -19,15 +18,16 @@ public final class SceneFile {
     private int savedAt;
 
     /**
-     * Chooses the file by {@link RenderMode#active}; {@link #open} reads it.
+     * Chooses the file; {@link #open} reads it.
      *
      * @param registry where the scene's entities are
      * @param history  the scene's changes
+     * @param flat     whether it is the project's 2D scene, and not its 3D one
      */
-    public SceneFile(Registry registry, UndoHistory history) {
+    public SceneFile(Registry registry, UndoHistory history, boolean flat) {
         this.registry = registry;
         this.history = history;
-        this.path = RenderMode.active() == RenderMode.MODE_2D ? SCENE_2D : SCENE_3D;
+        this.path = flat ? SCENE_2D : SCENE_3D;
     }
 
     /** @return the file's name, without its folder */
@@ -36,7 +36,7 @@ public final class SceneFile {
     /** Adds the file's entities to the registry. */
     public void open() {
         // The scene Save scene wrote last time, if there is one: a new project has none in 3D.
-        if (RenderMode.active() == RenderMode.MODE_3D && !FileSystem.resolve(path).exists()) return;
+        if (path.equals(SCENE_3D) && !FileSystem.resolve(path).exists()) return;
         SceneLoader.load(registry, path);
     }
 

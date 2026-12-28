@@ -15,6 +15,7 @@ public final class Picking {
     private static final Vector4f NEAR = new Vector4f(), FAR = new Vector4f();
     private static final Matrix4f INVERSE = new Matrix4f();
     private static final Vector3f LOCAL_ORIGIN = new Vector3f(), LOCAL_DIRECTION = new Vector3f();
+    private static final Vector3f NORMAL = new Vector3f(), FROM_MIDDLE = new Vector3f(), SIDE = new Vector3f();
 
     private Picking() {}
 
@@ -84,6 +85,30 @@ public final class Picking {
         if (t < 0.0f) return false;
         hit.set(direction).mul(t).add(origin);
         return true;
+    }
+
+    /**
+     * How far along a ray it meets a sprite's quad: 1x1 in X and Y before its model matrix, seen
+     * from either side.
+     *
+     * @param model     the quad's model matrix
+     * @param origin    where the ray starts
+     * @param direction where it goes, of length 1
+     * @return the distance, or -1 if they do not meet
+     */
+    public static float intersectQuad(Matrix4f model, Vector3f origin, Vector3f direction) {
+        // The two sides and the quad's middle; its thickness, which a scale may give, does not count.
+        Vector3f sideX = model.getColumn(0, LOCAL_ORIGIN), sideY = model.getColumn(1, LOCAL_DIRECTION);
+        sideX.cross(sideY, NORMAL);
+        float towards = NORMAL.dot(direction), area = NORMAL.lengthSquared();
+        if (area < 1e-12f || towards * towards < 1e-12f * area) return -1.0f;   // flattened, or seen from its edge
+        float distance = (NORMAL.x * (model.m30() - origin.x) + NORMAL.y * (model.m31() - origin.y)
+                        + NORMAL.z * (model.m32() - origin.z)) / towards;
+        if (distance < 0.0f) return -1.0f;
+        FROM_MIDDLE.set(direction).mul(distance).add(origin).sub(model.m30(), model.m31(), model.m32());
+        float u = FROM_MIDDLE.cross(sideY, SIDE).dot(NORMAL) / area;
+        float v = sideX.cross(FROM_MIDDLE, SIDE).dot(NORMAL) / area;
+        return Math.abs(u) <= 0.5f && Math.abs(v) <= 0.5f ? distance : -1.0f;
     }
 
     /**

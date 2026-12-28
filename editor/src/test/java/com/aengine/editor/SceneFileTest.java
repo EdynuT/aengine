@@ -77,10 +77,17 @@ class SceneFileTest {
     }
 
     @Test
+    void a2DEditorOpensThe2DScene() {
+        UndoHistory history = new UndoHistory(new Object());
+        assertEquals("level_01.scene", new SceneFile(registry, history, true).name());
+        assertEquals("scene_3d.scene", new SceneFile(registry, history, false).name());
+    }
+
+    @Test
     void itIsSavedUntilSomethingChangesAndOnceItIsWritten() throws Exception {
         Files.createDirectories(folder.resolve("assets/data/scenes"));
         UndoHistory history = new UndoHistory(new Object());
-        SceneFile scene = new SceneFile(registry, history);
+        SceneFile scene = new SceneFile(registry, history, false);
         assertTrue(scene.isSaved());
         history.record(EMPTY_EDIT);
         assertFalse(scene.isSaved());

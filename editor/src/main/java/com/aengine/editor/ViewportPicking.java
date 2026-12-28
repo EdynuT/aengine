@@ -1,6 +1,5 @@
 package com.aengine.editor;
 
-import com.aengine.core.RenderMode;
 import com.aengine.ecs.EntityOrder;
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
@@ -34,7 +33,7 @@ public final class ViewportPicking {
     private boolean dragging;
     /** Where the entity being dragged was when the drag began, to record the move for undo. */
     private final Vector3f dragFrom = new Vector3f();
-    /** Where the pointer was last frame, while dragging in 2D. */
+    /** Where the pointer was last frame, while dragging in the flat view. */
     private float lastX, lastY;
 
     private final Vector3f rayOrigin = new Vector3f(), rayDirection = new Vector3f();
@@ -43,6 +42,8 @@ public final class ViewportPicking {
      * entity's centre relative to that point, so the point grabbed stays under the pointer.
      */
     private float holdDistance;
+    /** How far along the ray what it met is. */
+    private float nearest;
     private final Vector3f holdOffset = new Vector3f();
 
     /** The order sprites are drawn in, and so picked in. */
@@ -70,15 +71,15 @@ public final class ViewportPicking {
         if (camera == null) return;
         lastX = ndcX;
         lastY = ndcY;
-        if (RenderMode.active() == RenderMode.MODE_3D) pick3D(camera, ndcX, ndcY);
-        else                                           pick2D(camera, ndcX, ndcY);
+        if (camera.isOrthographic()) pickFlat(camera, ndcX, ndcY);
+        else                         pick3D(camera, ndcX, ndcY);
     }
 
     /** One frame of dragging: the entity follows the pointer. */
     public void drag(Camera camera, float ndcX, float ndcY) {
         if (camera == null || !dragging || !EditorState.hasSelection()) return;
-        if (RenderMode.active() == RenderMode.MODE_3D) drag3D(camera, ndcX, ndcY);
-        else                                           drag2D(camera, ndcX, ndcY);
+        if (camera.isOrthographic()) dragFlat(camera, ndcX, ndcY);
+        else                         drag3D(camera, ndcX, ndcY);
     }
 
     /** Takes the entity held in 3D away from the camera, or brings it closer. */
@@ -101,41 +102,32 @@ public final class ViewportPicking {
     /** Lets go of the entity being dragged with nothing to undo, for when it is deleted. */
     public void drop() { dragging = false; }
 
-    private void pick2D(Camera camera, float ndcX, float ndcY) {
-        // Unproject NDC to world space using the inverse view-projection matrix
-        Matrix4f invVP = new Matrix4f(camera.getViewProjection()).invert();
-        float clipW = 1.0f;
-        float worldX = invVP.m00() * ndcX + invVP.m10() * ndcY + invVP.m30() * clipW;
-        float worldY = invVP.m01() * ndcX + invVP.m11() * ndcY + invVP.m31() * clipW;
-
+    /** Selects the sprite on top under the pointer, or else the mesh nearest in Z, as they are drawn. */
+    private void pickFlat(Camera camera, float ndcX, float ndcY) {
+        Picking.ray(camera.getViewProjection(), ndcX, ndcY, rayOrigin, rayDirection);
         int hit = -1;
         drawOrder.update(registry);
-
-        // Inverse iteration (Top-Most First) ensures to select the object that is visually on top
-        for (int i = drawOrder.size() - 1; i >= 0; i--) {
+        for (int i = drawOrder.size() - 1; i >= 0 && hit == -1; i--) {   // the last drawn is on top
             int eid = drawOrder.get(i);
-            if (!registry.hasComponent(eid, SpriteComponent.class) || !registry.hasComponent(eid, TransformComponent.class)) continue;
-            if (Picking.isInQuad(EntityTree.world(registry, eid, place), worldX, worldY)) {
-                hit = eid;
-                break;
-            }
+            if (isSprite(eid) && Picking.isInQuad(EntityTree.world(registry, eid, place), rayOrigin.x, rayOrigin.y)) hit = eid;
         }
-
-        EditorState.select(hit); // hit == -1 deselects
-        dragging = (hit != -1); // Locks the state machine in Dragging mode if something is hit
+        if (hit == -1) hit = nearestMesh();
+        EditorState.select(hit);   // -1 deselects
+        dragging = hit != -1;
         if (hit != -1) dragFrom.set(registry.getComponent(hit, TransformComponent.class).position);
     }
 
-    /**
-     * Selects the mesh nearest the camera under the pointer, or nothing, and starts dragging
-     * it. Each mesh is tested as its box — the unit cube under its transform — which for the
-     * built-in cube is the mesh itself.
-     */
-    private void pick3D(Camera camera, float ndcX, float ndcY) {
-        Picking.ray(camera.getViewProjection(), ndcX, ndcY, rayOrigin, rayDirection);
+    private boolean isSprite(int entity) {
+        return registry.hasComponent(entity, SpriteComponent.class) && registry.hasComponent(entity, TransformComponent.class);
+    }
 
+    /**
+     * The mesh the ray meets first, or -1, and in {@link #nearest} how far. Each mesh is tested as
+     * its box — the unit cube under its transform — which for the built-in cube is the mesh itself.
+     */
+    private int nearestMesh() {
         int hit = -1;
-        float nearest = Float.POSITIVE_INFINITY;
+        nearest = Float.POSITIVE_INFINITY;
         var entities = registry.getEntitiesWith(TransformComponent.class, MeshComponent.class);
         for (int i = 0; i < entities.size(); i++) {
             int eid = entities.get(i);
@@ -145,7 +137,23 @@ public final class ViewportPicking {
                 hit = eid;
             }
         }
+        return hit;
+    }
 
+    /** Selects the mesh or sprite nearest the camera under the pointer, or nothing, and starts dragging it. */
+    private void pick3D(Camera camera, float ndcX, float ndcY) {
+        Picking.ray(camera.getViewProjection(), ndcX, ndcY, rayOrigin, rayDirection);
+        int hit = nearestMesh();
+        drawOrder.update(registry);
+        for (int i = 0; i < drawOrder.size(); i++) {
+            int eid = drawOrder.get(i);
+            if (!isSprite(eid)) continue;
+            float distance = Picking.intersectQuad(EntityTree.world(registry, eid, place), rayOrigin, rayDirection);
+            if (distance >= 0.0f && distance < nearest) {
+                nearest = distance;
+                hit = eid;
+            }
+        }
         EditorState.select(hit);   // -1 deselects
         dragging = false;
         if (hit == -1) return;
@@ -160,7 +168,7 @@ public final class ViewportPicking {
     }
 
     /** The entity moves by as much of the world as the pointer went over since the last frame. */
-    private void drag2D(Camera camera, float ndcX, float ndcY) {
+    private void dragFlat(Camera camera, float ndcX, float ndcY) {
         float ndcDx = ndcX - lastX;
         float ndcDy = ndcY - lastY;
         lastX = ndcX;

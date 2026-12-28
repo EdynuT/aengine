@@ -27,6 +27,9 @@ final class Toolbar {
         ae.separator(panel, "separatorHistory");
         button(ae, panel, "buttonCreateCube", "create.cube");
         button(ae, panel, "buttonCreateQuad", "create.quad");
+        ae.separator(panel, "separatorCreate");
+        ae.actionToggle(panel, "toggleFlat", "view.flat");
+        ae.actionToggle(panel, "toggleGrid", "view.grid");
 
         int before = MiddleOfBar.box(layout, panel, "boxSpaceBefore");
         ae.setLook(ae.actionToggle(panel, "togglePlay", "play.toggle"), AegisLook.PRIMARY);

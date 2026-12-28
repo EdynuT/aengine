@@ -2,7 +2,6 @@ package com.aengine.editor;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.aengine.core.RenderMode;
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.CameraComponent;
@@ -33,10 +32,12 @@ class EditorCommandsTest {
         @Override public void stop() { stopped = true; }
         @Override public void askToQuit() { asked = true; }
         @Override public void renameEntity(int entity) {}
+        @Override public boolean isFlat() { return flat; }
+        @Override public void setFlat(boolean flat) { this.flat = flat; }
+        private boolean flat;
     }
 
     @TempDir Path folder;
-    private final RenderMode before = RenderMode.active();
     private final Registry registry = new Registry();
     private final Object lock = new Object();
     private final UndoHistory history = new UndoHistory(lock);
@@ -47,15 +48,13 @@ class EditorCommandsTest {
     @BeforeEach
     void anEmptyScene() {
         FileSystem.mountProject(folder.toString());
-        RenderMode.setActive(RenderMode.MODE_3D);
         commands = new EditorCommands(registry, lock, history, history::record, play,
-            new ViewportPicking(registry, lock, history::record), new SceneFile(registry, history), window);
+            new ViewportPicking(registry, lock, history::record), new SceneFile(registry, history, false), window);
     }
 
     @AfterEach
     void asItWas() {
         EditorState.deselect();
-        RenderMode.setActive(before);
     }
 
     private Vector3f position(int e) { return registry.getComponent(e, TransformComponent.class).position; }
@@ -130,6 +129,25 @@ class EditorCommandsTest {
         int made = CameraComponent.inUse(registry);
         assertEquals(new Vector3f(3, 4, 0), position(made));
         assertEquals(Projection.ORTHOGRAPHIC, registry.getComponent(made, CameraComponent.class).projection);
+    }
+
+    @Test
+    void inTheFlatViewACubeIsMadeInItsMiddle() {
+        window.camera.setOrthographic(10, 1, -1, 1);
+        window.camera.setPosition(3, 4, 0);
+        commands.createCube();
+        assertEquals(new Vector3f(3, 4, 0), position(EditorState.getSelectedEntity()));
+    }
+
+    @Test
+    void theFlatViewAndTheGridAreTurnedOnAndOff() {
+        commands.toggleFlat();
+        assertTrue(commands.isFlat());
+        commands.toggleFlat();
+        assertFalse(commands.isFlat());
+        assertTrue(commands.isGridShown());
+        commands.toggleGrid();
+        assertFalse(commands.isGridShown());
     }
 
     @Test

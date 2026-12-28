@@ -1,6 +1,5 @@
 package com.aengine.editor;
 
-import com.aengine.core.RenderMode;
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.TransformComponent;
@@ -17,6 +16,12 @@ public final class EditorCommands implements EditorActions.Commands {
     public interface Host {
         /** @return the camera the scene is seen through; null if there is none */
         Camera camera();
+
+        /** @return whether the scene is seen flat, as a 2D game is */
+        boolean isFlat();
+
+        /** Shows the scene flat, or in 3D. */
+        void setFlat(boolean flat);
         /** Closes the editor. */
         void stop();
         /** Asks whether to save before closing. */
@@ -111,11 +116,22 @@ public final class EditorCommands implements EditorActions.Commands {
     @Override public void createCube()      { create(Kind.CUBE); }
     @Override public void createQuad()      { create(Kind.QUAD); }
     @Override public void createEmpty()     { create(Kind.EMPTY); }
-    @Override public boolean is3D()         { return RenderMode.active() == RenderMode.MODE_3D; }
+    @Override public boolean isFlat()       { return host.isFlat(); }
+    @Override public boolean isGridShown()  { return gridShown; }
+    @Override public void toggleGrid()      { gridShown = !gridShown; }
     @Override public boolean isPlaying()    { return playMode.isPlaying(); }
     @Override public boolean isPaused()     { return playMode.isPaused(); }
 
     @Override public void togglePause()     { playMode.togglePause(); }
+
+    /** Whether the editor draws its ground and its grid. */
+    private boolean gridShown = true;
+
+    @Override
+    public void toggleFlat() {
+        picking.release();   // what it is held by is not in the other view
+        host.setFlat(!host.isFlat());
+    }
 
     /** What {@link #create} makes. */
     private enum Kind { CUBE, QUAD, EMPTY }
@@ -123,14 +139,14 @@ public final class EditorCommands implements EditorActions.Commands {
     /**
      * Creates an entity and selects it. In 3D it is put on the
      * ground, {@link #CREATE_DISTANCE} ahead of where the camera looks, snapped to whole units
-     * so that entities line up; in 2D, where the camera is.
+     * so that entities line up; in the flat view, in its middle.
      */
     private void create(Kind kind) {
         Camera camera = host.camera();
         if (camera == null) return;
         Vector3f eye = camera.getPosition();
         float x = eye.x, y = eye.y, z = 0;
-        if (RenderMode.active() == RenderMode.MODE_3D) {
+        if (!camera.isOrthographic()) {
             double yaw = Math.toRadians(camera.getYaw());
             x = Math.round(eye.x + (float) Math.cos(yaw) * CREATE_DISTANCE);
             z = Math.round(eye.z + (float) Math.sin(yaw) * CREATE_DISTANCE);

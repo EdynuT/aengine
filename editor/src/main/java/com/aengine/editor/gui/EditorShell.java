@@ -39,7 +39,7 @@ public final class EditorShell {
     private final Window window;
 
     /** This frame's pixels per interface unit, and the pointer in units. */
-    private float pixelScale = 1.0f;
+    private float pixelScale = 1.0f, unitsPerMouse = 1.0f;
     private float pointerX, pointerY;
     private final AegisLayout layout;
     private final AegisTree tree;
@@ -196,9 +196,9 @@ public final class EditorShell {
         float unitsW = aegis.width(), unitsH = aegis.height();
         layout.solve(look.root(), 0.0f, 0.0f, unitsW, unitsH);
 
-        float toUnits = window.getPixelRatio() / aegis.scale();
-        float mouseX = (float) Input.getMouseX() * toUnits;
-        float mouseY = (float) Input.getMouseY() * toUnits;
+        unitsPerMouse = window.getPixelRatio() / aegis.scale();
+        float mouseX = (float) Input.getMouseX() * unitsPerMouse;
+        float mouseY = (float) Input.getMouseY() * unitsPerMouse;
         pointerX = mouseX;
         pointerY = mouseY;
         tree.update(look.root(), mouseX, mouseY, Input.isMouseButtonPressed(0));
@@ -235,7 +235,7 @@ public final class EditorShell {
         ae.update(look.root());
         // A drag that reached the window's edge wraps the pointer round to the other side.
         if (ae.pointerWarpAsked()) {
-            Input.setMousePosition(ae.pointerWarpX() / toUnits, ae.pointerWarpY() / toUnits);
+            Input.setMousePosition(ae.pointerWarpX() / unitsPerMouse, ae.pointerWarpY() / unitsPerMouse);
         }
 
         inspector.readChanges();
@@ -327,6 +327,9 @@ public final class EditorShell {
 
     /** @return the viewport's height in interface units, as last solved */
     public float viewportHeight() { return layout.height(surfaceScene); }
+
+    /** @return interface units per unit the system measures the mouse in */
+    public float unitsPerMouse() { return unitsPerMouse; }
 
     /** @return framebuffer pixels per interface unit this frame: the system's display scale */
     public float pixelScale() { return pixelScale; }

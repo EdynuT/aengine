@@ -23,7 +23,7 @@ import static org.lwjgl.opengl.GL11.*;
 public final class RenderScenes {
 
     /** The scenes both backends must draw alike, by the names of their files. */
-    static final List<String> COMPARED = List.of("cubes", "outline", "nested", "cameras", "overlay", "resized", "shown", "grid",
+    static final List<String> COMPARED = List.of("cubes", "outline", "nested", "cameras", "flat", "overlay", "resized", "shown", "grid",
         "sprites", "blended", "mipmaps", "clipped", "reloaded", "leftover");
 
     static final int WIDTH = 960, HEIGHT = 540;
@@ -64,6 +64,7 @@ public final class RenderScenes {
             TestScenes.outline(camera);
             TestScenes.cube(TestScenes.camera(110, WIDTH, HEIGHT));
         });
+        save("flat", target, TestScenes::flat);
         save("grid", target, () -> {
             TestScenes.cubes(camera);
             TestScenes.grid(camera);
