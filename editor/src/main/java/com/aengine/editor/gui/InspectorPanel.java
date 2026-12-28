@@ -2,6 +2,7 @@ package com.aengine.editor.gui;
 
 import com.aengine.aegis.AegisLayout;
 import com.aengine.aegis.AegisScreens;
+import com.aengine.aegis.AegisText;
 import com.aengine.aegis.AegisTree;
 import com.aengine.aegis.AegisWidgets;
 import com.aengine.editor.InspectorEdit.Field;
@@ -50,23 +51,24 @@ public final class InspectorPanel {
         screens.setPanelTitle("inspector", "Inspector");
 
         labelNothing = ae.label(panel, "labelNothingSelected", "Nothing selected");
+        ae.setDim(labelNothing, true);
 
         content = layout.column(panel);
         layout.setNodeName(content, "boxInspectorContent");
         layout.setGap(content, 6.0f);
         layout.setAlignX(content, AegisLayout.Align.STRETCH);
 
-        ae.label(content, "labelName", "Name");
+        title(ae.label(content, "labelName", "Name"));
         fieldName = ae.textField(content, "fieldName", 64);
 
         ae.separator(content, "separatorTransform");
-        ae.label(content, "labelPosition", "Position");
+        title(ae.label(content, "labelPosition", "Position"));
         vectorRow(content, "Position", position, -100_000.0f, 100_000.0f, 0.1f);
-        ae.label(content, "labelRotation", "Rotation");
+        title(ae.label(content, "labelRotation", "Rotation"));
         vectorRow(content, "Rotation", rotation, -180.0f, 180.0f, 1.0f);
         // An angle goes round: 179, 180, -179 — never stopping at an end.
         for (int spinner : rotation) ae.setSpinnerWraps(spinner, true);
-        ae.label(content, "labelScale", "Scale");
+        title(ae.label(content, "labelScale", "Scale"));
         vectorRow(content, "Scale", scale, 0.0f, 100_000.0f, 0.1f);
 
         colorSection = layout.column(content);
@@ -74,7 +76,7 @@ public final class InspectorPanel {
         layout.setGap(colorSection, 6.0f);
         layout.setAlignX(colorSection, AegisLayout.Align.STRETCH);
         ae.separator(colorSection, "separatorColor");
-        ae.label(colorSection, "labelColor", "Colour");
+        title(ae.label(colorSection, "labelColor", "Colour"));
         String[] channels = { "R", "G", "B" };
         for (int i = 0; i < 3; i++) {
             int row = layout.row(colorSection);
@@ -92,6 +94,8 @@ public final class InspectorPanel {
 
         show(-1, null, null, null, null);
     }
+
+    private void title(int label) { ae.setTextUse(label, AegisText.TITLE); }
 
     /** A row of three spinners, X, Y and Z, sharing the width between them. */
     private void vectorRow(int parent, String what, int[] into, float min, float max, float step) {

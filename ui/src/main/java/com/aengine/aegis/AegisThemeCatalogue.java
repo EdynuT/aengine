@@ -197,6 +197,7 @@ public final class AegisThemeCatalogue {
 
         // ── Label ──────────────────────────────────────────────────────────────────────
         colour("label.text",      "@global.text", s -> s.labelText);
+        colour("label.text.dim",  "@global.text.dim", s -> s.labelTextDim);   // what only accompanies something else
         size  ("label.padding.y", "4", (s, v) -> s.labelPaddingY = v);   // as a checkbox's, so the two line up in a row
 
         // ── Separator ──────────────────────────────────────────────────────────────────

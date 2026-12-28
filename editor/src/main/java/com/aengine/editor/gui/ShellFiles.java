@@ -355,7 +355,7 @@ public final class ShellFiles {
      */
     public static Path arrangementFile(Choice choice) {
         return userDir().resolve("arrangements").resolve(choice.origin().word())
-            .resolve((choice.file() != null ? choice.file() : "factory") + ".json");
+            .resolve((choice.file() != null ? choice.file() : "factory-" + FactoryLayout.VERSION) + ".json");
     }
 
     /**

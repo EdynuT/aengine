@@ -103,7 +103,7 @@ public final class Aegis {
      * @param maxQuads shapes per frame, as in {@link #Aegis(int)}
      * @return an Aegis that never touches the graphics backend
      */
-    static Aegis headless(int maxQuads) {
+    public static Aegis headless(int maxQuads) {
         return new Aegis(maxQuads, false);
     }
 

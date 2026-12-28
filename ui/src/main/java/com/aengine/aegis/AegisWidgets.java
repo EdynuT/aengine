@@ -270,6 +270,9 @@ public final class AegisWidgets {
     /** How much a button stands out; null for as its kind is drawn. */
     private final AegisLook[] look;
 
+    /** Whether a label is written in the secondary colour. */
+    private final boolean[] dim;
+
     /** The group a toggle belongs to, of which one at most is pressed; 0 for none. */
     private final int[] toggleGroup;
     private int lastToggleGroup;
@@ -554,6 +557,7 @@ public final class AegisWidgets {
         this.actionOf          = new AegisActions.Action[capacity];
         this.textUse           = new AegisText[capacity];
         this.look              = new AegisLook[capacity];
+        this.dim               = new boolean[capacity];
         Arrays.fill(this.icon, AegisIcons.NONE);
         this.toggleGroup       = new int[capacity];
         this.disabled          = new boolean[capacity];
@@ -1098,6 +1102,14 @@ public final class AegisWidgets {
      * @param step the step, in the slider's own units; a hundredth of the range by default
      */
     public void setSliderStep(int node, float step) { sliderStep[node] = step; }
+
+    /**
+     * Writes a label in the secondary colour, for one that only accompanies something else.
+     *
+     * @param label the label
+     * @param dim   whether it is dimmed
+     */
+    public void setDim(int label, boolean dim) { this.dim[label] = dim; }
 
     /**
      * Says how much a button or a toggle button stands out where it is.
@@ -3631,6 +3643,12 @@ public final class AegisWidgets {
         if (isText(focused) && editKey(focused, key, mods, repeat)) {
             return;
         }
+        // The keys a widget answers to. A shortcut says nothing about what has the focus.
+        switch (key) {
+            case Keys.UP, Keys.DOWN, Keys.LEFT, Keys.RIGHT, Keys.SPACE, Keys.ENTER,
+                 Keys.HOME, Keys.END, Keys.PAGE_UP, Keys.PAGE_DOWN -> tree.showFocus();
+            default -> { }
+        }
 
         boolean shift = (mods & Keys.MOD_SHIFT) != 0;
         boolean ctrl  = (mods & Keys.MOD_CONTROL) != 0;
@@ -5560,14 +5578,14 @@ public final class AegisWidgets {
         aegis.popClipRect();
     }
 
-    /** The focus ring, standing {@code focusRingGap} off a widget's edge. Shared by every kind. */
+    /** The focus ring, standing {@code focusRingGap} off a widget's edge, for who uses the keyboard. Shared by every kind. */
     /** A label: its text, at the left, centred in its height, clipped to its rectangle. */
     private void drawLabel(int node) {
         AegisStyle style = styleOf(node);
         float x = layout.x(node), y = layout.y(node);
         float w = layout.width(node), h = layout.height(node);
         aegis.pushClipRect(x, y, w, h);
-        drawContent(node, x, y, w, h, style.labelText, style.buttonIconGap, false);
+        drawContent(node, x, y, w, h, dim[node] ? style.labelTextDim : style.labelText, style.buttonIconGap, false);
         aegis.popClipRect();
     }
 
@@ -5811,6 +5829,7 @@ public final class AegisWidgets {
         actionOf[n] = null;
         textUse[n] = null;
         look[n] = null;
+        dim[n] = false;
         toggleGroup[n] = 0;
         disabled[n] = false;
         titleMenu[n] = 0;
@@ -6398,6 +6417,7 @@ public final class AegisWidgets {
     }
 
     private void drawFocusRing(AegisStyle style, float x, float y, float w, float h, float radius) {
+        if (!tree.isFocusShown()) return;
         float out = style.focusRingGap + style.focusRingWidth;
         float[] ring = style.focusRing;
         aegis.addRoundedRect(x - out, y - out, w + out * 2.0f, h + out * 2.0f, radius + out,

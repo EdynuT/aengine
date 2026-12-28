@@ -555,4 +555,27 @@ class AegisWidgetsTest {
         for (int i = 0; i < 10; i++) ae.button(pane, "button" + i, "Button " + i);
         return pane;
     }
+
+    @Test
+    void theFocusRingIsForTheKeyboard() {
+        TestShell shell = new TestShell();
+        int one = shell.ae.button(shell.root, "buttonOne", "One");
+        shell.ae.button(shell.root, "buttonTwo", "Two");
+        shell.click(one);
+        assertTrue(shell.tree.isFocused(one));
+        assertFalse(shell.tree.isFocusShown(), "a click says which button it was");
+
+        shell.ae.key(com.aengine.core.Keys.F5, 0, false);
+        shell.frame();
+        assertFalse(shell.tree.isFocusShown(), "nor does a shortcut use what has the focus");
+
+        shell.ae.key(com.aengine.core.Keys.TAB, 0, false);
+        shell.frame();
+        assertTrue(shell.tree.isFocusShown());
+
+        shell.click(one);
+        shell.ae.key(com.aengine.core.Keys.SPACE, 0, false);
+        shell.frame();
+        assertTrue(shell.tree.isFocusShown(), "Space presses the focused button");
+    }
 }

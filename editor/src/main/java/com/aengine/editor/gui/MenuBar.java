@@ -6,16 +6,22 @@ import com.aengine.aegis.AegisWidgets;
 
 /**
  * The menu bar. Its items are the editor's actions, so nothing here knows what a command does;
- * see {@link com.aengine.editor.EditorActions}.
+ * see {@link com.aengine.editor.EditorActions}. Beside the menus, the scene and the layout in use.
  */
 final class MenuBar {
 
     /** View, and its two lists of files, which {@link LookChooser} fills. */
     final int menuView, menuTheme, menuLayout;
 
+    private final AegisWidgets ae;
+    private final int labelScene, labelLayoutName;
+    private final MiddleOfBar middle;
+
     MenuBar(AegisScreens screens, AegisWidgets ae, AegisLayout layout) {
+        this.ae = ae;
         int panel = screens.barPanel("menu");
-        layout.setPadding(panel, 2.0f);
+        layout.setPadding(panel, 3.0f);
+        layout.setGap(panel, 6.0f);
         layout.setAlignY(panel, AegisLayout.Align.STRETCH);
         screens.setPanelTitle("menu", "Menu");   // shown only if a layout puts it in tabs
         int bar = ae.menuBar(panel, "menuBarMain");
@@ -50,5 +56,34 @@ final class MenuBar {
         ae.setEnabled(ae.menuItem(menuGraphics, "menuItemGraphicsNext", "From the next start"), false);
         ae.actionItem(menuGraphics, "menuItemOpenGL", "graphics.useOpenGL");
         ae.actionItem(menuGraphics, "menuItemVulkan", "graphics.useVulkan");
+
+        // The scene's name in the middle, and the layout in use at the right.
+        int before = MiddleOfBar.box(layout, panel, "boxMenuSpaceBefore");
+        labelScene = ae.label(panel, "labelScene", "");
+        ae.setDim(labelScene, true);
+        int after = MiddleOfBar.box(layout, panel, "boxMenuSpaceAfter");
+        middle = new MiddleOfBar(layout, panel, before, after);
+        ae.setDim(ae.label(panel, "labelLayout", "Layout:"), true);
+        labelLayoutName = ae.label(panel, "labelLayoutName", "");
+        int margin = layout.box(panel);
+        layout.setNodeName(margin, "boxMenuRight");
+        layout.setWidth(margin, 2.0f);
     }
+
+    /** Call each frame, before the layout is solved. */
+    void beginFrame() { middle.keep(); }
+
+    /**
+     * Shows which scene is being edited.
+     *
+     * @param scene   its file's name
+     * @param project the project's directory, shown while the pointer is on the name
+     */
+    void showScene(String scene, String project) {
+        ae.setLabel(labelScene, scene);
+        ae.setTooltip(labelScene, project);
+    }
+
+    /** Shows the name of the layout in use. */
+    void showLayout(String name) { ae.setLabel(labelLayoutName, name); }
 }

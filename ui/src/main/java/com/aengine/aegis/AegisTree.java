@@ -85,6 +85,7 @@ public final class AegisTree {
     private int pressed = AegisLayout.NONE;   // holds the capture while the button is down
     private int clicked = AegisLayout.NONE;   // this frame only
     private int focused = AegisLayout.NONE;
+    private boolean focusShown = true;        // false while it is where the pointer put it
 
     private boolean buttonWasDown;
     private boolean wentDown;                 // this frame only: the button went down
@@ -243,6 +244,7 @@ public final class AegisTree {
             boolean blocked = topModal() != AegisLayout.NONE && nodeUnder(root, mouseX, mouseY) == AegisLayout.NONE;
             if (!blocked && (target == AegisLayout.NONE || !keepsFocus[target])) {
                 focused = markedAt(focusable, root, mouseX, mouseY);
+                focusShown = false;
             }
         }
 
@@ -369,6 +371,17 @@ public final class AegisTree {
     public int focused() { return focused; }
 
     /**
+     * Whether the focus is worth a ring: it is once the keyboard moved or used it. Whoever pressed a
+     * button with the pointer knows which one it was, and a ring left on it would only be noise.
+     *
+     * @return whether to draw it
+     */
+    public boolean isFocusShown() { return focusShown; }
+
+    /** Says that the keyboard is being used on what has the focus; see {@link #isFocusShown}. */
+    public void showFocus() { focusShown = true; }
+
+    /**
      * Gives focus to a node, or with {@link AegisLayout#NONE} takes it from everything — what
      * Esc does in a text field. The node is not checked for being focusable: the caller is
      * code, not the user, and is trusted to name one.
@@ -391,6 +404,7 @@ public final class AegisTree {
             node = nextInOrder(root, node);
             if (focusable[node] && !isOutOfReach(node)) {
                 focused = node;
+                focusShown = true;
                 return;
             }
         } while (node != start);
@@ -410,6 +424,7 @@ public final class AegisTree {
             node = previousInOrder(root, node);
             if (focusable[node] && !isOutOfReach(node)) {
                 focused = node;
+                focusShown = true;
                 return;
             }
         } while (node != start);

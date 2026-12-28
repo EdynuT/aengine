@@ -155,7 +155,8 @@ public class Main extends Engine implements EditorActions.Commands {
         // and the language applied. See EditorShell.
         history = new UndoHistory(physicsThread.getSyncLock());
         shell = new com.aengine.editor.gui.EditorShell(getWindow(), this);
-        shell.showProject(activeProjectPath);
+        String scene = RenderMode.active() == RenderMode.MODE_2D ? SCENE_2D : SCENE_3D;
+        shell.showScene(scene.substring(scene.lastIndexOf('/') + 1), activeProjectPath);
 
         scriptSystem = new ScriptSystem();
         
@@ -370,8 +371,9 @@ public class Main extends Engine implements EditorActions.Commands {
         // The interface, drawn by Aegis, with the scene in its viewport; the scene renders at
         // the viewport's size from the next frame, in pixels: the viewport is measured in
         // interface units, which on a screen scaled above 100 % are larger than a pixel.
-        shell.showStats(FPSTracker.getCurrentFPS(), registry.getEntityCount());
         showHierarchy();
+        int selected = EditorState.getSelectedEntity();
+        shell.showStatus(FPSTracker.getCurrentFPS(), hierarchyCount, selected == -1 ? null : nameOf.apply(selected));
         showInspector();
         shell.frame(getWindow().getWidth(), getWindow().getHeight(), sceneTexture);
         applyInspector();

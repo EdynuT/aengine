@@ -4,12 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.aengine.aegis.AegisActions;
 import com.aengine.core.Keys;
-import com.aengine.graphics.GraphicsAPI;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,7 +16,7 @@ import org.junit.jupiter.api.Test;
 class EditorActionsTest {
 
     private final AegisActions actions = new AegisActions();
-    private final Fake editor = new Fake();
+    private final FakeEditor editor = new FakeEditor();
 
     @BeforeEach
     void register() { EditorActions.register(actions, editor, editor); }
@@ -32,6 +30,14 @@ class EditorActionsTest {
         for (String key : texts.keySet()) {
             if (key.startsWith("action.")) assertNotNull(actions.find(key.substring(7)), "there is no action for \"" + key + "\"");
         }
+    }
+
+    /** What the editor's fonts are baked with: Latin-1 and the punctuation of typeset text. */
+    @Test
+    void everyPortugueseLetterIsInTheFonts() throws Exception {
+        String texts = Files.readString(Path.of("src/dist/lang/pt-BR.json"));
+        texts.chars().filter(c -> c > 255 && "–—‘’“”•…€™".indexOf(c) < 0)
+             .forEach(c -> fail("the fonts are baked without \"" + (char) c + "\""));
     }
 
     @Test
@@ -92,40 +98,5 @@ class EditorActionsTest {
     private void press(int key, int mods) {
         assertTrue(actions.key(key, mods, false));
         actions.runAsked();
-    }
-
-    /** An editor that only writes down what it was asked. */
-    private static final class Fake implements EditorActions.Commands, EditorActions.Screen {
-        final List<String> done = new ArrayList<>();
-        boolean playing, paused, undoable, redoable, selected, sceneFocused, scene3D = true;
-
-        @Override public void save()           { done.add("save"); }
-        @Override public void quit()           { done.add("quit"); }
-        @Override public void restart()        { done.add("restart"); }
-        @Override public void undo()           { done.add("undo"); }
-        @Override public void redo()           { done.add("redo"); }
-        @Override public boolean canUndo()     { return undoable; }
-        @Override public boolean canRedo()     { return redoable; }
-        @Override public void delete()         { done.add("delete"); }
-        @Override public void clearSelection() { done.add("clearSelection"); }
-        @Override public boolean hasSelection() { return selected; }
-        @Override public void createCube()     { done.add("cube"); }
-        @Override public void createQuad()     { done.add("quad"); }
-        @Override public boolean is3D()        { return scene3D; }
-        @Override public void play()           { done.add("play"); playing = true; }
-        @Override public void stopPlaying()    { done.add("stop"); playing = false; }
-        @Override public void togglePause()    { paused = !paused; }
-        @Override public boolean isPlaying()   { return playing; }
-        @Override public boolean isPaused()    { return paused; }
-
-        @Override public boolean isSceneFocused()              { return sceneFocused; }
-        @Override public boolean isPanelOpen(String panel)     { return true; }
-        @Override public boolean isPanelClosable(String panel) { return true; }
-        @Override public void togglePanel(String panel)        { done.add(panel); }
-        @Override public void reloadTheme()                    { done.add("reloadTheme"); }
-        @Override public void undoArrangement()                { done.add("undoArrangement"); }
-        @Override public void factoryLook()                    { done.add("factoryLook"); }
-        @Override public GraphicsAPI nextGraphicsApi()         { return GraphicsAPI.OPENGL; }
-        @Override public void useGraphicsApi(GraphicsAPI api)  { done.add(api.name()); }
     }
 }

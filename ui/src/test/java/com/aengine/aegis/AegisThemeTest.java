@@ -39,6 +39,8 @@ class AegisThemeTest {
         float[] panel = s.panelFill, bar = s.barFill;
         readable("a label on a panel", s.labelText, panel);
         readable("a label on a bar", s.labelText, bar);
+        readable("a dim label on a panel", s.labelTextDim, panel);
+        readable("a dim label on a bar", s.labelTextDim, bar);
         readable("a button", s.buttonText, s.buttonFill);
         readable("a button under the pointer", s.buttonText, s.buttonHover);
         readable("a button held", s.buttonText, s.buttonPressed);

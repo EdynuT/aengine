@@ -1,0 +1,40 @@
+package com.aengine.editor;
+
+import com.aengine.graphics.GraphicsAPI;
+import java.util.ArrayList;
+import java.util.List;
+
+/** An editor that only writes down what it was asked. */
+public final class FakeEditor implements EditorActions.Commands, EditorActions.Screen {
+    public final List<String> done = new ArrayList<>();
+    public boolean playing, paused, undoable, redoable, selected, sceneFocused, scene3D = true;
+
+    @Override public void save()           { done.add("save"); }
+    @Override public void quit()           { done.add("quit"); }
+    @Override public void restart()        { done.add("restart"); }
+    @Override public void undo()           { done.add("undo"); }
+    @Override public void redo()           { done.add("redo"); }
+    @Override public boolean canUndo()     { return undoable; }
+    @Override public boolean canRedo()     { return redoable; }
+    @Override public void delete()         { done.add("delete"); }
+    @Override public void clearSelection() { done.add("clearSelection"); }
+    @Override public boolean hasSelection() { return selected; }
+    @Override public void createCube()     { done.add("cube"); }
+    @Override public void createQuad()     { done.add("quad"); }
+    @Override public boolean is3D()        { return scene3D; }
+    @Override public void play()           { done.add("play"); playing = true; }
+    @Override public void stopPlaying()    { done.add("stop"); playing = false; }
+    @Override public void togglePause()    { paused = !paused; }
+    @Override public boolean isPlaying()   { return playing; }
+    @Override public boolean isPaused()    { return paused; }
+
+    @Override public boolean isSceneFocused()              { return sceneFocused; }
+    @Override public boolean isPanelOpen(String panel)     { return true; }
+    @Override public boolean isPanelClosable(String panel) { return true; }
+    @Override public void togglePanel(String panel)        { done.add(panel); }
+    @Override public void reloadTheme()                    { done.add("reloadTheme"); }
+    @Override public void undoArrangement()                { done.add("undoArrangement"); }
+    @Override public void factoryLook()                    { done.add("factoryLook"); }
+    @Override public GraphicsAPI nextGraphicsApi()         { return GraphicsAPI.OPENGL; }
+    @Override public void useGraphicsApi(GraphicsAPI api)  { done.add(api.name()); }
+}

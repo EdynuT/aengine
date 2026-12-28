@@ -4,6 +4,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The engine's console log.
@@ -94,8 +95,18 @@ public class Logger {
     private static final String RESET = "\u001B[0m";
     private static final DateTimeFormatter timeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
 
+    private static final AtomicInteger warnings = new AtomicInteger();
+
+    /**
+     * How many warnings and errors were written since the program started.
+     *
+     * @return the count
+     */
+    public static int warnings() { return warnings.get(); }
+
     private static void log(System sys, Level lvl, Throwable thrown, String msg, Object... args) {
         if (lvl.priority >= sys.currentLevel.priority) {
+            if (lvl.priority >= Level.WARN.priority) warnings.incrementAndGet();
             String timestamp = LocalTime.now().format(timeFormatter);
             String formattedMsg = String.format(msg, args);
             

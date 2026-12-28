@@ -138,6 +138,8 @@ public final class AegisStyle {
 
     /** The label's text. */
     public final float[] labelText          = { 0.894f, 0.898f, 0.902f, 1.000f };
+    /** A label that only accompanies something else; see {@link AegisWidgets#setDim}. */
+    public final float[] labelTextDim = { 0.639f, 0.659f, 0.678f, 1.000f };
     /** Space above and below the text; a checkbox's, by default, so the two line up in a row. */
     public float         labelPaddingY      = 4.0f;
 

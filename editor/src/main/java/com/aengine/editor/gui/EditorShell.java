@@ -48,7 +48,9 @@ public final class EditorShell {
     private final AegisWidgets ae;
 
     private final AegisScreens screens;
-    private final EditorActions.Commands commands;
+    private final MenuBar menus;
+    private final Toolbar toolbar;
+    private final StatusBar status;
     private final LookChooser look;
     private final GraphicsChooser graphics;
 
@@ -73,22 +75,6 @@ public final class EditorShell {
     private int hierarchyChoice = -1;
 
     private final int surfaceScene;
-    private final int toggleSelect, toggleMove, toggleRotate, toggleScale;
-    private final int labelEditing, labelPlaying, labelPaused;
-    private final int labelFpsValue, labelEntitiesValue, labelProject;
-
-    /**
-     * Which theme and which layout are in use, and whose — the user's, the installation's or
-     * the factory's — shown on the status bar, so a copy of the user's hiding the installed
-     * file is never a surprise. The names are code's text; the origins, three translatable
-     * labels each, of which one is shown, as the scene's state is.
-     */
-    private final int labelThemeName, labelLayoutName;
-    private final int[] labelThemeOrigin = new int[3], labelLayoutOrigin = new int[3];
-
-    /** Reused every frame to write the status bar's numbers into: §9, nothing allocated. */
-    private final StringBuilder statusText = new StringBuilder(16);
-
     // This frame's outcome.
     private boolean viewportPressed;
     private float pressNdcX, pressNdcY;
@@ -102,7 +88,6 @@ public final class EditorShell {
      * @param commands what the editor does to the scene when an action asks
      */
     public EditorShell(Window window, EditorActions.Commands commands) {
-        this.commands = commands;
         this.window   = window;
         aegis = new Aegis(MAX_QUADS);
         aegis.bakeFor(window.getContentScale());   // text and icons baked once, for this screen's scale
@@ -131,48 +116,16 @@ public final class EditorShell {
         //    write; what is set here is its inside — padding, gap, alignment. How big it is,
         //    and where, is the layout's.
 
-        look = new LookChooser(aegis, new MenuBar(screens, ae, layout), this::lookChanged);
+        menus   = new MenuBar(screens, ae, layout);
+        toolbar = new Toolbar(screens, ae, layout);
+        status  = new StatusBar(screens, ae, layout, commands);
+        look    = new LookChooser(aegis, menus, this::lookChanged);
 
         // The docks' tabs (4f): a secondary click on one, or Shift+F10 on its bar, offers to
         // close it, as the tabs of Unity's and Godot's docks do. Given to the bars once the
         // screen is built, since the layout makes them.
         menuDock = ae.contextMenu("menuDock");
         menuItemCloseDock = ae.menuItem(menuDock, "menuItemClose", "Close");
-
-        // Toolbar (4b): the tools on the left, Play, Pause and Stop in the middle, as Unity's
-        // and Godot's. Each is an icon alone, so each has a tooltip saying what it does.
-        int toolbar = screens.barPanel("toolbar");
-        layout.setPadding(toolbar, 4.0f);
-        layout.setGap(toolbar, 2.0f);
-        layout.setAlignY(toolbar, AegisLayout.Align.CENTER);
-
-        // The tools: toggle buttons in a group, one pressed at a time — Swing's ButtonGroup.
-        toggleSelect = ae.toggleButton(toolbar, "toggleSelect", "");
-        ae.setIcon(toggleSelect, "toolSelect");
-        ae.setTooltip(toggleSelect, "Select");
-        toggleMove = ae.toggleButton(toolbar, "toggleMove", "");
-        ae.setIcon(toggleMove, "toolMove");
-        ae.setTooltip(toggleMove, "Move");
-        toggleRotate = ae.toggleButton(toolbar, "toggleRotate", "");
-        ae.setIcon(toggleRotate, "toolRotate");
-        ae.setTooltip(toggleRotate, "Rotate");
-        toggleScale = ae.toggleButton(toolbar, "toggleScale", "");
-        ae.setIcon(toggleScale, "toolScale");
-        ae.setTooltip(toggleScale, "Scale");
-        ae.groupToggles(toggleSelect, toggleMove, toggleRotate, toggleScale);
-        ae.setChecked(toggleSelect, true);
-
-        // Play, Pause and Stop. A box that grows on each side keeps them in the middle. The spacers
-        // are named, as boxes are (§7, Conventions), so a layout file can place them.
-        int spaceBefore = layout.box(toolbar);
-        layout.setNodeName(spaceBefore, "boxSpaceBefore");
-        layout.setGrow(spaceBefore, 1.0f);
-        ae.actionToggle(toolbar, "togglePlay",  "play.toggle");
-        ae.actionToggle(toolbar, "togglePause", "play.pause");
-        ae.actionButton(toolbar, "buttonStop",  "play.stop");
-        int spaceAfter = layout.box(toolbar);
-        layout.setNodeName(spaceAfter, "boxSpaceAfter");
-        layout.setGrow(spaceAfter, 1.0f);
 
         // The hierarchy: the scene's entities, in a tree that scrolls when they outgrow it.
         int hierarchy = screens.columnPanel("hierarchy");
@@ -182,58 +135,20 @@ public final class EditorShell {
         screens.setPanelTitle("hierarchy", "Hierarchy");
         treeScene = ae.treeView(hierarchy, "treeScene");
 
-        // The other docks. Empty for now, each showing its title on its tab.
-        emptyDock(screens, "assets",    "Assets");
-        emptyDock(screens, "console",   "Console");
+        // The docks still to be filled, each saying so.
+        emptyDock("assets",  "Assets",  "labelAssetsLater",  "The project's files will be listed here.");
+        emptyDock("console", "Console", "labelConsoleLater", "The log will be shown here. For now it is in the terminal.");
+        screens.retirePanel("output", "the Console will show the whole log");
         inspector = new InspectorPanel(screens, ae, layout, tree);
 
         // Viewport: a surface showing the scene, filling the panel. A press on it focuses it,
         // and while it has focus the camera takes the keys.
         int viewport = screens.columnPanel("viewport");
-        layout.setPadding(viewport, 1.0f);   // the panel's edge stays visible around the scene
+        layout.setPadding(viewport, 1.0f);   // the edge that shows it has the focus stays clear of the scene
         layout.setAlignX(viewport, AegisLayout.Align.STRETCH);
         surfaceScene = ae.surface(viewport, "surfaceScene");
         layout.setGrow(surfaceScene, 1.0f);
-        screens.setPanelTitle("viewport", "Viewport");
-
-        // Status bar (4d): what the scene is doing, the frame rate, how many entities, and the
-        // project. The words are labels of their own, so a locale translates them; the numbers
-        // are set every frame with setLabel, which copies into the label and allocates nothing.
-        // Of the three state words one is shown at a time: the others are hidden.
-        int status = screens.barPanel("status");
-        layout.setPadding(status, 2.0f);
-        layout.setGap(status, 6.0f);
-        layout.setAlignY(status, AegisLayout.Align.CENTER);
-        labelEditing = ae.label(status, "labelEditing", "Editing");
-        labelPlaying = ae.label(status, "labelPlaying", "Playing");
-        labelPaused  = ae.label(status, "labelPaused",  "Paused");
-        ae.separator(status, "separatorState");
-        ae.label(status, "labelFps", "FPS");
-        labelFpsValue = ae.label(status, "labelFpsValue", "0");
-        ae.separator(status, "separatorFps");
-        ae.label(status, "labelEntities", "Entities");
-        labelEntitiesValue = ae.label(status, "labelEntitiesValue", "0");
-        ae.setLabel(labelFpsValue, "0");        // numbers are code's text from the start:
-        ae.setLabel(labelEntitiesValue, "0");   // nothing for a locale to translate
-        int statusSpace = layout.box(status);
-        layout.setNodeName(statusSpace, "boxStatusSpace");
-        layout.setGrow(statusSpace, 1.0f);
-        ae.label(status, "labelTheme", "Theme");
-        labelThemeName = ae.label(status, "labelThemeName", "");
-        labelThemeOrigin[0] = ae.label(status, "labelThemeYours",     "(yours)");
-        labelThemeOrigin[1] = ae.label(status, "labelThemeInstalled", "(installed)");
-        labelThemeOrigin[2] = ae.label(status, "labelThemeFactory",   "(factory)");
-        ae.separator(status, "separatorTheme");
-        ae.label(status, "labelLayout", "Layout");
-        labelLayoutName = ae.label(status, "labelLayoutName", "");
-        labelLayoutOrigin[0] = ae.label(status, "labelLayoutYours",     "(yours)");
-        labelLayoutOrigin[1] = ae.label(status, "labelLayoutInstalled", "(installed)");
-        labelLayoutOrigin[2] = ae.label(status, "labelLayoutFactory",   "(factory)");
-        ae.separator(status, "separatorLayout");
-        labelProject = ae.label(status, "labelProject", "");
-        // Titles for the bars too, shown only when a layout puts them in tabs.
-        screens.setPanelTitle("toolbar", "Toolbar");
-        screens.setPanelTitle("status", "Status bar");
+        screens.setPanelTitle("viewport", "Scene");
 
         look.open();
     }
@@ -253,28 +168,22 @@ public final class EditorShell {
 
     /**
      * After the theme or the layout is applied: the bar of every tabbed pane holding a dock is
-     * given the docks' context menu, and the status bar says which are in use, and whose.
+     * given the docks' context menu, and the menu bar says which layout is in use.
      */
     private void lookChanged() {
         for (String dock : DOCKS) {
             int pane = screens.paneOf(dock);
             if (pane != AegisLayout.NONE) ae.setContextMenu(layout.firstChild(pane), menuDock);
         }
-        ae.setLabel(labelThemeName, look.themeName());
-        ae.setLabel(labelLayoutName, look.layoutName());
-        for (int i = 0; i < 3; i++) {
-            layout.setHidden(labelThemeOrigin[i],  i != look.themeOrigin().ordinal());
-            layout.setHidden(labelLayoutOrigin[i], i != look.layoutOrigin().ordinal());
-        }
+        menus.showLayout(look.layoutName());
     }
 
-    /** A dock's panel with nothing in it yet but its title. */
-    private void emptyDock(AegisScreens screens, String name, String title) {
+    /** A dock's panel with nothing in it yet but a line that says what is to come. */
+    private void emptyDock(String name, String title, String label, String text) {
         int panel = screens.columnPanel(name);
         layout.setPadding(panel, 8.0f);
-        layout.setGap(panel, 6.0f);
-        layout.setAlignX(panel, AegisLayout.Align.STRETCH);
         screens.setPanelTitle(name, title);
+        ae.setDim(ae.label(panel, label, text), true);
     }
 
     /**
@@ -290,7 +199,8 @@ public final class EditorShell {
         viewportWheel = 0.0f;
 
         look.beginFrame();
-        showPlayState();
+        menus.beginFrame();
+        toolbar.beginFrame();
 
         // The interface is laid out in units, the system's scale apart from the framebuffer's
         // pixels, so it is the size the system asks for on a screen at 150 % as at 100 %. The
@@ -438,48 +348,23 @@ public final class EditorShell {
     /** @return the entity chosen in the hierarchy, when {@link #hierarchyChanged()} */
     public int hierarchyChoice() { return hierarchyChoice; }
 
-    /** Shows whether the scene is being edited, plays or is paused. */
-    private void showPlayState() {
-        boolean playing = commands.isPlaying(), paused = commands.isPaused();
-        layout.setHidden(labelEditing, playing);
-        layout.setHidden(labelPlaying, !playing || paused);
-        layout.setHidden(labelPaused,  !paused);
-    }
-
     /**
-     * Shows the frame rate and the entity count on the status bar. Call every frame: nothing
-     * is allocated, and a number that did not change costs a comparison.
+     * Shows the frame rate, the entity count and the selection on the status bar. Call every
+     * frame: nothing is allocated, and what did not change costs a comparison.
      *
      * @param fps      frames per second
      * @param entities how many entities the scene holds
+     * @param selected the selected entity's name, or null when none is
      */
-    public void showStats(int fps, int entities) {
-        statusText.setLength(0);
-        statusText.append(fps);
-        ae.setLabel(labelFpsValue, statusText);
-        statusText.setLength(0);
-        statusText.append(entities);
-        ae.setLabel(labelEntitiesValue, statusText);
-    }
+    public void showStatus(int fps, int entities, String selected) { status.show(fps, entities, selected); }
 
     /**
-     * Shows the project being edited on the status bar.
+     * Shows which scene is being edited, on the menu bar.
      *
-     * @param path the project's directory
+     * @param scene   its file's name
+     * @param project the project's directory
      */
-    public void showProject(String path) { ae.setLabel(labelProject, path); }
-
-    /**
-     * The tool chosen on the toolbar.
-     *
-     * @return {@code "select"}, {@code "move"}, {@code "rotate"} or {@code "scale"}
-     */
-    public String tool() {
-        if (ae.isChecked(toggleMove))   return "move";
-        if (ae.isChecked(toggleRotate)) return "rotate";
-        if (ae.isChecked(toggleScale))  return "scale";
-        return "select";
-    }
+    public void showScene(String scene, String project) { menus.showScene(scene, project); }
 
     /** @return whether the viewport has focus: while it does, the camera takes the keys */
     public boolean viewportFocused() { return tree.focused() == surfaceScene; }

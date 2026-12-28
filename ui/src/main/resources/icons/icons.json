@@ -24,6 +24,9 @@
     "locked":   "U+E10F",
     "settings": "U+E158",
     "undo":     "U+E2A1",
-    "redo":     "U+E2A0"
+    "redo":     "U+E2A0",
+    "cube":     "U+E065",
+    "quad":     "U+E37A",
+    "warning":  "U+E193"
   }
 }
