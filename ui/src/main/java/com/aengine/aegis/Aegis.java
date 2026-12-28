@@ -60,6 +60,9 @@ public final class Aegis {
      */
     private AegisFont font;
 
+    /** What the program can do, by name. */
+    private final AegisActions actions = new AegisActions();
+
     /** The icons widgets draw, or null before loadIcons — step 4b. */
     private AegisIcons icons;
 
@@ -523,6 +526,13 @@ public final class Aegis {
      * @return the screens, the same instance for this object's lifetime
      */
     public AegisScreens screens() { return screens; }
+
+    /**
+     * What the program can do, by name: what menu items, buttons and keys ask for.
+     *
+     * @return the actions, none until the program adds them
+     */
+    public AegisActions actions() { return actions; }
 
     // -----------------------------------------------------------------------------------
     // Escape hatches and lifecycle
