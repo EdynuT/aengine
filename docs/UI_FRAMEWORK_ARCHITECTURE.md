@@ -1724,7 +1724,7 @@ the layout refuses anything else.
 
 | Kind | Prefix | Example | Dressed by |
 |---|---|---|---|
-| Button | `button` | `buttonStop` | `button.*` |
+| Button, or one that opens a menu | `button` | `buttonStop`, `buttonCreate` | `button.*` |
 | Checkbox | `checkbox` | `checkboxSnap` | `checkbox.*` |
 | Label | `label` | `labelName` | `label.*` |
 | Separator | `separator` | `separatorToolbar` | `separator.*` |
@@ -1736,6 +1736,7 @@ the layout refuses anything else.
 | A tab of one | `tab` | `tabEntities` | — |
 | Split pane | `split` | `splitView` | `split.*` |
 | Tree | `tree` | `treeScene` | `tree.*` |
+| Foldout | `section` | `sectionTransform` | `foldout.*` |
 | Combo box | `combo` | `comboShading` | `combo.*` |
 | Menu bar | `menuBar` | `menuBarMain` | `menu.*` |
 | Menu, or a submenu | `menu` | `menuFile`, `menuRecent` | `menu.*` |

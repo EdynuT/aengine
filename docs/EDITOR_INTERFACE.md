@@ -1,9 +1,9 @@
 # The editor's interface
 
-> **Status:** approved. Stage 1 is built: the actions, the keys, the look, and the screen with what
-> the editor had to put in it. The other stages are not.
+> **Status:** approved. Stages 1 and 2 are built: the actions, the keys, the look, the screen, and
+> the Hierarchy and the Inspector with every component. The other stages are not.
 
-The editor has the frame of a game engine and little inside it. The Assets, Console and Output
+Before this plan the editor had the frame of a game engine and little inside it. The Assets, Console and Output
 panels are empty, the Move, Rotate and Scale buttons do nothing, the Inspector shows a name, a
 transform and a colour, and a scene file cannot hold a sound. Saving leaves out every entity that
 has neither a sprite nor a mesh, such as one with only a script. This document is the plan to make it a
@@ -118,8 +118,12 @@ it was asked, and a test in `Main`. It becomes the first line above.
 |---|---|---|
 | `scene.save` | Saves the scene | Ctrl+S |
 | `edit.undo`, `edit.redo` | Undoes, and does again | Ctrl+Z; Ctrl+Y or Ctrl+Shift+Z |
-| `edit.delete` | Deletes the selected entity | Delete |
+| `edit.rename` | Renames the selected entity, in the Hierarchy | F2 |
+| `edit.duplicate` | Copies the selected entity, with what is inside it | Ctrl+D |
+| `edit.delete` | Deletes the selected entity, with what is inside it | Delete |
+| `edit.takeOut` | Takes the selected entity out of the one it is inside | |
 | `edit.clearSelection` | Selects nothing | Esc |
+| `create.empty`, `create.child` | Creates an empty entity: in the scene, or inside the selected one | |
 | `create.cube`, `create.quad` | Creates an entity | |
 | `play.toggle` | Plays the scene, and stops it | F5 |
 | `play.pause`, `play.stop` | Pauses while playing; puts the scene back as it was | |
@@ -162,8 +166,52 @@ Stage 2 brings the component registry over from `feature/editor-panels`: each co
 once, and the scene files and the Inspector both read that description. It is what stops a save from
 losing what the serializer does not know.
 
+An entity can be inside another and move with it, as in all three engines: its transform is relative
+to its parent, and the scene file writes it inside its parent.
+
 Snapping, the axes and the grid button come with stage 3: until then the toolbar does not show them,
 rather than show buttons that do nothing.
+
+## Components and the scene file
+
+A component is described once, in its own class. The scene files and the Inspector both follow that
+description, so a new one needs no code in either:
+
+1. A class with a public constructor without arguments, and `@Editable(label = "…")` on each public
+   field the user sets: a number, a whole number, a yes or no, a text, an enum, a `Vector3f`, or a
+   `Vector4f` for a colour. `min`, `max`, `oneOf`, `angle` and `key`, the name in the file, are optional.
+2. One line: `ComponentRegistry.engine().register(TheComponent.class, null)`, before the editor's
+   screen is made. In place of `null` goes what to do when a value changes, such as loading a file again.
+
+A scene, in `assets/data/scenes/`:
+
+```json
+{
+  "name": "Garage",
+  "entities": [
+    {
+      "components": {
+        "NameComponent":      { "name": "Car" },
+        "TransformComponent": { "position": [0, 0, -3], "rotation": [0, 25, 0], "scale": [1, 1, 1] },
+        "RigidbodyComponent": { "mass": 900 }
+      },
+      "children": [
+        { "prefab": "assets://data/prefabs/wheel.json" }
+      ]
+    }
+  ]
+}
+```
+
+- **`components`:** each by its class's name, and only the fields that differ from what the component
+  starts with need be there. With `prefab`, they go over the prefab's.
+- **`children`:** the entities inside this one, up to 64 deep. Their transforms are relative to it.
+  Prefabs may have them too.
+- **What the engine does not know** — a component of a plugin that is not installed, a field misspelt,
+  any other key — is warned about, named in the Inspector, and written back as it was.
+- **A scene that cannot be read** is not loaded in part. Saving over it first copies it to
+  `<name>.unreadable`.
+- **Scenes of v0.17 and before** open as they are. Entities without a name are called `Entity #n`.
 
 ## What was considered
 
@@ -179,8 +227,6 @@ font weight, thumbnails, handles over the scene), and it already does what is ha
 
 ## Open, to be decided at its stage
 
-- **2:** whether an entity can be inside another and move with it, as in all three engines, or only
-  be kept in folders. The first touches transforms, physics and the scene file.
 - **3:** switching between 2D and 3D, which today is chosen as the editor starts.
 - **4:** which model and sound files can be brought in.
 - **7:** how far a jar is trusted. See *plugins* in

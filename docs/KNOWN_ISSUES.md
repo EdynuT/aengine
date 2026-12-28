@@ -31,6 +31,10 @@ not been reproduced in the running editor.
 | 19 | Low (latent) | UI | A clip pushed past 32 levels unbalances the clip stack | **Fixed** |
 | 20 | Low | UI | On Windows, AltGr shortcuts can fire Ctrl shortcuts in text fields | **Fixed** |
 | 21 | Medium | Graphics | See-through sprites hide what is behind them in 3D scenes | Open, fixed in 2D |
+| 22 | High | Editor / serialization | Saving loses the entities and components the editor does not draw | **Fixed** |
+| 23 | High | Editor / serialization | Saving over a scene that did not load erases it | **Fixed** |
+| 24 | Medium | Editor | Stop clears the undo history | **Fixed** |
+| 25 | Low | Editor | A turned sprite is picked as if it were not turned | **Fixed** |
 
 ---
 
@@ -447,3 +451,54 @@ pixels whose alpha is almost 0 already gives cut-out images, such as a tree, wit
 **Fixed in 2D:** `Renderer2D` blends in scenes started with its own `beginScene`, and blending
 keeps the image opaque where it was, on both backends. Guarded by the `blended` scene of
 `./gradlew :core:compareBackends`, which needs a GPU.
+
+---
+
+## 22. Saving loses the entities and components the editor does not draw
+
+**Where:** `SceneSerializer` in `editor/src/main/java/com/aengine/editor/SceneSerializer.java`.
+
+**What happened:** only entities with a sprite or a mesh were written, and of those only the
+components the serializer named. Sounds were never written, nor was anything it did not recognise.
+
+**Effect:** opening a scene and saving it dropped every entity with only a script or a collider.
+
+**Fixed:** every entity is written, and each component by what `ComponentRegistry` says of it. What
+the engine does not know is kept in `UnknownComponents` and written back. Covered by
+`SceneRoundTripTest` and `SceneFileTest` (editor).
+
+---
+
+## 23. Saving over a scene that did not load erases it
+
+**Where:** `SceneLoader.load` in core and `SceneSerializer` in editor.
+
+**What happened:** a scene with a JSON error opened empty, or with the entities before the error,
+and the next save wrote that over the file.
+
+**Fixed:** a scene loads whole or not at all, saving over one that did not load first copies it to
+`<name>.unreadable`, and a save is written to a file beside it and then moved into place. Covered by
+`SceneFileTest` (editor).
+
+---
+
+## 24. Stop clears the undo history
+
+**Where:** `Main` in `editor/src/main/java/com/aengine/Main.java`.
+
+**What happened:** Play wrote the scene as text and Stop read it back, which gave the entities new
+IDs, so the history could no longer refer to them and was cleared.
+
+**Fixed:** `SceneSnapshot` puts the entities back under the IDs they had. The history and the
+selection outlive Play. Covered by `SceneSnapshotTest` (editor).
+
+---
+
+## 25. A turned sprite is picked as if it were not turned
+
+**Where:** `Picking` in `core/src/main/java/com/aengine/graphics/Picking.java`.
+
+**What happened:** the pointer was tested against the sprite's box before its rotation.
+
+**Fixed:** `Picking.isInQuad` tests it against the quad as it is drawn, turned and inside another
+entity or not. Covered by `PickingTest` (core).

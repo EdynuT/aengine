@@ -255,3 +255,30 @@ editor's own layout cannot be rewritten by a file, which here it can. Worth taki
 - Whether a layout and its jar travel together, in one folder, or apart.
 - What of the engine a plugin may call, which has to stay stable between versions.
 - A visual editor of layouts, so that nobody has to write JSON by hand.
+
+---
+
+## 7. Parameters a script declares
+
+A script used by two entities cannot behave differently in each without a copy of it.
+
+**Decided:** the script declares its parameters, with their types and what they start with, in a
+table at the top of the Lua file: `params = { health = 100, debris = "stone_chunks" }`. The Inspector
+shows them under the script, and the scene holds only those that were changed. A free list of names
+and values, typed in the scene, was weighed and refused: a name misspelt would do nothing and say
+nothing.
+
+**Open:** what happens to a value whose parameter the script no longer has; reading the table
+without running the script; the same for scripts in other languages.
+
+---
+
+## 8. Keeping what was changed while playing
+
+While the game plays the Inspector can be used to try values, and Stop puts the scene back as it was.
+
+**Decided:** on Stop the editor asks whether to keep what was changed in the Inspector, as one step
+Undo takes back. Unity drops it without a word.
+
+**Open:** what to do with a value both the user and the game changed. Only the user's own changes are
+to be offered, never where physics left things.

@@ -389,6 +389,7 @@ One-line fields and multi-line boxes alike.
 | `field.fill.hover` | colour | `#1D2021` | Background under the pointer |
 | `field.border` | colour | `@global.border` | Outline |
 | `field.border.focused` | colour | `@global.accent` | Outline while typing in it; it stands for the focus ring |
+| `field.border.invalid` | colour | `#E2574C` | Outline of a field whose text is no good, such as a file that is not there |
 | `field.text` | colour | `@global.text` | Text |
 | `field.placeholder` | colour | `@global.text.dim` | The hint shown while empty |
 | `field.caret` | colour | `@global.text` | The blinking cursor |
@@ -443,9 +444,21 @@ A list with levels that open and close, as the hierarchy's will be.
 | `tree.fill.selected` | colour | `@global.selected` | Behind the selected item |
 | `tree.fill.hover` | colour | `#383C3E80` | Behind the item under the pointer |
 | `tree.arrow` | colour | `@global.text.dim` | The open/close arrows |
+| `tree.drop` | colour | `@global.accent` | Outline of where a dragged item would go |
 | `tree.indent` | size | `16` | Indent of each level; also the arrow's room |
 | `tree.padding.x` | size | `4` | Space left of the items |
 | `tree.padding.y` | size | `3` | Space above and below each item |
+
+### Foldout (`foldout`)
+A title that shows and hides what is under it, as each component's in the inspector. Its widgets are
+named `section…`.
+
+| Property | Type | Default | What it is |
+|---|---|---|---|
+| `foldout.fill` | colour | `@global.surface.raised` | Behind the title |
+| `foldout.fill.hover` | colour | `@global.surface.hover` | Behind it, under the pointer |
+| `foldout.text` | colour | `@global.text` | The title and its arrow |
+| `foldout.padding.y` | size | `4` | Space above and below the title |
 
 ### Tabs (`tabs`)
 The bar of a tabbed pane: the docks' title bars, and tabbed panes inside panels.
@@ -616,8 +629,8 @@ a rule reaches nothing.
 |---|---|---|---|---|
 | Menu bar title | File, Edit, Create, View | `menu` | `menu.menuBarMain.menuFile` | `"menu.menuBarMain.menuFile.text"` |
 | File menu | Save scene, Quit | `menu` | `menuFile.menuItemSaveScene`, `menuFile.menuItemQuit` | `"menuFile.menuItemQuit.text"` |
-| Edit menu | Undo, Redo, Delete | `menu` | `menuEdit.menuItemUndo`, `…menuItemRedo`, `…menuItemDelete` | |
-| Create menu | Cube, Quad | `menu` | `menuCreate.menuItemCreateCube`, `…menuItemCreateQuad` | |
+| Edit menu | Undo, Redo, Rename, Duplicate, Take out, Delete | `menu` | `menuEdit.menuItemUndo`, `…menuItemRedo`, `…menuItemRename`, `…menuItemDuplicate`, `…menuItemTakeOut`, `…menuItemDelete` | |
+| Create menu | Empty, Empty inside the selected, Cube, Quad | `menu` | `menuCreate.menuItemCreateEmpty`, `…menuItemCreateChild`, `…menuItemCreateCube`, `…menuItemCreateQuad` | |
 | View menu | Hierarchy … Console, Undo my changes to this layout, Factory theme and layout, Graphics API | `menu` | `menuView.menuItemHierarchy`, `…Assets`, `…Inspector`, `…Console`, `menuView.menuItemRestoreLayout`, `menuView.menuItemFactoryLook`, `menuView.menuGraphics`; inside the last, `menuGraphics.menuItemGraphicsNext` (the heading), `…OpenGL` and `…Vulkan` | |
 | View › Theme, View › Layout | The submenus' items, and the lists in them | `menu` | `menuView.menuTheme`, `menuView.menuLayout`; inside, `menuTheme.menuItemThemesYours`, `…Installed` (the headings) and `menuTheme.menuItemTheme1`, `…2`, … in list order; the same under `menuLayout` | |
 | Dock tabs' context menu | Close | `menu` | `menuDock.menuItemClose` | |
@@ -626,6 +639,13 @@ a rule reaches nothing.
 | Toolbar | Play, Pause | `toggle` | `toolbar.togglePlay`, `toolbar.togglePause` | `"toolbar.togglePlay.fill.selected": "#2E7D32"` |
 | Toolbar | Two separators | `separator` | `toolbar.separatorSave`, `toolbar.separatorHistory` | |
 | Assets, Console | The line that says what is to come | `label` | `assets.labelAssetsLater`, `console.labelConsoleLater` | |
+| Hierarchy | Create an entity | `button` | `hierarchy.buttonCreate`; its menu is `menuCreateEntity` | |
+| Hierarchy | The filter | `field` | `hierarchy.fieldFilter` | |
+| Hierarchy | The entities | `tree` | `hierarchy.treeScene`; an entity's own menu is `menuEntity` | `"hierarchy.treeScene.indent": "20"` |
+| Inspector | The name | `label`, `field` | `inspector.labelName`, `inspector.fieldName` | |
+| Inspector | A component's title and its menu | `foldout`, `button` | `inspector.section<Component>`, `inspector.button<Component>More`, without the word *Component*: `inspector.sectionTransform`. The menu is `menuComponent`, the same for all | `"inspector.sectionTransform.text": "@global.accent"` |
+| Inspector | A component's fields | by the kind of value | `inspector.<prefix><Component><Field>`, the field as the scene file calls it: `inspector.spinnerRigidbodyMass`, `inspector.checkboxColliderIsTrigger`, `inspector.comboColliderType`, `inspector.fieldSpriteTexture`; with `X`, `Y`, `Z` after a vector's and `R`, `G`, `B`, `A` after a colour's. Its label is `inspector.label<Component><Field>` | `"inspector.sliderMeshColorR.fill": "#E57373"` |
+| Inspector | Add component | `button` | `inspector.buttonAddComponent`; its menu is `menuAddComponent` | |
 | Viewport | The scene | `surface` | `viewport.surfaceScene` | `"viewport.surfaceScene.border.focused": "#FFFFFF"` |
 | Status bar | Editing, Playing, Paused | `label` | `status.labelEditing`, `…labelPlaying`, `…labelPaused` | `"status.labelPlaying.text": "@global.accent"` |
 | Status bar | Entities, the selection, warnings, the graphics API, FPS | `label` | `status.labelEntities`, `…labelEntitiesValue`, `…labelSelected`, `…labelSelectedName`, `…labelWarnings`, `…labelWarningsValue`, `…labelGraphicsApi`, `…labelFps`, `…labelFpsValue` | `"status.label.text.dim": "@global.text"` |
