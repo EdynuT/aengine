@@ -64,6 +64,8 @@ class AegisThemeTest {
         readable("a tree's item", s.treeText, panel);
         readable("a tree's item under the pointer", s.treeText, over(s.treeHover, panel));
         readable("a tree's selected item", s.treeTextSelected, over(s.treeSelected, panel));
+        readable("a foldout's title", s.foldoutText, over(s.foldoutFill, panel));
+        readable("a foldout's title under the pointer", s.foldoutText, over(s.foldoutHover, panel));
         readable("a combo box", s.comboText, s.comboFill);
         readable("a combo box's list", s.comboText, s.overlayFill);
         readable("a combo box's item pointed at", s.comboHighlightText, s.comboHighlight);

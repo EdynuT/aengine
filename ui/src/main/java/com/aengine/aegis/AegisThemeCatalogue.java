@@ -244,6 +244,7 @@ public final class AegisThemeCatalogue {
         colour("tree.fill.selected", "@global.selected",             s -> s.treeSelected);
         colour("tree.fill.hover",    "#383C3E80",             s -> s.treeHover);
         colour("tree.arrow",         "@global.text.dim",      s -> s.treeArrow);
+        colour("tree.drop",           "@global.accent",         s -> s.treeDrop);
         size  ("tree.indent",        "16", (s, v) -> s.treeIndent = v);   // each level; also the arrow's room
         size  ("tree.padding.x",     "4",  (s, v) -> s.treePaddingX = v);
         size  ("tree.padding.y",     "3",  (s, v) -> s.treePaddingY = v);
@@ -303,6 +304,11 @@ public final class AegisThemeCatalogue {
         size  ("scrollbar.width", "4", (s, v) -> s.scrollbarWidth = v);
 
         // ── Toggle button — step 4b. Its text colour also draws its icon.
+        colour("foldout.fill",        "@global.surface.raised", s -> s.foldoutFill);
+        colour("foldout.fill.hover",  "@global.surface.hover",  s -> s.foldoutHover);
+        colour("foldout.text",        "@global.text",           s -> s.foldoutText);
+        size  ("foldout.padding.y",   "4",                      (s, v) -> s.foldoutPaddingY = v);
+
         colour("toggle.fill",                "#00000000",        s -> s.toggleFill);
         colour("toggle.fill.hover",          "@global.surface.hover",  s -> s.toggleHover);
         colour("toggle.fill.selected",       "@global.accent", s -> s.toggleSelected);

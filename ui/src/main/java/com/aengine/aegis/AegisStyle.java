@@ -227,6 +227,8 @@ public final class AegisStyle {
     public final float[] treeHover        = { 0.220f, 0.235f, 0.243f, 0.502f };
     /** The arrow that opens and closes an item. */
     public final float[] treeArrow        = { 0.639f, 0.659f, 0.678f, 1.000f };
+    /** The outline of the item another would be dropped on. */
+    public final float[] treeDrop = { 0.941f, 0.651f, 0.235f, 1.000f };
     /** How far each level is set in from the one above; also the room the arrow takes. */
     public float         treeIndent       = 16.0f;
     /** Space left of the first level and right of the longest text. */
@@ -335,6 +337,15 @@ public final class AegisStyle {
     public float         scrollbarWidth     = 4.0f;
 
     // Toggle button — step 4b.
+    /** A foldout's title bar. */
+    public final float[] foldoutFill = { 0.192f, 0.204f, 0.216f, 1.000f };
+    /** The same, under the pointer. */
+    public final float[] foldoutHover = { 0.220f, 0.235f, 0.243f, 1.000f };
+    /** Its text and its arrow. */
+    public final float[] foldoutText = { 0.894f, 0.898f, 0.902f, 1.000f };
+    /** Space above and below its text. */
+    public float foldoutPaddingY = 4.0f;
+
     /** At rest, released. */
     public final float[] toggleFill          = { 0.000f, 0.000f, 0.000f, 0.000f };
     /** Released, under the pointer. */
