@@ -52,6 +52,7 @@ public final class EditorShell {
     private final StatusBar status;
     private final LookChooser look;
     private final GraphicsChooser graphics;
+    private final QuitDialog quit;
 
     /** The panels the View menu closes and opens. */
     private static final List<String> DOCKS = List.of("hierarchy", "assets", "inspector", "console");
@@ -98,6 +99,7 @@ public final class EditorShell {
         // ── What the editor can do, before the menus and buttons that ask for it; then the keys the
         //    user chose for it, in editor.json.
         graphics = new GraphicsChooser(ae, layout, () -> aegis.actions().ask(aegis.actions().find("editor.restart")));
+        quit = new QuitDialog(ae, layout, commands);
         EditorActions.register(aegis.actions(), commands, new Screen());
         for (String wrong : aegis.actions().setShortcuts(ShellFiles.readShortcuts())) {
             Logger.warn(Logger.System.UI, "%s: %s", ShellFiles.settingsFile(), wrong);
@@ -240,6 +242,7 @@ public final class EditorShell {
         inspector.readChanges();
         hierarchy.readChanges();
         graphics.update();
+        quit.update();
 
         // A dock's tab: Close is offered for a dock the View menu can open again — not for the
         // viewport, which can share a pane with them.
@@ -280,6 +283,9 @@ public final class EditorShell {
         if (!screens.isPanelOpen("hierarchy")) look.setPanelOpen("hierarchy", true);
         hierarchy.rename(entity);
     }
+
+    /** Asks whether to save before closing. */
+    public void askToQuit() { quit.ask(); }
 
     /** @return the inspector, to give the selected entity before {@link #frame} and have apply what the user changed after it */
     public InspectorPanel inspector() { return inspector; }

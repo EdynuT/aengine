@@ -214,6 +214,18 @@ public class Window {
     }
 
     /**
+     * Tells whether the user asked to close the window since the last call, and forgets it:
+     * whoever asks decides whether to close.
+     *
+     * @return {@code true} once for each request
+     */
+    public boolean takeCloseRequest() {
+        if (!glfwWindowShouldClose(handle)) return false;   // nobody asked
+        glfwSetWindowShouldClose(handle, false);            // forget it, so it is told once
+        return true;
+    }
+
+    /**
      * The text on the system clipboard, or an empty string when it holds no text.
      *
      * <p>Allocates the {@code String} GLFW hands back, so it belongs on a paste, not in every

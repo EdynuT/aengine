@@ -10,7 +10,9 @@ public final class FakeEditor implements EditorActions.Commands, EditorActions.S
     public boolean playing, paused, undoable, redoable, selected, inside, sceneFocused, scene3D = true;
 
     @Override public void save()           { done.add("save"); }
+    @Override public void saveAndQuit()    { done.add("saveAndQuit"); }
     @Override public void quit()           { done.add("quit"); }
+    @Override public void quitNow()        { done.add("quitNow"); }
     @Override public void restart()        { done.add("restart"); }
     @Override public void undo()           { done.add("undo"); }
     @Override public void redo()           { done.add("redo"); }

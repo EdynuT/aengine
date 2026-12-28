@@ -101,6 +101,8 @@ public class Main extends Engine implements EditorActions.Commands {
     private final Matrix4f place = new Matrix4f();
     private final Vector3f dragPlace = new Vector3f();
     private UndoHistory history;
+    /** What {@link UndoHistory#changes} was when the scene was last saved, or opened. */
+    private int savedAt;
     private float dragLastX, dragLastY;   // where the pointer was last frame, while dragging
     private int lastWindowWidth = -1;
     private int lastWindowHeight = -1;
@@ -110,6 +112,8 @@ public class Main extends Engine implements EditorActions.Commands {
     private static final Vector3f GROUND_POSITION = new Vector3f(0.0f, -1.5f, 0.0f); 
     private static final Vector3f GROUND_SIZE = new Vector3f(1024.0f, 1.0f, 1024.0f);
     private static final Vector4f GROUND_COLOR = new Vector4f(0.50f, 0.50f, 0.50f, 1.0f); // Light Gray Floor
+    /** The project opened when none is given, in the user's home. */
+    private static final String DEFAULT_PROJECT = "DefaultProject";
 
     // Shared execution state capturing target path sent from external process host
     private static String activeProjectPath;
@@ -125,14 +129,14 @@ public class Main extends Engine implements EditorActions.Commands {
 
         // Resolve active directory or deploy development workspace bootstrap
         if (activeProjectPath == null || activeProjectPath.trim().isEmpty()) {
-            activeProjectPath = System.getProperty("user.home") + File.separator + "AeternumSandbox";
+            activeProjectPath = System.getProperty("user.home") + File.separator + DEFAULT_PROJECT;
         }
 
         try {
             java.io.File projectDir = new java.io.File(activeProjectPath);
             if (!projectDir.exists() || !projectDir.isDirectory()) {
                 Logger.warn(Logger.System.CORE, "Target workspace not found. Deploying Project Wizard Bootstrap at: " + activeProjectPath);
-                ProjectWizard.createProject(System.getProperty("user.home"), "AeternumSandbox");
+                ProjectWizard.createProject(projectDir.getAbsoluteFile().getParent(), projectDir.getName());
             }
             
             FileSystem.mountProject(activeProjectPath);
@@ -380,6 +384,9 @@ public class Main extends Engine implements EditorActions.Commands {
 
         if (shell != null) shell.cleanup();
     }
+
+    @Override
+    protected void onCloseRequested() { quit(); }
 
     @Override
     protected void onDrawInterface(int sceneTexture) {
@@ -656,7 +663,17 @@ public class Main extends Engine implements EditorActions.Commands {
     }
 
     @Override public void save()            { saveCurrentScene(); }
-    @Override public void quit()            { stop(); }
+    @Override
+    public void saveAndQuit() {
+        if (currentState == EngineState.PLAY) stopPlaying();   // the scene as edited, not as it plays
+        if (saveCurrentScene()) stop();                        // could not be saved: the editor stays open
+    }
+    @Override
+    public void quit() {
+        if (history.changes() == savedAt) stop();   // nothing to lose
+        else shell.askToQuit();
+    }
+    @Override public void quitNow()         { stop(); }
     @Override public void undo()            { history.undo(); }
     @Override public void redo()            { history.redo(); }
     @Override public boolean canUndo()      { return history.canUndo(); }
@@ -680,7 +697,9 @@ public class Main extends Engine implements EditorActions.Commands {
     /** @return whether it was written */
     private boolean saveCurrentScene() {
         String scenePath = (RenderMode.active() == RenderMode.MODE_2D) ? SCENE_2D : SCENE_3D;
-        return SceneSerializer.save(registry, scenePath, "Edited Scene");
+        boolean saved = SceneSerializer.save(registry, scenePath, "Edited Scene");
+        if (saved) savedAt = history.changes();
+        return saved;
     }
 
     /** What {@link #create} makes. */
@@ -819,12 +838,7 @@ public class Main extends Engine implements EditorActions.Commands {
         if (api != null) RenderContext.setAPI(api);
 
         if (activeProjectPath == null) {
-            String os = System.getProperty("os.name").toLowerCase();
-            if (os.contains("win")) {
-                activeProjectPath = System.getProperty("user.home") + "\\AeternumSandbox";
-            } else {
-                activeProjectPath = System.getProperty("user.home") + "/AeternumSandbox";
-            }
+            activeProjectPath = System.getProperty("user.home") + File.separator + DEFAULT_PROJECT;
             Logger.warn(Logger.System.CORE, "No host initialization parameters detected. Binding fallback workspace: " + activeProjectPath);
         }
 

@@ -159,7 +159,7 @@ public abstract class Engine {
         
         Logger.info(Logger.System.CORE, "Engine main loop engaged. Systems initialized successfully.");
 
-        while (running && !window.shouldClose()) {
+        while (running) {
             long now = System.nanoTime();
             float deltaTime = (now - lastTime) / 1_000_000_000.0f;
             lastTime = now;
@@ -172,6 +172,8 @@ public abstract class Engine {
 
             Input.poll();     // empties last frame's event queue, then collects this frame's
             Input.update();
+            
+            if (window.takeCloseRequest()) onCloseRequested();
 
             int vpW = sceneWidth;
             int vpH = sceneHeight;
@@ -291,6 +293,9 @@ public abstract class Engine {
      * @param sceneTexture the backend's texture handle of the rendered scene FrameBuffer
      */
     protected void onDrawInterface(int sceneTexture) {}
+
+    /** The user asked to close the window. Closes it, unless the program does something else. */
+    protected void onCloseRequested() { stop(); }
 
     /**
      * Called once when the loop ends, before the FrameBuffer and the window are released. Free what {@link #onInit()} created.
