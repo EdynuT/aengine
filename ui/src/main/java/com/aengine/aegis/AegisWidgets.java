@@ -260,6 +260,9 @@ public final class AegisWidgets {
     /** The icon each button, toggle or label shows before its text — an index of the icon set — or AegisIcons.NONE. */
     private final int[] icon;
 
+    /** The action a widget belongs to, and takes its text, its state and what it does from; {@code null} for its own. */
+    private final AegisActions.Action[] actionOf;
+
     /** The group a toggle belongs to, of which one at most is pressed; 0 for none. */
     private final int[] toggleGroup;
     private int lastToggleGroup;
@@ -541,6 +544,7 @@ public final class AegisWidgets {
         this.defaultButton   = new int[capacity];
         this.surfaceTexture    = new int[capacity];
         this.icon              = new int[capacity];
+        this.actionOf          = new AegisActions.Action[capacity];
         Arrays.fill(this.icon, AegisIcons.NONE);
         this.toggleGroup       = new int[capacity];
         this.disabled          = new boolean[capacity];
@@ -680,6 +684,10 @@ public final class AegisWidgets {
      */
     public void applyLocale(AegisLocale locale) {
         locale.beginApplying();
+        for (AegisActions.Action action : aegis.actions().all()) {
+            action.show(locale.text(AegisLocale.ACTION + "." + action.name(), action.english()));
+        }
+        refreshActions();
         int nodes = layout.nodeCount();
         for (int node = 0; node < nodes; node++) {
             if (kind[node] == TABBED_PANE) {   // its tabs carry their own keys: a layout's pane has no address
@@ -4140,6 +4148,14 @@ public final class AegisWidgets {
      * @param root the tree whose widgets receive this frame's input; Tab moves focus within it
      */
     public void update(int root) {
+        refreshActions();
+        updateWidgets(root);
+        // One widget at most acted in the frame: a button or an item was activated, a toggle changed.
+        int acted = activated != AegisLayout.NONE ? activated : changed;
+        if (acted != AegisLayout.NONE && actionOf[acted] != null) aegis.actions().ask(actionOf[acted]);
+    }
+
+    private void updateWidgets(int root) {
         lastRoot = root;
         dismissPopups();
         activated = AegisLayout.NONE;
@@ -5752,6 +5768,7 @@ public final class AegisWidgets {
         surfaceTexture[n] = 0;
         surfaceUpsideDown[n] = false;
         icon[n] = AegisIcons.NONE;
+        actionOf[n] = null;
         toggleGroup[n] = 0;
         disabled[n] = false;
         titleMenu[n] = 0;
@@ -6008,6 +6025,88 @@ public final class AegisWidgets {
         fitToContent(node);
         return node;
     }
+
+    // ── Widgets that belong to an action ─────────────────────────────────────────────
+
+    /**
+     * Makes a button for an action: its icon, or its text if it has none. The text, the shortcut
+     * and whether it can be used follow the action, and clicking it asks for the action.
+     *
+     * @param parent the container to put it in
+     * @param name   its name, {@code buttonSave}, by which layouts and themes know it
+     * @param action the action's name, {@code scene.save}
+     * @return the button
+     * @throws IllegalArgumentException if there is no such action
+     */
+    public int actionButton(int parent, String name, String action) {
+        return belongs(button(parent, name, ""), actionNamed(action));
+    }
+
+    /**
+     * Makes a toggle button for an action that is on or off. It is pressed while the action is on,
+     * whatever was clicked.
+     *
+     * @param parent the container to put it in
+     * @param name   its name, {@code toggleGrid}
+     * @param action the action's name, {@code view.grid}
+     * @return the toggle button
+     * @throws IllegalArgumentException if there is no such action, or it is not one that is on or off
+     */
+    public int actionToggle(int parent, String name, String action) {
+        AegisActions.Action found = actionNamed(action);
+        if (!found.isCheckable()) throw new IllegalArgumentException("\"" + action + "\" is not on or off, so it has no toggle button.");
+        return belongs(toggleButton(parent, name, ""), found);
+    }
+
+    /**
+     * Makes a menu item for an action: its text, its shortcut, and a tick if it is on or off.
+     *
+     * @param menu   the menu to add it to
+     * @param name   its name, {@code menuItemSave}
+     * @param action the action's name, {@code scene.save}
+     * @return the item
+     * @throws IllegalArgumentException if there is no such action
+     */
+    public int actionItem(int menu, String name, String action) {
+        AegisActions.Action found = actionNamed(action);
+        return belongs(found.isCheckable() ? menuCheckItem(menu, name, "") : menuItem(menu, name, ""), found);
+    }
+
+    private AegisActions.Action actionNamed(String name) {
+        AegisActions.Action found = aegis.actions().find(name);
+        if (found == null) throw new IllegalArgumentException("There is no action \"" + name + "\".");
+        return found;
+    }
+
+    private int belongs(int node, AegisActions.Action action) {
+        actionOf[node] = action;
+        if (action.icon() != null && kind[node] != MENU_ITEM) setIcon(node, action.icon());
+        labelEnglish[node] = null;   // the action's text is translated, once for all its widgets
+        refreshAction(node, action);
+        return node;
+    }
+
+    /** Has every widget of an action show it as it is now. */
+    private void refreshActions() {
+        int nodes = layout.nodeCount();
+        for (int node = 0; node < nodes; node++) if (actionOf[node] != null) refreshAction(node, actionOf[node]);
+    }
+
+    private void refreshAction(int node, AegisActions.Action action) {
+        boolean item = kind[node] == MENU_ITEM, iconOnly = !item && icon[node] != AegisIcons.NONE;
+        String text = iconOnly ? "" : action.text(), shortcut = item ? action.shortcutText() : null;
+        if (label[node] != text || itemShortcut[node] != shortcut) {   // the same strings, unless one was changed
+            label[node]        = text;
+            itemShortcut[node] = shortcut;
+            fitToContent(node);
+        }
+        if (!item) tooltip[node] = iconOnly || action.shortcutText() != null ? action.tooltip() : null;
+        checked[node] = action.isChecked();
+        setEnabled(node, action.isEnabled());
+    }
+
+    /** The shortcut a menu item shows, for a test. */
+    String shownShortcut(int item) { return itemShortcut[item]; }
 
     /**
      * Makes toggle buttons a group, of which one at most is pressed — Swing's
