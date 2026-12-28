@@ -108,13 +108,17 @@ public final class Registry {
     /**
      * Destroys an entity: removes its components from every pool and queues its ID for reuse.
      *
+     * <p>What is inside it goes with it (see {@link EntityTree}).</p>
+     *
      * <p>An ID that is not alive (never created, or already destroyed) is ignored, so a
      * repeated destroy cannot queue the same ID twice for reuse.</p>
      *
      * @param entity the entity to destroy
      */
     public void destroyEntity(int entity) {
-        if (!activeEntities.remove(Integer.valueOf(entity))) return;
+        if (!activeEntities.contains(entity)) return;
+        destroyInside(entity);
+        activeEntities.remove(Integer.valueOf(entity));
         Logger.debug(Logger.System.CORE, "Initiating global teardown sequence for Entity ID: %d", entity);
         freeEntities.add(entity);
 
@@ -315,12 +319,22 @@ public final class Registry {
             // Preserve the editor camera
             if (!hasComponent(entity, com.aengine.ecs.components.CameraComponent.class)) {
                 toDestroy.add(entity);
+            } else {
+                removeComponent(entity, ParentComponent.class);   // or it would go with its parent
             }
         }
         
         for (int entity : toDestroy) {
             destroyEntity(entity);
         }
+    }
+
+    private void destroyInside(int entity) {
+        ComponentPool<ParentComponent> pool = getPool(ParentComponent.class);
+        if (pool == null || pool.size() == 0) return;
+        FastEntityView children = new FastEntityView();
+        EntityTree.childrenOf(this, entity, children);
+        for (int i = 0; i < children.size(); i++) destroyEntity(children.get(i));
     }
 
     /**

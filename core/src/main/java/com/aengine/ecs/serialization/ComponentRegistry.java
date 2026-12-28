@@ -193,13 +193,13 @@ public final class ComponentRegistry {
     }
 
     /** What an entity keeps for the file, made when it is first needed. */
-    private static JsonObject keep(Registry registry, int entity) {
+    static UnknownComponents keep(Registry registry, int entity) {
         UnknownComponents unknown = registry.getComponent(entity, UnknownComponents.class);
         if (unknown == null) {
             unknown = new UnknownComponents();
             registry.addComponent(entity, unknown);
         }
-        return unknown.data;
+        return unknown;
     }
 
     /**
@@ -217,7 +217,7 @@ public final class ComponentRegistry {
             Type<?> entry = byName.get(e.getKey());
             if (entry == null) {
                 problems.accept(e.getKey() + " is not a component the engine knows; it is kept in the file as it is");
-                keep(registry, entity).add(e.getKey(), e.getValue());
+                keep(registry, entity).data.add(e.getKey(), e.getValue());
                 continue;
             }
             if (!e.getValue().isJsonObject()) {
@@ -262,7 +262,7 @@ public final class ComponentRegistry {
                 ComponentField field = field(e.getKey());
                 if (field == null) {
                     problems.accept(name + "." + e.getKey() + " is not something a " + name + " holds; it is kept in the file as it is");
-                    JsonObject kept = keep(registry, entity);
+                    JsonObject kept = keep(registry, entity).data;
                     if (!kept.has(name)) kept.add(name, new JsonObject());
                     kept.getAsJsonObject(name).add(e.getKey(), e.getValue());
                     continue;

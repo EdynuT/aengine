@@ -1,10 +1,12 @@
 package com.aengine.ecs.serialization;
 
+import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.NameComponent;
 import com.aengine.utils.FileSystem;
 import com.aengine.utils.Logger;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
@@ -13,7 +15,10 @@ import com.google.gson.JsonPrimitive;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Deque;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -22,6 +27,9 @@ import java.util.function.Consumer;
  * (Transformations) to prevent all prefabs from spawning at the exact same origin coordinate.
  */
 public class SceneLoader {
+    /** What {@link PrefabLoader} answers for a file it cannot read. */
+    static final int NOT_READ = -1;
+
     private SceneLoader() {}
 
     /**
@@ -89,7 +97,13 @@ public class SceneLoader {
      *
      * <p>The components and their fields are those of {@link ComponentRegistry#engine()}. A
      * value that cannot be used is logged with the entity it belongs to, and its component keeps
-     * its default; an entry with neither {@code "prefab"} nor {@code "components"} is skipped.</p>
+     * its default; an entry with neither {@code "prefab"} nor {@code "components"} is skipped.
+     * One whose prefab cannot be read is an entity all the same, and saving writes the prefab
+     * back.</p>
+     *
+     * <p>An entity may hold others, written the same two ways, in a {@code "children"} list: they
+     * are inside it (see {@link EntityTree}), and their transforms are measured from it. A prefab
+     * may hold them too.</p>
      *
      * @param activeRegistry the registry to add the entities to
      * @param root           the scene's root JSON object
@@ -97,46 +111,96 @@ public class SceneLoader {
     public static void load(Registry activeRegistry, JsonObject root) {
         String sceneName = root.get("name") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "Unnamed_Scene";
         Logger.info(Logger.System.CORE, "Mounting Scene Workspace: [%s]", sceneName);
-        ComponentRegistry components = ComponentRegistry.engine();
-
         if (root.get("entities") instanceof JsonArray entities) {
-            for (int index = 0; index < entities.size(); index++) {
-                final int at = index;
-                Consumer<String> problems = problem ->
-                    Logger.warn(Logger.System.CORE, "Scene [%s], entity %d: %s", sceneName, at, problem);
-                if (!(entities.get(index) instanceof JsonObject entityData)) {
-                    problems.accept("should be an object, { ... }; it is skipped");
-                    continue;
-                }
-
-                if (entityData.get("prefab") instanceof JsonPrimitive prefab && prefab.isString()) {
-                    int entityId = PrefabLoader.instantiate(activeRegistry, prefab.getAsString());
-                    if (entityId == -1) continue;
-                    if (entityData.get("transform") instanceof JsonObject transform) {
-                        JsonObject override = new JsonObject();
-                        override.add("TransformComponent", transform);
-                        components.read(activeRegistry, entityId, override, problems);
-                    }
-                    if (entityData.get("components") instanceof JsonObject overrides) {
-                        components.read(activeRegistry, entityId, overrides, problems);
-                    }
-                    name(activeRegistry, entityId);
-                } else if (entityData.get("components") instanceof JsonObject inline) {
-                    int entityId = activeRegistry.createEntity();
-                    components.read(activeRegistry, entityId, inline, problems);
-                    name(activeRegistry, entityId);
-                } else {
-                    problems.accept("has neither \"prefab\" nor \"components\"; it is skipped");
-                }
-            }
+            readAll(activeRegistry, entities, EntityTree.NONE, "entity ", new ArrayDeque<>(),
+                problem -> Logger.warn(Logger.System.CORE, "Scene [%s], %s", sceneName, problem));
         }
         Logger.info(Logger.System.CORE, "Scene [%s] loaded successfully into active ECS.", sceneName);
     }
 
+    /**
+     * Reads the entities a scene, a prefab or another entity holds.
+     *
+     * @param parent  the entity to put them inside, or {@link EntityTree#NONE}
+     * @param what    what a problem calls one of them, its index to follow
+     * @param reading the prefab files being read, the one that holds these last
+     */
+    private static void readAll(Registry registry, JsonArray entries, int parent, String what, Deque<File> reading,
+                                Consumer<String> problems) {
+        for (int i = 0; i < entries.size(); i++) {
+            String which = what + i + ": ";
+            readOne(registry, entries.get(i), parent, reading, problem -> problems.accept(which + problem));
+        }
+    }
+
+    private static void readOne(Registry registry, JsonElement read, int parent, Deque<File> reading, Consumer<String> problems) {
+        if (!(read instanceof JsonObject entry)) {
+            problems.accept("should be an object, { ... }; it is skipped");
+            return;
+        }
+        String prefab = entry.get("prefab") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : null;
+        if (prefab == null && !(entry.get("components") instanceof JsonObject)) {
+            problems.accept("has neither \"prefab\" nor \"components\"; it is skipped");
+            return;
+        }
+        if (prefab != null && reading.contains(PrefabLoader.fileOf(prefab))) {
+            problems.accept(prefab + " is inside itself; it is skipped");
+            return;
+        }
+
+        boolean found = true;
+        int entity = NOT_READ;
+        if (prefab != null) {
+            entity = PrefabLoader.instantiate(registry, prefab, parent, reading);
+            found = entity != NOT_READ;
+            if (!found) problems.accept(prefab + " could not be read; the entity has only what the scene says of it");
+        }
+        if (!found || prefab == null) {
+            entity = registry.createEntity();
+            putInside(registry, entity, parent, problems);
+        }
+
+        ComponentRegistry components = ComponentRegistry.engine();
+        if (prefab != null && entry.get("transform") instanceof JsonObject transform) {
+            JsonObject override = new JsonObject();
+            override.add("TransformComponent", transform);
+            components.read(registry, entity, override, problems);
+        }
+        if (entry.get("components") instanceof JsonObject own) components.read(registry, entity, own, problems);
+        for (Map.Entry<String, JsonElement> e : entry.entrySet()) {
+            boolean kept = switch (e.getKey()) {
+                case "components", "children" -> false;
+                case "transform" -> prefab == null;
+                case "prefab" -> !found;
+                default -> true;
+            };
+            if (kept) ComponentRegistry.keep(registry, entity).entry.add(e.getKey(), e.getValue());
+        }
+        name(registry, entity, found ? null : prefab);
+        readInside(registry, entry, entity, reading, problems);
+    }
+
+    /** Reads the entities an entity's object holds, in its {@code "children"}. */
+    static void readInside(Registry registry, JsonObject holder, int entity, Deque<File> reading, Consumer<String> problems) {
+        JsonElement children = holder.get("children");
+        if (children instanceof JsonArray list) readAll(registry, list, entity, "child ", reading, problems);
+        else if (children != null) problems.accept("\"children\" should be a list, [ ... ]; it is skipped");
+    }
+
+    /**
+     * Puts a new entity inside another, before it has a transform: what the file says of that is
+     * measured from the parent already. Past the deepest level it goes beside the parent.
+     */
+    static void putInside(Registry registry, int entity, int parent, Consumer<String> problems) {
+        if (EntityTree.put(registry, entity, parent)) return;
+        problems.accept("is more than " + EntityTree.DEEPEST + " levels deep; it is put beside the one it was in");
+        EntityTree.put(registry, entity, EntityTree.parentOf(registry, parent));
+    }
+
     /** Names an entity whose file does not: scenes were saved without names once. */
-    private static void name(Registry registry, int entity) {
+    private static void name(Registry registry, int entity, String missingPrefab) {
         if (!registry.hasComponent(entity, NameComponent.class)) {
-            registry.addComponent(entity, new NameComponent("Entity #" + entity));
+            registry.addComponent(entity, new NameComponent(missingPrefab != null ? missingPrefab : "Entity #" + entity));
         }
     }
 }

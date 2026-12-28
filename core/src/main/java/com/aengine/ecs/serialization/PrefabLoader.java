@@ -1,5 +1,6 @@
 package com.aengine.ecs.serialization;
 
+import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.NameComponent;
 import com.aengine.utils.FileSystem;
@@ -12,6 +13,9 @@ import java.io.File;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.function.Consumer;
 
 /**
  * Creates entities from prefab files: JSON descriptions of one entity and its components.
@@ -47,10 +51,29 @@ public class PrefabLoader {
      *         (the error is logged); then no entity is created
      */
     public static int instantiate(Registry activeRegistry, String virtualPath) {
-        File file = FileSystem.resolve(virtualPath);
-        if (!file.exists()) {
-            Logger.error(Logger.System.CORE, "Prefab allocation failed. File not found: %s", file.getAbsolutePath());
-            return -1;
+        return instantiate(activeRegistry, virtualPath, EntityTree.NONE, new ArrayDeque<>());
+    }
+
+    /** @return the prefab's file, or null for a path out of the project; that is logged */
+    static File fileOf(String virtualPath) {
+        try {
+            return FileSystem.resolve(virtualPath);
+        } catch (SecurityException outside) {
+            return null;
+        }
+    }
+
+    /**
+     * The same, inside another entity.
+     *
+     * @param parent  the entity to put it inside, or {@link EntityTree#NONE}
+     * @param reading the prefab files being read, to which this one is added while it is
+     */
+    static int instantiate(Registry activeRegistry, String virtualPath, int parent, Deque<File> reading) {
+        File file = fileOf(virtualPath);
+        if (file == null || !file.exists()) {
+            Logger.error(Logger.System.CORE, "Prefab allocation failed. File not found: %s", file == null ? virtualPath : file.getAbsolutePath());
+            return SceneLoader.NOT_READ;
         }
 
         JsonObject root;
@@ -58,28 +81,32 @@ public class PrefabLoader {
             JsonElement read = JsonParser.parseReader(reader);
             if (!read.isJsonObject()) {
                 Logger.error(Logger.System.CORE, "Prefab %s must hold one JSON object, { ... }.", virtualPath);
-                return -1;
+                return SceneLoader.NOT_READ;
             }
             root = read.getAsJsonObject();
         } catch (Exception e) {
             Logger.error(Logger.System.CORE, e, "Failed to parse .entity format: %s. Reason: %s", virtualPath, e.getMessage());
-            return -1;
+            return SceneLoader.NOT_READ;
         }
 
         String entityName = root.get("name") instanceof com.google.gson.JsonPrimitive p && p.isString()
             ? p.getAsString() : "Unnamed_Entity";
+        Consumer<String> problems = problem -> Logger.warn(Logger.System.CORE, "%s: %s", virtualPath, problem);
         int entityId = activeRegistry.createEntity();
+        SceneLoader.putInside(activeRegistry, entityId, parent, problems);
         Logger.debug(Logger.System.CORE, "Instantiating Prefab [%s] to Entity ID: %d", entityName, entityId);
 
         if (root.get("components") instanceof JsonObject components) {
-            ComponentRegistry.engine().read(activeRegistry, entityId, components,
-                problem -> Logger.warn(Logger.System.CORE, "%s: %s", virtualPath, problem));
+            ComponentRegistry.engine().read(activeRegistry, entityId, components, problems);
         } else if (root.has("components")) {
             Logger.warn(Logger.System.CORE, "%s: \"components\" should be an object, { ... }; the entity has none", virtualPath);
         }
         if (root.has("name") && !activeRegistry.hasComponent(entityId, NameComponent.class)) {
             activeRegistry.addComponent(entityId, new NameComponent(entityName));
         }
+        reading.addLast(file);
+        SceneLoader.readInside(activeRegistry, root, entityId, reading, problems);
+        reading.removeLast();
         return entityId;
     }
 }

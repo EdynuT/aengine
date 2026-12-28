@@ -117,6 +117,40 @@ class SceneRoundTripTest {
         assertFalse(components.has("RigidbodyComponent"), "a component taken off is not brought back by its unknown field");
     }
 
+    @Test
+    void whatIsInsideIsWrittenInside() {
+        JsonObject scene = JsonParser.parseString("""
+            { "name": "s", "entities": [
+              { "components": { "NameComponent": { "name": "Car" }, "TransformComponent": { "position": [10.0, 0.0, 0.0], "rotation": [0.0, 30.0, 0.0], "scale": [2.0, 2.0, 2.0] } },
+                "children": [
+                  { "components": { "NameComponent": { "name": "Wheel" }, "TransformComponent": { "position": [1.1, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0] } },
+                    "children": [ { "components": { "NameComponent": { "name": "Tyre" } } } ] },
+                  { "components": { "NameComponent": { "name": "Door" } } } ] },
+              { "components": { "NameComponent": { "name": "Tree" } } } ] }
+            """).getAsJsonObject();
+        Registry registry = new Registry();
+        SceneLoader.load(registry, scene);
+        assertEquals(scene, JsonParser.parseString(SceneSerializer.serializeScene(registry, "s").toString()));
+    }
+
+    /** What an entity says beside its components, and a prefab whose file is not there. */
+    @Test
+    void whatAnEntryHoldsBesideIsWrittenBack() {
+        com.aengine.utils.FileSystem.mountProject(System.getProperty("java.io.tmpdir"));
+        JsonObject scene = JsonParser.parseString("""
+            { "entities": [
+              { "components": {}, "layer": 3 },
+              { "prefab": "no such file.entity", "transform": { "position": [1, 2, 3] } } ] }
+            """).getAsJsonObject();
+        Registry registry = new Registry();
+        SceneLoader.load(registry, scene);
+        var entities = SceneSerializer.serializeScene(saveAndLoad(registry), "s").getAsJsonArray("entities");
+        assertEquals(3, entities.get(0).getAsJsonObject().get("layer").getAsInt());
+        JsonObject missing = entities.get(1).getAsJsonObject();
+        assertEquals("no such file.entity", missing.get("prefab").getAsString());
+        assertEquals(2, missing.getAsJsonObject("components").getAsJsonObject("TransformComponent").getAsJsonArray("position").get(1).getAsFloat());
+    }
+
     private static Registry saveAndLoad(Registry registry) {
         Registry back = new Registry();
         SceneLoader.load(back, JsonParser.parseString(SceneSerializer.serializeScene(registry, "s").toString()).getAsJsonObject());

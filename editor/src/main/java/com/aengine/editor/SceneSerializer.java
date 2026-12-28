@@ -1,7 +1,9 @@
 package com.aengine.editor;
 
+import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.CameraComponent;
+import com.aengine.ecs.components.UnknownComponents;
 import com.aengine.ecs.serialization.ComponentRegistry;
 import com.aengine.ecs.serialization.SceneLoader;
 import com.aengine.utils.FileSystem;
@@ -18,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -45,7 +48,8 @@ public final class SceneSerializer {
     /**
      * Serializes the ECS state directly into a memory JSON Object. Used for RAM backups.
      *
-     * <p>Entities are written by number, lowest first, each inline with its components.</p>
+     * <p>Entities are written by number, lowest first, each inline with its components and,
+     * in {@code "children"}, the entities inside it.</p>
      *
      * @param registry  the world to write
      * @param sceneName the value of the scene's {@code "name"}
@@ -58,12 +62,25 @@ public final class SceneSerializer {
         JsonArray entities = new JsonArray();
         Registry.FastEntityView all = new Registry.FastEntityView();
         registry.entities(all);
+        Map<Integer, JsonObject> written = new HashMap<>();
         for (int i = 0; i < all.size(); i++) {
             int entity = all.get(i);
             if (registry.hasComponent(entity, CameraComponent.class)) continue;   // the editor's own
-            JsonObject written = new JsonObject();
-            written.add("components", ComponentRegistry.engine().write(registry, entity));
-            entities.add(written);
+            UnknownComponents unknown = registry.getComponent(entity, UnknownComponents.class);
+            JsonObject entry = unknown == null ? new JsonObject() : unknown.entry.deepCopy();
+            entry.add("components", ComponentRegistry.engine().write(registry, entity));
+            written.put(entity, entry);
+        }
+        for (int i = 0; i < all.size(); i++) {
+            JsonObject entry = written.get(all.get(i));
+            if (entry == null) continue;
+            JsonObject parent = written.get(EntityTree.parentOf(registry, all.get(i)));
+            if (parent == null) {
+                entities.add(entry);
+            } else {
+                if (!parent.has("children")) parent.add("children", new JsonArray());
+                parent.getAsJsonArray("children").add(entry);
+            }
         }
 
         root.add("entities", entities);
