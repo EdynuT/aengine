@@ -263,6 +263,9 @@ public final class AegisWidgets {
     /** The action a widget belongs to, and takes its text, its state and what it does from; {@code null} for its own. */
     private final AegisActions.Action[] actionOf;
 
+    /** What a widget's text is, for its font; null for the normal one. */
+    private final AegisText[] textUse;
+
     /** The group a toggle belongs to, of which one at most is pressed; 0 for none. */
     private final int[] toggleGroup;
     private int lastToggleGroup;
@@ -545,6 +548,7 @@ public final class AegisWidgets {
         this.surfaceTexture    = new int[capacity];
         this.icon              = new int[capacity];
         this.actionOf          = new AegisActions.Action[capacity];
+        this.textUse           = new AegisText[capacity];
         Arrays.fill(this.icon, AegisIcons.NONE);
         this.toggleGroup       = new int[capacity];
         this.disabled          = new boolean[capacity];
@@ -795,7 +799,7 @@ public final class AegisWidgets {
             case SPINNER -> fit(node, style.spinnerWidth, line + style.textFieldPaddingY * 2.0f);
             case TAB_BAR -> fit(node, 0.0f, line + style.tabsPaddingY * 2.0f + style.tabsAccentHeight);
             case TREE_VIEW -> fitTree(node, style);
-            case DIALOG_TITLE -> fit(node, (float) Math.ceil(aegis.measure(label[node])) + line * 3.0f,
+            case DIALOG_TITLE -> fit(node, (float) Math.ceil(aegis.font(AegisText.TITLE).measure(label[node])) + line * 3.0f,
                 line + style.dialogTitlePaddingY * 2.0f);
             case MENU_TITLE -> fit(node, (float) Math.ceil(aegis.measure(label[node])) + style.menuPaddingX * 2.0f,
                 line + style.menuPaddingY * 2.0f);
@@ -1091,6 +1095,20 @@ public final class AegisWidgets {
     public void setSliderStep(int node, float step) { sliderStep[node] = step; }
 
     /**
+     * Says what a widget's text is, which decides its font. Tabs, dialogs, spinners and sliders
+     * know already.
+     *
+     * @param node a label, a text field, a button or a toggle button
+     * @param use  what its text is
+     */
+    public void setTextUse(int node, AegisText use) {
+        textUse[node] = use;
+        fitToContent(node);
+    }
+
+    private AegisFont fontOf(int node) { return aegis.font(textUse[node] == null ? AegisText.NORMAL : textUse[node]); }
+
+    /**
      * A spinner: a number in a field, with two small arrows that step it, added to
      * {@code parent} — step 3g-3. What an inspector uses for a position, a count, a size.
      *
@@ -1118,6 +1136,7 @@ public final class AegisWidgets {
      */
     public int spinner(int parent, String name, float min, float max, float value, float step) {
         int node = textWidget(parent, name, SPINNER, 1, 24, 24);
+        textUse[node]    = AegisText.NUMBER;
         sliderMin[node]  = min;
         sliderMax[node]  = max;
         sliderStep[node] = step;
@@ -1781,7 +1800,7 @@ public final class AegisWidgets {
     }
 
     private float tabWidth(AegisStyle style, String title) {
-        return (float) Math.ceil(aegis.measure(title)) + style.tabsPaddingX * 2.0f;
+        return (float) Math.ceil(aegis.font(AegisText.TITLE).measure(title)) + style.tabsPaddingX * 2.0f;
     }
 
     // -----------------------------------------------------------------------------------
@@ -4435,7 +4454,7 @@ public final class AegisWidgets {
     /** A text field's caret offset, from the start of its one line. */
     private float caretOffset(int node, int index) {
         StringBuilder text = fieldText[node];
-        return offsetInLine(text, 0, text.length(), index);
+        return offsetInLine(fontOf(node), text, 0, text.length(), index);
     }
 
     /**
@@ -4446,8 +4465,7 @@ public final class AegisWidgets {
      * also moved by its kerning against the one before it; that pair is added, so the caret sits
      * against the glyph and not a kerning's width away from it.</p>
      */
-    private float offsetInLine(CharSequence text, int from, int to, int index) {
-        AegisFont font = aegis.font();
+    private float offsetInLine(AegisFont font, CharSequence text, int from, int to, int index) {
         float offset = font.measure(text, from, index);
         if (index > from && index < to) {
             offset += font.kerning(text.charAt(index - 1), text.charAt(index));
@@ -4460,14 +4478,14 @@ public final class AegisWidgets {
         StringBuilder text = fieldText[node];
         float localX = pointerX - fieldTextLeft(node);
         if (kind[node] != TEXT_BOX) {
-            return indexInLine(text, 0, text.length(), localX + fieldScroll[node]);
+            return indexInLine(fontOf(node), text, 0, text.length(), localX + fieldScroll[node]);
         }
 
         layoutLines(node);
         float localY = pointerY - (layout.y(node) + styleOf(node).textFieldPaddingY) + fieldScroll[node];
         int line = (int) Math.floor(localY / aegis.lineHeight());
         line = Math.max(0, Math.min(lineCount - 1, line));
-        return indexInLine(text, lineStarts[line], lineEnds[line], localX);
+        return indexInLine(fontOf(node), text, lineStarts[line], lineEnds[line], localX);
     }
 
     /**
@@ -4476,8 +4494,7 @@ public final class AegisWidgets {
      * of a character's middle it is on. Walks the line once, adding advances and kerning the
      * way drawing does.
      */
-    private int indexInLine(CharSequence text, int from, int to, float x) {
-        AegisFont font = aegis.font();
+    private int indexInLine(AegisFont font, CharSequence text, int from, int to, float x) {
         float pen = 0.0f;
         for (int i = from; i < to; i++) {
             float start   = pen + (i > from ? font.kerning(text.charAt(i - 1), text.charAt(i)) : 0.0f);
@@ -4495,7 +4512,7 @@ public final class AegisWidgets {
      */
     private void scrollField(int node, boolean reveal) {
         float visible = fieldTextWidth(node) - styleOf(node).textFieldCaretWidth;
-        float textW   = aegis.measure(fieldText[node]);
+        float textW   = fontOf(node).measure(fieldText[node]);
 
         float scroll = fieldScroll[node];
         if (reveal) {
@@ -4537,7 +4554,7 @@ public final class AegisWidgets {
     private void layoutLines(int node) {
         StringBuilder text = fieldText[node];
         float width = fieldTextWidth(node) - styleOf(node).textFieldCaretWidth;
-        AegisFont font = aegis.font();
+        AegisFont font = fontOf(node);
 
         lineCount = font.wrap(text, width, lineStarts, lineEnds);
         while (lineCount >= lineStarts.length - 1) {
@@ -4577,13 +4594,13 @@ public final class AegisWidgets {
         int line = lineOf(caret[node]);
         float goal = caretGoalX >= 0.0f
             ? caretGoalX
-            : offsetInLine(text, lineStarts[line], lineEnds[line], caret[node]);
+            : offsetInLine(fontOf(node), text, lineStarts[line], lineEnds[line], caret[node]);
 
         int target = line + direction;
         int to;
         if (target < 0)               to = 0;
         else if (target >= lineCount) to = text.length();
-        else                          to = indexInLine(text, lineStarts[target], lineEnds[target], goal);
+        else                          to = indexInLine(fontOf(node), text, lineStarts[target], lineEnds[target], goal);
 
         moveCaret(node, to, extend);
         caretGoalX = goal;   // after moveCaret, which clears it
@@ -5085,9 +5102,10 @@ public final class AegisWidgets {
         if (!sliderHidesValue[node]) {
             valueText.setLength(0);
             valueText.append(Math.round(sliderValue[node]));
-            float textW = aegis.measure(valueText);
+            AegisFont font = aegis.font(AegisText.NUMBER);
+            float textW = font.measure(valueText);
             float[] ink = style.sliderText;
-            aegis.addTextTop(x + w - textW, y + (h - aegis.lineHeight()) * 0.5f, valueText,
+            aegis.drawList().addTextTop(font, x + w - textW, y + (h - aegis.lineHeight()) * 0.5f, valueText,
                 ink[0], ink[1], ink[2], ink[3]);
         }
 
@@ -5149,7 +5167,7 @@ public final class AegisWidgets {
             float[] hint = style.textFieldPlaceholder;
             aegis.addTextTop(left, textY, label[node], hint[0], hint[1], hint[2], hint[3]);
         } else {
-            aegis.addTextTop(textX, textY, text, ink[0], ink[1], ink[2], ink[3]);
+            aegis.drawList().addTextTop(fontOf(node), textX, textY, text, ink[0], ink[1], ink[2], ink[3]);
         }
 
         // Shown for one blink interval, hidden for the next, counted from the last time it
@@ -5195,7 +5213,10 @@ public final class AegisWidgets {
             // clip cuts its lower corners off.
             aegis.addRoundedRect(tabX, y, tabW, h + style.tabsRadius, style.tabsRadius,
                 fill[0], fill[1], fill[2], fill[3]);
-            aegis.addTextTop(tabX + style.tabsPaddingX, textY, tabs.titles[i], ink[0], ink[1], ink[2], ink[3]);
+            // The shown tab's title is heavier; every tab has room for that, so choosing one moves none.
+            AegisFont font = aegis.font(shown ? AegisText.TITLE : AegisText.NORMAL);
+            aegis.drawList().addTextTop(font, Math.round(tabX + (tabW - font.measure(tabs.titles[i])) * 0.5f), textY, tabs.titles[i],
+                ink[0], ink[1], ink[2], ink[3]);
             if (shown) {
                 ringX = tabX;
                 ringW = tabW;
@@ -5252,7 +5273,8 @@ public final class AegisWidgets {
         AegisStyle style = styleOf(node);
         float x = layout.x(node), y = layout.y(node), w = layout.width(node), h = layout.height(node);
         float[] ink = style.dialogTitle, line = style.dialogLine;
-        aegis.addTextTop(x, y + (h - aegis.lineHeight()) * 0.5f, label[node], ink[0], ink[1], ink[2], ink[3]);
+        aegis.drawList().addTextTop(aegis.font(AegisText.TITLE), x, y + (h - aegis.lineHeight()) * 0.5f, label[node],
+            ink[0], ink[1], ink[2], ink[3]);
         aegis.addRoundedRect(x, y + h + 4.0f, w, 1.0f, 0.0f, line[0], line[1], line[2], line[3]);
 
         float markX = closeMarkX(node);
@@ -5431,7 +5453,7 @@ public final class AegisWidgets {
         float buttonX = x + w - buttonW;
         int over = tree.isHovered(node) ? spinnerArrowAt(node, tree.pointerX(), tree.pointerY()) : 0;
         if (tree.isPressed(node)) over = spinHeld;
-        AegisFont font = aegis.font();
+        AegisFont font = fontOf(node);
         float lh = aegis.lineHeight();
         for (int way = +1; way >= -1; way -= 2) {
             arrowText.setLength(0);
@@ -5472,7 +5494,7 @@ public final class AegisWidgets {
         float lh   = aegis.lineHeight();
         float firstY = Math.round(top - fieldScroll[node]);   // whole pixels keep glyphs crisp
         StringBuilder text = fieldText[node];
-        AegisFont font = aegis.font();
+        AegisFont font = fontOf(node);
 
         aegis.pushClipRect(left, top, fieldTextWidth(node), fieldTextHeight(node));
 
@@ -5495,8 +5517,8 @@ public final class AegisWidgets {
 
             if (showSelection && selStart <= to && selEnd > from) {
                 int a = Math.max(selStart, from), b = Math.min(selEnd, to);
-                float sx = Math.round(left + offsetInLine(text, from, to, a));
-                float ex = Math.round(left + offsetInLine(text, from, to, b));
+                float sx = Math.round(left + offsetInLine(fontOf(node), text, from, to, a));
+                float ex = Math.round(left + offsetInLine(fontOf(node), text, from, to, b));
                 if (selEnd > to && line + 1 < lineCount) ex += pastEnd;   // takes the break
                 if (ex > sx) {
                     aegis.addRoundedRect(sx, lineY, ex - sx, lh, 0.0f, sel[0], sel[1], sel[2], sel[3]);
@@ -5513,7 +5535,7 @@ public final class AegisWidgets {
         if (focused && caretOn) {
             float[] c = style.textFieldCaret;
             int from = lineStarts[caretLine], to = lineEnds[caretLine];
-            aegis.addRoundedRect(Math.round(left + offsetInLine(text, from, to, caret[node])),
+            aegis.addRoundedRect(Math.round(left + offsetInLine(fontOf(node), text, from, to, caret[node])),
                 firstY + caretLine * lh, style.textFieldCaretWidth, lh, 0.0f,
                 c[0], c[1], c[2], c[3]);
         }
@@ -5769,6 +5791,7 @@ public final class AegisWidgets {
         surfaceUpsideDown[n] = false;
         icon[n] = AegisIcons.NONE;
         actionOf[n] = null;
+        textUse[n] = null;
         toggleGroup[n] = 0;
         disabled[n] = false;
         titleMenu[n] = 0;
@@ -6197,7 +6220,7 @@ public final class AegisWidgets {
     /** The width of a widget's text and icon, plus its padding; an icon alone makes a square. */
     private float contentWidth(int node, float paddingX, float paddingY) {
         CharSequence text = textOf(node);
-        float textW = text == null || text.isEmpty() ? 0.0f : (float) Math.ceil(aegis.measure(text));
+        float textW = text == null || text.isEmpty() ? 0.0f : (float) Math.ceil(fontOf(node).measure(text));
         AegisIcons set = aegis.icons();
         if (icon[node] == AegisIcons.NONE || set == null) return textW + paddingX * 2.0f;
         if (textW == 0.0f) return set.size() + paddingY * 2.0f + (aegis.lineHeight() - set.size());   // a square, as tall as the widget
@@ -6211,14 +6234,16 @@ public final class AegisWidgets {
         AegisIcons set = aegis.icons();
         boolean hasIcon = icon[node] != AegisIcons.NONE && set != null;
         float iconW = hasIcon ? set.size() : 0.0f;
-        float textW = hasText ? aegis.measure(text) : 0.0f;
+        float textW = hasText ? fontOf(node).measure(text) : 0.0f;
         float total = iconW + (hasIcon && hasText ? gap : 0.0f) + textW;
         float left = centred ? x + (w - total) * 0.5f : x;
         if (hasIcon) {
             aegis.addIcon(icon[node], Math.round(left), Math.round(y + (h - set.size()) * 0.5f), ink);
             left += iconW + (hasText ? gap : 0.0f);
         }
-        if (hasText) aegis.addTextTop(left, y + (h - aegis.lineHeight()) * 0.5f, text, ink[0], ink[1], ink[2], ink[3]);
+        if (hasText) {
+            aegis.drawList().addTextTop(fontOf(node), left, y + (h - aegis.lineHeight()) * 0.5f, text, ink[0], ink[1], ink[2], ink[3]);
+        }
     }
 
     /** A toggle button: a button whose fill and text say whether it is pressed. */

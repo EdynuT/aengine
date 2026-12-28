@@ -3,6 +3,7 @@ package com.aengine.editor.gui;
 import com.aengine.aegis.Aegis;
 import com.aengine.aegis.AegisLayout;
 import com.aengine.aegis.AegisScreens;
+import com.aengine.aegis.AegisText;
 import com.aengine.aegis.AegisTree;
 import com.aengine.aegis.AegisWidgets;
 import com.aengine.core.Input;
@@ -105,8 +106,11 @@ public final class EditorShell {
         this.window   = window;
         aegis = new Aegis(MAX_QUADS);
         aegis.bakeFor(window.getContentScale());   // text and icons baked once, for this screen's scale
-        // 18px Latin-1 is 224 glyphs: 86 rows of the atlas. 128 leaves room for a larger size.
-        aegis.loadFont("/fonts/DejaVuSans/DejaVuSans.ttf", 18.0f, 512, 128);
+        // At 17, IBM Plex's letters are 13 pixels to the em. Latin-1 is 224 glyphs, 90 rows of the
+        // atlas or fewer; 128 leaves room.
+        aegis.loadFont("/fonts/IBMPlex/IBMPlexSans-Regular.ttf", 17.0f, 512, 128);
+        aegis.loadFont(AegisText.TITLE,  "/fonts/IBMPlex/IBMPlexSans-SemiBold.ttf", 17.0f, 512, 128);
+        aegis.loadFont(AegisText.NUMBER, "/fonts/IBMPlex/IBMPlexMono-Regular.ttf",  17.0f, 512, 128);
         // The icons, by the engine's names — a provisional set until the designer's (4b).
         aegis.loadIcons("/icons/icons.json", 18.0f);
         layout = aegis.layout();

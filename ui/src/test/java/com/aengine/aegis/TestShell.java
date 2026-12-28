@@ -24,7 +24,7 @@ final class TestShell {
     private long nanos = 1_000_000_000L;
 
     TestShell() {
-        aegis.loadFont("/fonts/DejaVuSans/DejaVuSans.ttf", 18.0f, 512, 128);
+        aegis.loadFont("/fonts/IBMPlex/IBMPlexSans-Regular.ttf", 17.0f, 512, 128);
         root = layout.column(AegisLayout.NONE);
         ae.clock = () -> nanos;
     }

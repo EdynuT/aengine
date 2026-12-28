@@ -53,6 +53,6 @@ class AegisScaleTest {
 
         assertEquals(atOne, atOneAndHalf, atOne * 0.02f, "the same width in units, within rounding");
         assertTrue(shell.aegis.font().atlasHeight() >= atlasAtOne * 1.5f - 1, "the glyphs are rasterised larger");
-        assertEquals(18.0f, shell.aegis.font().pixelHeight(), "the size is still in units");
+        assertEquals(17.0f, shell.aegis.font().pixelHeight(), "the size is still in units");
     }
 }

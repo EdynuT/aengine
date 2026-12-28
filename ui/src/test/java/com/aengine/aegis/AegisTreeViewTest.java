@@ -64,7 +64,7 @@ class AegisTreeViewTest {
     @Test
     void aPressSelectsAndOnTheArrowOpens() {
         build();
-        pressRow(2, 120.0f);                                    // Lights' text
+        pressRow(2, 80.0f);                                    // Lights' text
         assertEquals(lights, ae.selectedTreeItem(treeScene));
         assertFalse(ae.isTreeItemExpanded(treeScene, lights));
 
@@ -78,7 +78,7 @@ class AegisTreeViewTest {
     @Test
     void aDoubleClickOpensAndActivates() {
         build();
-        shell.pointerAt(layout.x(treeScene) + 120.0f, layout.y(treeScene) + 2 * rowHeight() + 3.0f);
+        shell.pointerAt(layout.x(treeScene) + 80.0f, layout.y(treeScene) + 2 * rowHeight() + 3.0f);
         shell.frame();
         shell.press();
         shell.frame();
