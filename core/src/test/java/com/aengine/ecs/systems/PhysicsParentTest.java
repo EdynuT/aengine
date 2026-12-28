@@ -178,7 +178,7 @@ class PhysicsParentTest {
         assertEquals(0, each);
     }
 
-    /** Bodies and boxes with no parent, to the bit: the sum is that of the code before there were parents. */
+    /** Bodies and boxes with no parent, to the bit: the sum changes only when how bodies move does. */
     @Test
     void withoutParentsNothingChanged() {
         floor();
@@ -200,6 +200,6 @@ class PhysicsParentTest {
             Vector3f p = transform(id).position;
             sum = 31 * (31 * (31 * sum + Float.floatToIntBits(p.x)) + Float.floatToIntBits(p.y)) + Float.floatToIntBits(p.z);
         }
-        assertEquals(7433372740764403461L, sum);
+        assertEquals(2492886219932950300L, sum);
     }
 }

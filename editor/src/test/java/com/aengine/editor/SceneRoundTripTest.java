@@ -182,6 +182,14 @@ class SceneRoundTripTest {
             name.addProperty("name", "Entity #" + (i + 1));
             expected.getAsJsonArray("entities").get(i).getAsJsonObject().getAsJsonObject("components").add("NameComponent", name);
         }
+        // What a body has gained since, as a new one has it.
+        for (var entity : expected.getAsJsonArray("entities")) {
+            JsonObject body = entity.getAsJsonObject().getAsJsonObject("components").getAsJsonObject("RigidbodyComponent");
+            if (body == null) continue;
+            body.addProperty("gravity", "VARIABLE");
+            body.addProperty("airResistance", 0.2);
+            body.addProperty("fallSpeed", 10.0);
+        }
         assertEquals(expected, JsonParser.parseString(again));
     }
 }

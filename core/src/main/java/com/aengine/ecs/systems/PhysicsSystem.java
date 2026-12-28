@@ -3,6 +3,7 @@ package com.aengine.ecs.systems;
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.ColliderComponent;
+import com.aengine.ecs.components.GravityMode;
 import com.aengine.ecs.components.RigidbodyComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.physics.CollisionManifold;
@@ -17,12 +18,13 @@ import org.joml.Vector3f;
  * Physics System — fixed-timestep simulation pipeline.
  *
  * Execution order per step:
- *   1. Force Integration  — Semi-implicit Euler: v += a·dt, x += v·dt, with gravity + damping
+ *   1. Force Integration  — Semi-implicit Euler: v += a·dt, x += v·dt, with gravity + the air's resistance
  *   2. Broad Phase        — SpatialHashGrid insertion; O(1) per entity → O(K) candidate pairs
  *   3. Narrow Phase       — Precise AABB/Sphere SAT tests on broad-phase candidates only
  *   4. Positional Correction — Baumgarte stabilisation bleeds out penetration depth
  *   5. Impulse Resolution — Velocity projection using restitution coefficient e:
  *                           j = -(1+e)·vRel / (1/mA + 1/mB)
+ *                           and friction across it, of up to friction·j
  *
  * Manifold pool usage:
  *   {@link CollisionManifold#releaseFrame()} is called at the TOP of each narrow-phase
@@ -55,6 +57,13 @@ public class PhysicsSystem {
      * Values in [0.2, 0.8] are stable; 1.0 causes overshooting/jitter.
      */
     private static final float BAUMGARTE_CORRECTION   = 0.6f;
+
+    /** How upright the push of a contact is, from 0 to 1, for it to hold a body up: steeper than 60 degrees is a wall. */
+    private static final float HOLDS_UP = 0.5f;
+
+    private static boolean isConstant(RigidbodyComponent body) {
+        return body != null && !body.isKinematic && body.gravity == GravityMode.CONSTANT;
+    }
 
     // -------------------------------------------------------------------------
     // Pre-allocated temporaries (zero GC in the hot path)
@@ -244,17 +253,18 @@ public class PhysicsSystem {
 
             if (rb.isKinematic) continue;
 
-            // Gravity applied as a continuous force each step
-            rb.applyForce(GRAVITY);
-
-            // a = F * (1/m)
+            // v += a * dt, where a = F * (1/m) + g: gravity accelerates every body alike
             tempAcc.set(rb.netForce).mul(rb.getInverseMass());
-
-            // v += a * dt
+            if (rb.getInverseMass() > 0.0f) tempAcc.add(GRAVITY);
             rb.velocity.add(tempAcc.mul(fixedDeltaTime));
 
-            // Linear damping (models air resistance / surface drag)
-            rb.velocity.mul(1.0f - rb.friction * fixedDeltaTime);
+            if (rb.gravity == GravityMode.VARIABLE) {
+                rb.velocity.y *= Math.max(1.0f - rb.airResistance * fixedDeltaTime, 0.0f);
+            } else if (rb.velocity.y < 0.0f && !rb.isGrounded && rb.getInverseMass() > 0.0f) {
+                // On a floor it only leans on it, as in the other mode: at full speed it would sink in.
+                rb.velocity.y = -rb.fallSpeed;
+            }
+            rb.isGrounded = false;   // until a contact of this step says so
 
             // x += v * dt
             t.position.add(tempMove.set(rb.velocity).mul(fixedDeltaTime));
@@ -408,6 +418,10 @@ public class PhysicsSystem {
                         + (vBy - vAy) * m.normal.y
                         + (vBz - vAz) * m.normal.z;
 
+            // B is over A, or A over B: the one above is held up.
+            if (rbB != null && m.normal.y >  HOLDS_UP) rbB.isGrounded = true;
+            if (rbA != null && m.normal.y < -HOLDS_UP) rbA.isGrounded = true;
+
             // Already separating — no impulse needed
             if (vRelN > 0.0f) continue;
 
@@ -420,6 +434,8 @@ public class PhysicsSystem {
             } else if (rbB != null) {
                 e = rbB.restitution;
             }
+
+            if (isConstant(rbA) || isConstant(rbB)) e = 0.0f;   // it would fall as fast, and bounce, for ever
 
             float j = -(1.0f + e) * vRelN / totalInvMass;
 
@@ -437,6 +453,17 @@ public class PhysicsSystem {
                 rbB.velocity.y += jy * invMassB;
                 rbB.velocity.z += jz * invMassB;
             }
+
+            // Friction: against how they slide on each other, at most until they no longer do.
+            float slideX = (vBx - vAx) - vRelN * m.normal.x;
+            float slideY = (vBy - vAy) - vRelN * m.normal.y;
+            float slideZ = (vBz - vAz) - vRelN * m.normal.z;
+            float slide = (float) Math.sqrt(slideX * slideX + slideY * slideY + slideZ * slideZ);
+            if (slide < 1e-6f) continue;
+            float friction = rbA == null ? rbB.friction : rbB == null ? rbA.friction : Math.min(rbA.friction, rbB.friction);
+            float held = Math.min(friction * j, slide / totalInvMass) / slide;
+            if (invMassA > 0.0f) rbA.velocity.add(slideX * held * invMassA, slideY * held * invMassA, slideZ * held * invMassA);
+            if (invMassB > 0.0f) rbB.velocity.sub(slideX * held * invMassB, slideY * held * invMassB, slideZ * held * invMassB);
         }
 
         // Bodies inside other entities: their transforms say the new place from the parent.
