@@ -1,6 +1,11 @@
 package com.aengine.graphics;
 
+import com.aengine.ecs.EntityTree;
+import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.MeshComponent;
+import com.aengine.ecs.components.SpriteComponent;
+import com.aengine.ecs.components.TransformComponent;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
@@ -80,6 +85,26 @@ final class TestScenes {
     }
 
     /** A selected cube with its outline, half hidden by another. */
+    /** A cube inside another, inside another, each turned and scaled, and a quad inside the last. */
+    static void nested(Camera camera) {
+        Registry registry = new Registry();
+        Matrix4f place = new Matrix4f();
+        int parent = EntityTree.NONE;
+        Renderer3D.beginScene(camera);
+        for (int i = 0; i < 4; i++) {
+            int entity = registry.createEntity();
+            EntityTree.put(registry, entity, parent);
+            registry.addComponent(entity, new TransformComponent(new Vector3f(i == 0 ? -3 : 1.6f, i == 0 ? 1 : 0.4f, 0),
+                new Vector3f(10, 25, 15), i == 0 ? new Vector3f(2, 1.5f, 2) : new Vector3f(0.8f)));
+            EntityTree.world(registry, entity, place);
+            if (i < 3) Renderer3D.drawMesh(MeshComponent.CUBE, place, new Vector4f(0.3f + 0.2f * i, 0.6f, 0.9f - 0.2f * i, 1));
+            else Renderer2D.drawEntityQuad(place, new SpriteComponent(new Vector4f(1, 0.8f, 0.2f, 1)));
+            if (i == 1) Renderer3D.drawOutline(MeshComponent.CUBE, place, new Vector4f(1.0f, 0.6f, 0.1f, 1), 0.08f);
+            parent = entity;
+        }
+        Renderer3D.endScene();
+    }
+
     static void outline(Camera camera) {
         Renderer3D.beginScene(camera);
         Vector3f at = new Vector3f(-1.5f, 1.5f, 0), turned = new Vector3f(15, 30, 0), size = new Vector3f(3, 2, 2);

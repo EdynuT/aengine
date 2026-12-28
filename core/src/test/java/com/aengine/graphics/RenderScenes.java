@@ -23,7 +23,7 @@ import static org.lwjgl.opengl.GL11.*;
 public final class RenderScenes {
 
     /** The scenes both backends must draw alike, by the names of their files. */
-    static final List<String> COMPARED = List.of("cubes", "outline", "cameras", "overlay", "resized", "shown", "grid",
+    static final List<String> COMPARED = List.of("cubes", "outline", "nested", "cameras", "overlay", "resized", "shown", "grid",
         "sprites", "blended", "mipmaps", "clipped", "reloaded", "leftover");
 
     static final int WIDTH = 960, HEIGHT = 540;
@@ -59,6 +59,7 @@ public final class RenderScenes {
         FrameBufferAPI target = RenderContext.createFrameBuffer(WIDTH, HEIGHT);
         save("cubes",   target, () -> TestScenes.cubes(camera));
         save("outline", target, () -> TestScenes.outline(camera));
+        save("nested",  target, () -> TestScenes.nested(camera));
         save("cameras", target, () -> {
             TestScenes.outline(camera);
             TestScenes.cube(TestScenes.camera(110, WIDTH, HEIGHT));

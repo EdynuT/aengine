@@ -1,11 +1,14 @@
 package com.aengine.ecs.systems;
 
+import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.System;
 import com.aengine.ecs.components.AudioSourceComponent;
 import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.graphics.AssetManager;
+
+import org.joml.Matrix4f;
 
 import static org.lwjgl.openal.AL10.*;
 
@@ -28,6 +31,9 @@ import static org.lwjgl.openal.AL10.*;
  */
 public final class AudioSystem extends System {
 
+    /** Where what is being placed is in the world. */
+    private final Matrix4f place = new Matrix4f();
+
     /** Creates the system; it keeps no state between frames. */
     public AudioSystem() {}
 
@@ -40,8 +46,8 @@ public final class AudioSystem extends System {
             int camEntity = cameras.get(i);
             CameraComponent cam = registry.getComponent(camEntity, CameraComponent.class);
             if (cam.primary) {
-                TransformComponent t = registry.getComponent(camEntity, TransformComponent.class);
-                alListener3f(AL_POSITION, t.position.x, t.position.y, t.position.z);
+                EntityTree.world(registry, camEntity, place);
+                alListener3f(AL_POSITION, place.m30(), place.m31(), place.m32());
                 // (For absolute 3D audio realism, we would also inject AL_ORIENTATION here)
                 break;
             }
@@ -51,7 +57,6 @@ public final class AudioSystem extends System {
         var audioEntities = registry.getEntitiesWith(TransformComponent.class, AudioSourceComponent.class);
         for (int i = 0; i < audioEntities.size(); i++) {
             int entityID = audioEntities.get(i);
-            TransformComponent t = registry.getComponent(entityID, TransformComponent.class);
             AudioSourceComponent audio = registry.getComponent(entityID, AudioSourceComponent.class);
 
             // JIT Hardware Initialization Delay
@@ -70,7 +75,8 @@ public final class AudioSystem extends System {
             // Every frame: the position, the properties as the component holds them now,
             // and whether the source is still playing.
             if (audio.sourceId != -1) {
-                alSource3f(audio.sourceId, AL_POSITION, t.position.x, t.position.y, t.position.z);
+                EntityTree.world(registry, entityID, place);
+                alSource3f(audio.sourceId, AL_POSITION, place.m30(), place.m31(), place.m32());
                 applyProperties(audio);
                 audio.isPlaying = alGetSourcei(audio.sourceId, AL_SOURCE_STATE) == AL_PLAYING;
             }

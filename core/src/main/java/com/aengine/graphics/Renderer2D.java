@@ -270,6 +270,16 @@ public class Renderer2D {
      * @param sprite    texture and colour; a {@code null} texture draws the colour alone
      */
     public static void drawEntityQuad(com.aengine.ecs.components.TransformComponent transform, com.aengine.ecs.components.SpriteComponent sprite) {
+        drawEntityQuad(transform.modelMatrix(transformMatrix), sprite);
+    }
+
+    /**
+     * The same, placed by a matrix, as an entity inside another is (see
+     * {@link com.aengine.ecs.EntityTree#world}).
+     *
+     * @param model from the quad's space, a unit square about its centre, to the world's
+     */
+    public static void drawEntityQuad(Matrix4f model, com.aengine.ecs.components.SpriteComponent sprite) {
         if (indexCount >= MAX_INDICES) {
             nextBatch();
         }
@@ -277,19 +287,9 @@ public class Renderer2D {
         // Fetch dynamic hardware texture slot mappings via pre-existing optimized cache scanner
         float textureIndex = getOrCreateTextureIndex(sprite.texture);
 
-        // Enforce strict zero-allocation matrix construction supporting complete pitch, yaw and roll Euler rotations
-        transformMatrix.identity()
-                       .translate(transform.position)
-                       .rotateXYZ(
-                           (float) Math.toRadians(transform.rotation.x),
-                           (float) Math.toRadians(transform.rotation.y),
-                           (float) Math.toRadians(transform.rotation.z)
-                       )
-                       .scale(transform.scale);
-
         for (int i = 0; i < VERTICES_PER_QUAD; i++) {
             // Stream position values into shared static vector container to shield L1 cache from object allocation
-            tempVertexPos.set(LOCAL_VERTEX_POSITIONS[i]).mul(transformMatrix);
+            tempVertexPos.set(LOCAL_VERTEX_POSITIONS[i]).mul(model);
 
             int baseIndex = vertexCount;
             vertexBuffer[baseIndex + 0] = tempVertexPos.x;

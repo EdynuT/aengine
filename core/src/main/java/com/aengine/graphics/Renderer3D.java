@@ -45,7 +45,9 @@ public class Renderer3D {
     private static final UniformData DRAW = new UniformData(PipelineAPI.MAX_PUSH_BYTES);
 
     /** Scratch scale for {@link #drawOutline}; render thread only. */
-    private static final Vector3f OUTLINE_SCALE = new Vector3f();
+    private static final Matrix4f OUTLINED = new Matrix4f();
+    private static final Vector3f SIDE = new Vector3f(), OTHER_SIDE = new Vector3f();
+    private static final Vector4f[] GROWN = { new Vector4f(), new Vector4f(), new Vector4f() };
 
     private static final VertexAttribute[] GRID_LAYOUT = { VertexAttribute.FLOAT3 };
 
@@ -183,6 +185,19 @@ public class Renderer3D {
     }
 
     /**
+     * The same, placed by a matrix, as an entity inside another is (see
+     * {@link com.aengine.ecs.EntityTree#world}).
+     *
+     * @param model from the mesh's space to the world's
+     */
+    public static void drawMesh(String mesh, Matrix4f model, Vector4f color) {
+        MeshAPI drawn = meshes.get(mesh);
+        if (drawn == null) return;
+        TRANSFORM.set(model);
+        drawLit(meshPipeline, drawn, color, 1.0f);
+    }
+
+    /**
      * Draws an outline around a mesh, as the editor marks the selected entity: the mesh,
      * grown by {@code width} on every side, with only its back faces drawn, in a flat colour.
      * Seen from outside, it shows as a rim around the mesh drawn with {@link #drawMesh}.
@@ -199,15 +214,38 @@ public class Renderer3D {
      */
     public static void drawOutline(String mesh, Vector3f position, Vector3f rotation, Vector3f scale,
                                    Vector4f color, float width) {
+        drawOutline(mesh, com.aengine.ecs.components.TransformComponent.modelMatrix(position, rotation, scale, OUTLINED), color, width);
+    }
+
+    /**
+     * The same, placed by a matrix; the outline is as wide in the world whatever the scale.
+     *
+     * @param model from the mesh's space to the world's
+     */
+    public static void drawOutline(String mesh, Matrix4f model, Vector4f color, float width) {
         MeshAPI drawn = meshes.get(mesh);
         if (drawn == null) return;
-        OUTLINE_SCALE.set(Math.abs(scale.x) + 2.0f * width,
-                          Math.abs(scale.y) + 2.0f * width,
-                          Math.abs(scale.z) + 2.0f * width);
-        modelMatrix(position, rotation, OUTLINE_SCALE);
+        grown(model, width, TRANSFORM);
         // Front faces culled: of the grown mesh only the far side is drawn, which the mesh
         // itself hides except at its edges.
         drawLit(outlinePipeline, drawn, color, 0.0f);   // the colour as given, unshaded
+    }
+
+    /** A model matrix whose unit cube reaches {@code width} further on every side, in world units, and is not mirrored. */
+    static Matrix4f grown(Matrix4f model, float width, Matrix4f dest) {
+        float mirrored = model.determinant3x3() < 0 ? -1 : 1;
+        for (int axis = 0; axis < 3; axis++) {
+            model.getColumn(axis, SIDE);
+            float length = SIDE.length();
+            if (length < 1e-6f) {   // flat on this axis: it points where the other two do not
+                model.getColumn((axis + 1) % 3, SIDE).cross(model.getColumn((axis + 2) % 3, OTHER_SIDE));
+                length = 0;
+                if (SIDE.lengthSquared() < 1e-12f) SIDE.zero().setComponent(axis, 1);
+            }
+            SIDE.normalize((length + 2.0f * width) * (axis == 0 ? mirrored : 1));
+            GROWN[axis].set(SIDE, 0);
+        }
+        return dest.set(model).setColumn(0, GROWN[0]).setColumn(1, GROWN[1]).setColumn(2, GROWN[2]);
     }
 
     /** Sets {@link #TRANSFORM} to the model matrix: translate, rotate X then Y then Z, scale. */

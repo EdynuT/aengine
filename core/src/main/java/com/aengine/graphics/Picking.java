@@ -85,4 +85,19 @@ public final class Picking {
         hit.set(direction).mul(t).add(origin);
         return true;
     }
+
+    /**
+     * Whether a point is on a quad as the 2D view shows it: seen along Z, turned and scaled as it is.
+     *
+     * @param model from the quad's space, a unit square about its centre, to the world's
+     * @param x     the point, in the world
+     * @param y     the point, in the world
+     */
+    public static boolean isInQuad(Matrix4f model, float x, float y) {
+        float area = model.m00() * model.m11() - model.m10() * model.m01();
+        if (Math.abs(area) < 1e-12f) return false;   // seen from its edge: there is nothing to hit
+        float dx = x - model.m30(), dy = y - model.m31();
+        float u = (dx * model.m11() - dy * model.m10()) / area, v = (dy * model.m00() - dx * model.m01()) / area;
+        return Math.abs(u) <= 0.5f && Math.abs(v) <= 0.5f;
+    }
 }

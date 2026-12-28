@@ -10,6 +10,7 @@ import com.aengine.audio.AudioDevice;
 import com.aengine.core.Engine;
 import com.aengine.core.Input;
 import com.aengine.core.RenderMode;
+import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.NameComponent;
@@ -87,6 +88,9 @@ public class Main extends Engine implements EditorActions.Commands {
     private boolean isDraggingEntity = false;
     /** Where the entity being dragged was when the drag began, to record the move for undo. */
     private final Vector3f dragFrom = new Vector3f();
+    /** Where the entity being drawn or picked is in the world, and the place one is dragged to. */
+    private final Matrix4f place = new Matrix4f();
+    private final Vector3f dragPlace = new Vector3f();
     private UndoHistory history;
     private float dragLastX, dragLastY;   // where the pointer was last frame, while dragging
     private int lastWindowWidth = -1;
@@ -320,18 +324,15 @@ public class Main extends Engine implements EditorActions.Commands {
                 var meshEntities = registry.getEntitiesWith(TransformComponent.class, MeshComponent.class);
                 for (int i = 0; i < meshEntities.size(); i++) {
                     int entityID = meshEntities.get(i);
-                    var transform = registry.getComponent(entityID, TransformComponent.class);
-                    var mesh      = registry.getComponent(entityID, MeshComponent.class);
-                    Renderer3D.drawMesh(mesh.mesh, transform.position, transform.rotation, transform.scale, mesh.color);
+                    var mesh = registry.getComponent(entityID, MeshComponent.class);
+                    Renderer3D.drawMesh(mesh.mesh, EntityTree.world(registry, entityID, place), mesh.color);
                 }
 
                 // The selected entity, outlined.
                 int selected = EditorState.getSelectedEntity();
                 MeshComponent selectedMesh = selected == -1 ? null : registry.getComponent(selected, MeshComponent.class);
-                TransformComponent selectedAt = selected == -1 ? null : registry.getComponent(selected, TransformComponent.class);
-                if (selectedMesh != null && selectedAt != null) {
-                    Renderer3D.drawOutline(selectedMesh.mesh, selectedAt.position, selectedAt.rotation,
-                                           selectedAt.scale, SELECTION_COLOR, SELECTION_WIDTH);
+                if (selectedMesh != null && registry.hasComponent(selected, TransformComponent.class)) {
+                    Renderer3D.drawOutline(selectedMesh.mesh, EntityTree.world(registry, selected, place), SELECTION_COLOR, SELECTION_WIDTH);
                 }
             }
 
@@ -343,9 +344,8 @@ public class Main extends Engine implements EditorActions.Commands {
 
             for (int i = 0; i < entities.size(); i++) {
                 int entityID = entities.get(i);
-                var transform = registry.getComponent(entityID, TransformComponent.class);
-                var sprite    = registry.getComponent(entityID, SpriteComponent.class);
-                Renderer2D.drawEntityQuad(transform, sprite);
+                var sprite = registry.getComponent(entityID, SpriteComponent.class);
+                Renderer2D.drawEntityQuad(EntityTree.world(registry, entityID, place), sprite);
             }
 
             Renderer2D.endScene();   // ends either kind of scene
@@ -416,8 +416,7 @@ public class Main extends Engine implements EditorActions.Commands {
                     TransformComponent t = registry.getComponent(EditorState.getSelectedEntity(), TransformComponent.class);
                     if (t != null) {
                         synchronized (physicsThread.getSyncLock()) {
-                            t.position.x += worldDx;
-                            t.position.y += worldDy;
+                            dragTo(t, worldPosition(EditorState.getSelectedEntity()).add(worldDx, worldDy, 0));
                         }
                     }
                 }
@@ -425,6 +424,17 @@ public class Main extends Engine implements EditorActions.Commands {
                 endDrag();   // the button was let go
             }
         }
+    }
+
+    /** Where an entity is in the world, in {@link #dragPlace}. */
+    private Vector3f worldPosition(int entity) {
+        return EntityTree.world(registry, entity, place).getTranslation(dragPlace);
+    }
+
+    /** Moves the selected entity to a place in the world, which its parent may see otherwise. */
+    private void dragTo(TransformComponent t, Vector3f world) {
+        EntityTree.toParentSpace(registry, EditorState.getSelectedEntity(), world);
+        t.position.set(world);
     }
 
     /** Lets go of the entity being dragged. The move, start to end, is one change to undo — if it moved at all. */
@@ -462,12 +472,7 @@ public class Main extends Engine implements EditorActions.Commands {
         // Inverse iteration (Top-Most First) ensures to select the object that is visually on top
         for (int i = entities.size() - 1; i >= 0; i--) {
             int eid = entities.get(i);
-            TransformComponent t = registry.getComponent(eid, TransformComponent.class);
-            if (t == null) continue;
-            float halfW = t.scale.x * 0.5f;
-            float halfH = t.scale.y * 0.5f;
-            if (worldX >= t.position.x - halfW && worldX <= t.position.x + halfW &&
-                worldY >= t.position.y - halfH && worldY <= t.position.y + halfH) {
+            if (Picking.isInQuad(EntityTree.world(registry, eid, place), worldX, worldY)) {
                 hit = eid;
                 break;
             }
@@ -585,7 +590,6 @@ public class Main extends Engine implements EditorActions.Commands {
     private static final float HOLD_MIN_DISTANCE = 1.0f, HOLD_MAX_DISTANCE = 500.0f;
 
     private final Vector3f rayOrigin = new Vector3f(), rayDirection = new Vector3f();
-    private final Matrix4f pickModel = new Matrix4f();
     /**
      * While holding in 3D: how far along the pointer's ray the grabbed point is held, and the
      * entity's centre relative to that point, so the point grabbed stays under the pointer.
@@ -606,8 +610,7 @@ public class Main extends Engine implements EditorActions.Commands {
         var entities = registry.getEntitiesWith(TransformComponent.class, MeshComponent.class);
         for (int i = 0; i < entities.size(); i++) {
             int eid = entities.get(i);
-            TransformComponent t = registry.getComponent(eid, TransformComponent.class);
-            float distance = Picking.intersectBox(t.modelMatrix(pickModel), rayOrigin, rayDirection);
+            float distance = Picking.intersectBox(EntityTree.world(registry, eid, place), rayOrigin, rayDirection);
             if (distance >= 0.0f && distance < nearest) {
                 nearest = distance;
                 hit = eid;
@@ -620,11 +623,10 @@ public class Main extends Engine implements EditorActions.Commands {
 
         // Held at the distance it was grabbed at: the point grabbed, and the entity's centre
         // from it, which the drag keeps.
-        Vector3f at = registry.getComponent(hit, TransformComponent.class).position;
-        dragFrom.set(at);
+        dragFrom.set(registry.getComponent(hit, TransformComponent.class).position);
         holdDistance = Math.max(nearest, HOLD_MIN_DISTANCE);
         holdOffset.set(rayDirection).mul(nearest).add(rayOrigin);   // the point grabbed
-        holdOffset.negate().add(at);                                // centre minus that point
+        holdOffset.negate().add(worldPosition(hit));                                // centre minus that point
         isDraggingEntity = true;
     }
 
@@ -641,7 +643,7 @@ public class Main extends Engine implements EditorActions.Commands {
         TransformComponent t = registry.getComponent(EditorState.getSelectedEntity(), TransformComponent.class);
         if (t != null) {
             synchronized (physicsThread.getSyncLock()) {
-                t.position.set(rayDirection).mul(holdDistance).add(rayOrigin).add(holdOffset);
+                dragTo(t, dragPlace.set(rayDirection).mul(holdDistance).add(rayOrigin).add(holdOffset));
             }
         }
     }
