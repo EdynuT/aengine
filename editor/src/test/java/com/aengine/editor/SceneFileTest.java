@@ -75,4 +75,25 @@ class SceneFileTest {
         assertEquals("rain", root.get("weather").getAsString());
         assertEquals(1, root.getAsJsonArray("entities").size());
     }
+
+    @Test
+    void itIsSavedUntilSomethingChangesAndOnceItIsWritten() throws Exception {
+        Files.createDirectories(folder.resolve("assets/data/scenes"));
+        UndoHistory history = new UndoHistory(new Object());
+        SceneFile scene = new SceneFile(registry, history);
+        assertTrue(scene.isSaved());
+        history.record(EMPTY_EDIT);
+        assertFalse(scene.isSaved());
+        assertTrue(scene.save());
+        assertTrue(scene.isSaved());
+        assertTrue(Files.exists(folder.resolve("assets/data/scenes").resolve(scene.name())));
+        history.undo();
+        assertFalse(scene.isSaved(), "undone is a change too");
+    }
+
+    private static final UndoableEdit EMPTY_EDIT = new UndoableEdit() {
+        @Override public String name() { return "Nothing"; }
+        @Override public void undo() { }
+        @Override public void redo() { }
+    };
 }

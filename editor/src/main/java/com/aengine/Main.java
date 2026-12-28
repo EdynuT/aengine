@@ -17,7 +17,6 @@ import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.ecs.serialization.ComponentField;
 import com.aengine.ecs.serialization.ComponentRegistry;
-import com.aengine.ecs.serialization.SceneLoader;
 import com.aengine.ecs.systems.AudioSystem;
 import com.aengine.ecs.systems.CameraSystem;
 import com.aengine.ecs.systems.PhysicsSystem;
@@ -30,7 +29,7 @@ import com.aengine.editor.EntityLifeEdit;
 import com.aengine.editor.MoveEntityEdit;
 import com.aengine.editor.ParentEdit;
 import com.aengine.editor.Restart;
-import com.aengine.editor.SceneSerializer;
+import com.aengine.editor.SceneFile;
 import com.aengine.editor.SceneSnapshot;
 import com.aengine.editor.UndoableEdit;
 import com.aengine.editor.UndoHistory;
@@ -45,7 +44,6 @@ import com.aengine.graphics.Renderer2D;
 import com.aengine.graphics.Renderer3D;
 import com.aengine.physics.PhysicsThread;
 import com.aengine.utils.FPSTracker;
-import com.aengine.utils.FileSystem;
 import com.aengine.utils.Logger;
 
 
@@ -97,8 +95,7 @@ public class Main extends Engine implements EditorActions.Commands {
     private final Matrix4f place = new Matrix4f();
     private final Vector3f dragPlace = new Vector3f();
     private UndoHistory history;
-    /** What {@link UndoHistory#changes} was when the scene was last saved, or opened. */
-    private int savedAt;
+    private SceneFile scene;
     private float dragLastX, dragLastY;   // where the pointer was last frame, while dragging
     private int lastWindowWidth = -1;
     private int lastWindowHeight = -1;
@@ -146,8 +143,8 @@ public class Main extends Engine implements EditorActions.Commands {
         // and the language applied. See EditorShell.
         history = new UndoHistory(physicsThread.getSyncLock());
         shell = new com.aengine.editor.gui.EditorShell(getWindow(), this);
-        String scene = RenderMode.active() == RenderMode.MODE_2D ? SCENE_2D : SCENE_3D;
-        shell.showScene(scene.substring(scene.lastIndexOf('/') + 1), workspace.path());
+        scene = new SceneFile(registry, history);
+        shell.showScene(scene.name(), workspace.path());
 
         scriptSystem = new ScriptSystem();
         
@@ -159,18 +156,13 @@ public class Main extends Engine implements EditorActions.Commands {
             Logger.info(Logger.System.RENDERER, "Enforcing Core 3D Perspective execution pipeline.");
             // Use the editorFov variable instead of the hardcoded value
             registry.addComponent(cameraEntity, new CameraComponent(editorFov, getWindow().getWidth(), getWindow().getHeight(), 0.1f, 1000.0f, true));
-
-            // The scene Save scene wrote last time, if there is one: a new project has none.
-            if (FileSystem.resolve(SCENE_3D).exists()) SceneLoader.load(registry, SCENE_3D);
         } else {
             Logger.info(Logger.System.RENDERER, "Enforcing Core 2D Orthographic execution pipeline. Z-Axis dropped.");
             
             // False enforces 2D Orthographic projection matrix calculation, dropping spatial depth distortions
             registry.addComponent(cameraEntity, new CameraComponent(0.0f, getWindow().getWidth(), getWindow().getHeight(), -1.0f, 100.0f, false));
-            
-            // HARDWARE CONTEXT: Data-Driven Instantiation
-            SceneLoader.load(registry, SCENE_2D);
         }
+        scene.open();
     }
 
     /** Whether the scene, while playing, is paused: physics, scripts and audio frozen. */
@@ -614,10 +606,6 @@ public class Main extends Engine implements EditorActions.Commands {
         return null;
     }
 
-    /** The scene file of each mode: loaded at startup if it exists, written by Save scene. */
-    private static final String SCENE_2D = "assets://data/scenes/level_01.scene";
-    private static final String SCENE_3D = "assets://data/scenes/scene_3d.scene";
-
     /** Whether the editor opens again once it has closed. */
     private boolean reopen;
 
@@ -631,20 +619,20 @@ public class Main extends Engine implements EditorActions.Commands {
     @Override
     public void restart() {
         if (currentState == EngineState.PLAY) stopPlaying();   // the scene as edited, not as it plays
-        if (!saveCurrentScene()) return;
+        if (!scene.save()) return;
         reopen = true;
         stop();
     }
 
-    @Override public void save()            { saveCurrentScene(); }
+    @Override public void save()            { scene.save(); }
     @Override
     public void saveAndQuit() {
         if (currentState == EngineState.PLAY) stopPlaying();   // the scene as edited, not as it plays
-        if (saveCurrentScene()) stop();                        // could not be saved: the editor stays open
+        if (scene.save()) stop();                        // could not be saved: the editor stays open
     }
     @Override
     public void quit() {
-        if (history.changes() == savedAt) stop();   // nothing to lose
+        if (scene.isSaved()) stop();   // nothing to lose
         else shell.askToQuit();
     }
     @Override public void quitNow()         { stop(); }
@@ -666,14 +654,6 @@ public class Main extends Engine implements EditorActions.Commands {
         playPaused = !playPaused;
         physicsThread.setPaused(playPaused);
         Logger.info(Logger.System.CORE, playPaused ? "PLAY Mode paused." : "PLAY Mode resumed.");
-    }
-
-    /** @return whether it was written */
-    private boolean saveCurrentScene() {
-        String scenePath = (RenderMode.active() == RenderMode.MODE_2D) ? SCENE_2D : SCENE_3D;
-        boolean saved = SceneSerializer.save(registry, scenePath, "Edited Scene");
-        if (saved) savedAt = history.changes();
-        return saved;
     }
 
     /** What {@link #create} makes. */
