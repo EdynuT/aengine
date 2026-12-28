@@ -27,7 +27,6 @@ public final class EntityLifeEdit implements UndoableEdit {
         this.registry = registry;
         this.entity = entity;
         this.created = created;
-        registry.componentsOf(entity, components);
         NameComponent n = registry.getComponent(entity, NameComponent.class);
         this.name = n == null ? "entity" : n.name;
     }
@@ -66,6 +65,9 @@ public final class EntityLifeEdit implements UndoableEdit {
     @Override public void redo() { if (created) putBack(); else remove(); }
 
     private void remove() {
+        // As they are now: Play and Stop, or taking a component off, may have changed which they are.
+        components.clear();
+        registry.componentsOf(entity, components);
         registry.destroyEntity(entity);
         if (EditorState.getSelectedEntity() == entity) EditorState.deselect();
     }

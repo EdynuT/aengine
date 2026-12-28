@@ -29,7 +29,9 @@ import com.aengine.editor.InspectorEdit;
 import com.aengine.editor.MoveEntityEdit;
 import com.aengine.editor.Restart;
 import com.aengine.editor.UndoHistory;
+import com.aengine.editor.UndoableEdit;
 import com.aengine.editor.SceneSerializer;
+import com.aengine.editor.SceneSnapshot;
 import com.aengine.editor.gui.ShellFiles;
 import com.aengine.graphics.Camera;
 import com.aengine.graphics.GraphicsAPI;
@@ -65,7 +67,7 @@ public class Main extends Engine implements EditorActions.Commands {
         PLAY
     }
     private static EngineState currentState = EngineState.EDITOR;
-    private com.google.gson.JsonObject sceneMemoryBackup = null;
+    private SceneSnapshot beforePlay;
 
     // --- Editor Camera State ---
     private float editorFov = 45.0f;
@@ -196,9 +198,9 @@ public class Main extends Engine implements EditorActions.Commands {
         Logger.info(Logger.System.CORE, "Entering PLAY Mode. Snapshotting ECS to RAM...");
         currentState = EngineState.PLAY;
         playPaused = false;
-        EditorState.deselect(); // Clear inspector to prevent editing during simulation
-        // Serialize straight to RAM, bypassing disk IO
-        sceneMemoryBackup = SceneSerializer.serializeScene(registry, "RAM_BACKUP");
+        synchronized (physicsThread.getSyncLock()) {
+            beforePlay = SceneSnapshot.take(registry, physicsThread.getSyncLock());
+        }
         physicsThread.setPaused(false);
     }
 
@@ -209,14 +211,17 @@ public class Main extends Engine implements EditorActions.Commands {
         currentState = EngineState.EDITOR;
         playPaused = false;
         physicsThread.setPaused(true);
-        // Wipe dynamic entities cleanly
         synchronized (physicsThread.getSyncLock()) {
-            registry.clearScene();
-            SceneLoader.load(registry, sceneMemoryBackup);
+            audioSystem.releaseAll();   // first: once their entities are gone, nothing else knows of the sounds
+            beforePlay.restore(registry);
+            beforePlay = null;
         }
-        // The scene was rebuilt from the snapshot, and an entity may not have the number it
-        // had: the edits recorded before name entities that may now be others.
-        history.clear();
+        if (EditorState.hasSelection() && !registry.isAlive(EditorState.getSelectedEntity())) EditorState.deselect();
+    }
+
+    /** Records an edit to undo, unless the scene is playing: Stop puts back what was before it. */
+    private void record(UndoableEdit edit) {
+        if (!isPlaying()) history.record(edit);
     }
 
     @Override
@@ -444,7 +449,7 @@ public class Main extends Engine implements EditorActions.Commands {
         int moved = EditorState.getSelectedEntity();
         TransformComponent t = moved == -1 ? null : registry.getComponent(moved, TransformComponent.class);
         if (t != null && !t.position.equals(dragFrom)) {
-            history.record(new MoveEntityEdit(registry, moved, dragFrom, t.position));
+            record(new MoveEntityEdit(registry, moved, dragFrom, t.position));
         }
     }
 
@@ -552,7 +557,7 @@ public class Main extends Engine implements EditorActions.Commands {
                     if (n == null) return;
                     String before = n.name;
                     n.name = inspector.name();
-                    history.record(new InspectorEdit(registry, entity, before, n.name));
+                    record(new InspectorEdit(registry, entity, before, n.name));
                 }
                 case POSITION, ROTATION, SCALE -> {
                     TransformComponent t = registry.getComponent(entity, TransformComponent.class);
@@ -561,14 +566,14 @@ public class Main extends Engine implements EditorActions.Commands {
                                     : field == InspectorEdit.Field.ROTATION ? t.rotation : t.scale;
                     inspectorBefore.set(target);
                     target.set(inspector.vector(field, inspectorAfter));
-                    history.record(new InspectorEdit(registry, entity, field, inspectorBefore, target));
+                    record(new InspectorEdit(registry, entity, field, inspectorBefore, target));
                 }
                 case COLOR -> {
                     Vector4f target = InspectorEdit.colorOf(registry, entity);
                     if (target == null) return;
                     colorBefore.set(target);
                     target.set(inspector.color(colorAfter.set(target)));
-                    history.record(new InspectorEdit(registry, entity, colorBefore, target));
+                    record(new InspectorEdit(registry, entity, colorBefore, target));
                 }
             }
         }
@@ -742,7 +747,7 @@ public class Main extends Engine implements EditorActions.Commands {
             }
         }
         EditorState.select(created);
-        history.record(EntityLifeEdit.created(registry, created));
+        record(EntityLifeEdit.created(registry, created));
         Logger.info(Logger.System.CORE, "Created %s", registry.getComponent(created, NameComponent.class).name);
     }
 
@@ -756,7 +761,7 @@ public class Main extends Engine implements EditorActions.Commands {
             if (registry.hasComponent(selected, com.aengine.ecs.components.CameraComponent.class)) return;
             edit = EntityLifeEdit.delete(registry, selected);
         }
-        history.record(edit);
+        record(edit);
         Logger.info(Logger.System.CORE, "%s", edit.name());
     }
 
