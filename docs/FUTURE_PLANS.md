@@ -210,6 +210,9 @@ with its mipmaps.
 
 ## 6. An interface anyone can extend: actions, settings, plugins
 
+> Now a project of its own, with the editor's new screen: [EDITOR_INTERFACE.md](EDITOR_INTERFACE.md).
+> What follows is the idea it started from.
+
 A layout file arranges the widgets the editor's code made. It cannot make a button, nor say what one
 does, so whoever writes a layout can only move what is already there. New behaviour needs code, and
 the files must stay data (*The files are data, never behaviour*, in
