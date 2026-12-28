@@ -1,5 +1,6 @@
 package com.aengine.ecs.systems;
 
+import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.ColliderComponent;
 import com.aengine.ecs.components.RigidbodyComponent;
@@ -8,6 +9,8 @@ import com.aengine.physics.CollisionManifold;
 import com.aengine.physics.NarrowPhase;
 import com.aengine.physics.SpatialHashGrid;
 import com.aengine.utils.Logger;
+import java.util.Arrays;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
@@ -87,6 +90,109 @@ public class PhysicsSystem {
      */
     private long stepCount = 0;
 
+    // -------------------------------------------------------------------------
+    // Places — entities inside others
+    // -------------------------------------------------------------------------
+
+    private static final Class<?>[] BODIES = { TransformComponent.class, RigidbodyComponent.class };
+    private static final Class<?>[] COLLIDERS = { TransformComponent.class, ColliderComponent.class };
+
+    /**
+     * Where an entity is in the world during a step, and which body it is part of. One with no
+     * parent uses its own transform; one inside another has a transform worked out here at the
+     * start of the step, and the step moves that.
+     */
+    private static final class Place {
+        final TransformComponent worked = new TransformComponent();
+        TransformComponent at;
+        /** The nearest entity with a rigidbody, itself or one it is inside; null if there is none. */
+        Place body;
+        RigidbodyComponent rigidbody;
+        int entity;
+        /** Where it is from its body, which carries it as the step moves the body. */
+        float fromX, fromY, fromZ;
+        /** The steps it was last filled and written back in. */
+        long filled, written;
+
+        void followBody() {
+            if (body == null || body == this) return;
+            at.position.set(body.at.position).add(fromX, fromY, fromZ);
+        }
+    }
+
+    /** By entity number. Filled again at each step, so one that fails leaves nothing for the next. */
+    private Place[] places = new Place[64];
+    private long step = 0;
+    private final Matrix4f world = new Matrix4f();
+
+    private Place place(Registry registry, int entity) {
+        if (entity >= places.length) places = Arrays.copyOf(places, Math.max(entity + 1, places.length * 2));
+        Place place = places[entity];
+        if (place == null) places[entity] = place = new Place();
+        if (place.filled == step) return place;
+        place.filled = step;
+        place.entity = entity;
+
+        TransformComponent own = registry.getComponent(entity, TransformComponent.class);
+        int parent = EntityTree.parentOf(registry, entity);
+        if (parent == EntityTree.NONE) {
+            place.at = own;
+        } else {
+            place.at = place.worked;
+            place.at.rotation.zero();
+            EntityTree.takeApart(EntityTree.world(registry, entity, world), place.at);
+        }
+
+        place.body = null;
+        place.rigidbody = null;
+        for (int e = entity; e != EntityTree.NONE; e = EntityTree.parentOf(registry, e)) {
+            RigidbodyComponent rigidbody = registry.getComponent(e, RigidbodyComponent.class);
+            if (rigidbody == null || !registry.hasComponent(e, TransformComponent.class)) continue;
+            place.rigidbody = rigidbody;
+            place.body = e == entity ? place : place(registry, e);
+            break;
+        }
+        if (place.body != null && place.body != place) {
+            Vector3f from = place.body.at.position, at = place.at.position;
+            place.fromX = at.x - from.x;
+            place.fromY = at.y - from.y;
+            place.fromZ = at.z - from.z;
+        }
+        return place;
+    }
+
+    /** Whether the two are one body, or one is a kinematic body the other carries. */
+    private static boolean areOne(Registry registry, Place a, Place b) {
+        if (a.body == null || b.body == null) return false;
+        if (a.body == b.body) return true;
+        return a.rigidbody.isKinematic && EntityTree.isInside(registry, a.body.entity, b.body.entity)
+            || b.rigidbody.isKinematic && EntityTree.isInside(registry, b.body.entity, a.body.entity);
+    }
+
+    /** Says a body's new place in its own transform, after those of the bodies it is inside. */
+    private void writeBack(Registry registry, int entity) {
+        Place place = places[entity];
+        if (place.written == step) return;
+        place.written = step;
+        int parent = EntityTree.parentOf(registry, entity);
+        if (parent == EntityTree.NONE) return;   // it moved its own
+        for (int e = parent; e != EntityTree.NONE; e = EntityTree.parentOf(registry, e)) {
+            if (isMoved(registry, e)) {
+                writeBack(registry, e);
+                break;
+            }
+        }
+        TransformComponent own = registry.getComponent(entity, TransformComponent.class);
+        own.position.set(place.at.position);
+        EntityTree.toParentSpace(registry, entity, own.position);
+    }
+
+    /** Whether the step moves the entity: it is a body, and not a kinematic one. */
+    private static boolean isMoved(Registry registry, int entity) {
+        RigidbodyComponent body = registry.getComponent(entity, RigidbodyComponent.class);
+        return body != null && !body.isKinematic && registry.hasComponent(entity, TransformComponent.class);
+    }
+
     /**
      * Emit TRACE diagnostics every N steps. At 120 Hz this is approximately every 2.5 seconds.
      * TRACE is filtered by the default Logger level (DEBUG), so there is zero cost in production.
@@ -107,22 +213,33 @@ public class PhysicsSystem {
      *
      * <p>Only entities with a {@link TransformComponent} and a {@link RigidbodyComponent}
      * move; kinematic ones are skipped. Only entities with a {@link TransformComponent}
-     * and a {@link ColliderComponent} collide. A collider without a rigidbody acts as an
-     * immovable obstacle.</p>
+     * and a {@link ColliderComponent} collide. A collider belongs to the nearest rigidbody at
+     * or above it (see {@link EntityTree}), and does not collide with others of the same one;
+     * with none, it acts as an immovable obstacle.</p>
+     *
+     * <p>A body inside another entity falls and bounces in the world, not in its parent's space:
+     * it is carried when a script or the editor moves the parent, not when physics does. A
+     * kinematic one is always carried.</p>
      *
      * @param registry       the ECS world to simulate
      * @param fixedDeltaTime the step length in seconds; keep it constant for stable results
      */
     public void update(Registry registry, float fixedDeltaTime) {
+        step++;
+        // Where everything is, before anything moves. (The next query reuses this one's list.)
+        var placed = registry.getEntitiesWith(BODIES);
+        for (int i = 0; i < placed.size(); i++) place(registry, placed.get(i));
+        placed = registry.getEntitiesWith(COLLIDERS);
+        for (int i = 0; i < placed.size(); i++) place(registry, placed.get(i));
 
         // =======================================================================
         // PHASE 1 — Force Integration (Semi-implicit Euler)
         // =======================================================================
-        var dynamics = registry.getEntitiesWith(TransformComponent.class, RigidbodyComponent.class);
+        var dynamics = registry.getEntitiesWith(BODIES);
 
         for (int i = 0; i < dynamics.size(); i++) {
             int entity = dynamics.get(i);
-            TransformComponent t  = registry.getComponent(entity, TransformComponent.class);
+            TransformComponent t  = place(registry, entity).at;
             RigidbodyComponent rb = registry.getComponent(entity, RigidbodyComponent.class);
 
             if (rb.isKinematic) continue;
@@ -153,7 +270,7 @@ public class PhysicsSystem {
         // buildPairs() then returns only entity pairs that share at least one cell,
         // replacing the previous O(N²) exhaustive double loop.
         // =======================================================================
-        var collidables = registry.getEntitiesWith(TransformComponent.class, ColliderComponent.class);
+        var collidables = registry.getEntitiesWith(COLLIDERS);
         int N = collidables.size();
 
         // ---- Merged loop: reset collision flags + populate spatial hash grid ----
@@ -163,7 +280,9 @@ public class PhysicsSystem {
 
         for (int i = 0; i < N; i++) {
             int entity = collidables.get(i);
-            TransformComponent t = registry.getComponent(entity, TransformComponent.class);
+            Place place = place(registry, entity);
+            place.followBody();
+            TransformComponent t = place.at;
             ColliderComponent  c = registry.getComponent(entity, ColliderComponent.class);
 
             // Clear last frame's contact flag
@@ -208,13 +327,18 @@ public class PhysicsSystem {
             int entA = pairs[p * 2];
             int entB = pairs[p * 2 + 1];
 
-            TransformComponent  tA  = registry.getComponent(entA, TransformComponent.class);
-            ColliderComponent   cA  = registry.getComponent(entA, ColliderComponent.class);
-            RigidbodyComponent  rbA = registry.getComponent(entA, RigidbodyComponent.class);
+            Place placeA = place(registry, entA), placeB = place(registry, entB);
+            if (areOne(registry, placeA, placeB)) continue;
+            placeA.followBody();   // which an earlier pair may have pushed
+            placeB.followBody();
 
-            TransformComponent  tB  = registry.getComponent(entB, TransformComponent.class);
+            TransformComponent  tA  = placeA.at;
+            ColliderComponent   cA  = registry.getComponent(entA, ColliderComponent.class);
+            RigidbodyComponent  rbA = placeA.rigidbody;
+
+            TransformComponent  tB  = placeB.at;
             ColliderComponent   cB  = registry.getComponent(entB, ColliderComponent.class);
-            RigidbodyComponent  rbB = registry.getComponent(entB, RigidbodyComponent.class);
+            RigidbodyComponent  rbB = placeB.rigidbody;
 
             float invMassA = (rbA != null) ? rbA.getInverseMass() : 0.0f;
             float invMassB = (rbB != null) ? rbB.getInverseMass() : 0.0f;
@@ -245,16 +369,18 @@ public class PhysicsSystem {
                                * BAUMGARTE_CORRECTION;
 
             if (invMassA > 0.0f) {
+                Vector3f pushedA = placeA.body.at.position;
                 // Push A in the -normal direction (away from B)
-                tA.position.x -= m.normal.x * correction * invMassA;
-                tA.position.y -= m.normal.y * correction * invMassA;
-                tA.position.z -= m.normal.z * correction * invMassA;
+                pushedA.x -= m.normal.x * correction * invMassA;
+                pushedA.y -= m.normal.y * correction * invMassA;
+                pushedA.z -= m.normal.z * correction * invMassA;
             }
             if (invMassB > 0.0f) {
+                Vector3f pushedB = placeB.body.at.position;
                 // Push B in the +normal direction (away from A)
-                tB.position.x += m.normal.x * correction * invMassB;
-                tB.position.y += m.normal.y * correction * invMassB;
-                tB.position.z += m.normal.z * correction * invMassB;
+                pushedB.x += m.normal.x * correction * invMassB;
+                pushedB.y += m.normal.y * correction * invMassB;
+                pushedB.z += m.normal.z * correction * invMassB;
             }
 
             // ---------------------------------------------------------------
@@ -311,6 +437,12 @@ public class PhysicsSystem {
                 rbB.velocity.y += jy * invMassB;
                 rbB.velocity.z += jz * invMassB;
             }
+        }
+
+        // Bodies inside other entities: their transforms say the new place from the parent.
+        dynamics = registry.getEntitiesWith(BODIES);
+        for (int i = 0; i < dynamics.size(); i++) {
+            if (isMoved(registry, dynamics.get(i))) writeBack(registry, dynamics.get(i));
         }
 
         // =======================================================================

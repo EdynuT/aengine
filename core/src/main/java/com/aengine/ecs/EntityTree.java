@@ -123,9 +123,14 @@ public final class EntityTree {
     public static void toParentSpace(Registry registry, int entity, Vector3f worldPoint) {
         int parent = parentOf(registry, entity);
         if (parent == NONE) return;
-        Matrix4f place = new Matrix4f().translation(worldPoint);
-        measureFrom(registry, parent, place);
-        place.getTranslation(worldPoint);
+        toParentSpace(registry, parent, worldPoint);
+        TransformComponent t = registry.getComponent(parent, TransformComponent.class);
+        if (t == null) return;
+        worldPoint.sub(t.position)
+            .rotateX((float) Math.toRadians(-t.rotation.x))
+            .rotateY((float) Math.toRadians(-t.rotation.y))
+            .rotateZ((float) Math.toRadians(-t.rotation.z))
+            .div(length(t.scale.x), length(t.scale.y), length(t.scale.z));
     }
 
     /** How many entities this one is inside of, itself counted. */
@@ -175,36 +180,46 @@ public final class EntityTree {
         return Math.abs(scale) < NO_LENGTH ? 1 : scale;
     }
 
-    /** Writes a matrix as a position, a rotation (X, then Y, then Z) and a scale. */
-    private static void takeApart(Matrix4f m, TransformComponent t) {
+    /**
+     * Writes a matrix as a position, a rotation (X, then Y, then Z) and a scale. The angles are
+     * some that turn as it does, not always those it was made of. One flat on two axes or on all
+     * says no rotation, and the transform keeps the one it has.
+     */
+    public static void takeApart(Matrix4f m, TransformComponent t) {
         m.getTranslation(t.position);
         m.getScale(t.scale);
-        Vector3f x = m.getColumn(0, new Vector3f()), y = m.getColumn(1, new Vector3f()), z = m.getColumn(2, new Vector3f());
         boolean noX = t.scale.x < NO_LENGTH, noY = t.scale.y < NO_LENGTH, noZ = t.scale.z < NO_LENGTH;
-        if ((noX ? 1 : 0) + (noY ? 1 : 0) + (noZ ? 1 : 0) > 1) return;   // it has no sides to tell its rotation by
+        if ((noX ? 1 : 0) + (noY ? 1 : 0) + (noZ ? 1 : 0) > 1) return;
+        if (!noX && !noY && !noZ && m.determinant3x3() < 0) t.scale.x = -t.scale.x;   // mirrored; which axis, no matrix says
 
-        // An entity flat on one axis, as a sprite may be: the other two say where it points.
-        if (noX) y.cross(z, x);
-        else if (noY) z.cross(x, y);
-        else if (noZ) x.cross(y, z);
-        else if (m.determinant3x3() < 0) {
-            t.scale.x = -t.scale.x;   // mirrored; which axis, no matrix says
-            x.negate();
+        // The three sides, each one long.
+        float x = noX ? 1 : 1 / t.scale.x, y = noY ? 1 : 1 / t.scale.y, z = noZ ? 1 : 1 / t.scale.z;
+        float xx = m.m00() * x, xy = m.m01() * x, xz = m.m02() * x;
+        float yx = m.m10() * y, yy = m.m11() * y, yz = m.m12() * y;
+        float zx = m.m20() * z, zy = m.m21() * z, zz = m.m22() * z;
+        // Flat on one axis, as a sprite may be: the other two say where it points.
+        if (noX) {
+            xx = yy * zz - yz * zy;
+        } else if (noY) {
+            yx = zy * xz - zz * xy;
+            yy = zz * xx - zx * xz;
+            yz = zx * xy - zy * xx;
+        } else if (noZ) {
+            zx = xy * yz - xz * yy;
+            zy = xz * yx - xx * yz;
+            zz = xx * yy - xy * yx;
         }
-        x.normalize();
-        y.normalize();
-        z.normalize();
 
-        float cosY = (float) Math.sqrt(x.x * x.x + y.x * y.x);
+        float cosY = (float) Math.sqrt(xx * xx + yx * yx);
         double turnX, turnZ;
         if (cosY > NO_LENGTH) {
-            turnX = Math.atan2(-z.y, z.z);
-            turnZ = Math.atan2(-y.x, x.x);
+            turnX = Math.atan2(-zy, zz);
+            turnZ = Math.atan2(-yx, xx);
         } else {
-            turnX = Math.atan2(y.z, y.y);   // at 90 degrees of Y, X and Z turn about the same line
+            turnX = Math.atan2(yz, yy);   // at 90 degrees of Y, X and Z turn about the same line
             turnZ = 0;
         }
-        t.rotation.set((float) Math.toDegrees(turnX) + 0f, (float) Math.toDegrees(Math.atan2(z.x, cosY)) + 0f,
+        t.rotation.set((float) Math.toDegrees(turnX) + 0f, (float) Math.toDegrees(Math.atan2(zx, cosY)) + 0f,
             (float) Math.toDegrees(turnZ) + 0f);   // + 0: no "-0.0" for the file and the Inspector
     }
 }
