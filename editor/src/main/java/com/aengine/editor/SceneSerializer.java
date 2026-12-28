@@ -1,27 +1,31 @@
 package com.aengine.editor;
 
 import com.aengine.ecs.Registry;
-import com.aengine.ecs.components.SpriteComponent;
-import com.aengine.ecs.components.MeshComponent;
-import com.aengine.ecs.components.TransformComponent;
+import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.serialization.ComponentRegistry;
+import com.aengine.ecs.serialization.SceneLoader;
 import com.aengine.utils.FileSystem;
 import com.aengine.utils.Logger;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 
-import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.Map;
 
 /**
  * Serialises the live ECS state back to the scene JSON format understood by
  * {@link com.aengine.ecs.serialization.SceneLoader}.
  *
- * <p>Only entities that possess a {@link TransformComponent} and a
- * {@link SpriteComponent} or a {@link MeshComponent} are written out — camera
- * entities and other infrastructure entities are intentionally excluded.</p>
+ * <p>Every entity is written but the editor's camera, and every component that
+ * {@link ComponentRegistry#engine()} describes, with what was read and not understood.</p>
  *
  * <p>Entities are written as inline component blocks (not prefab references)
  * to preserve any runtime mutations (colour changes, texture assignments, etc.)
@@ -41,8 +45,7 @@ public final class SceneSerializer {
     /**
      * Serializes the ECS state directly into a memory JSON Object. Used for RAM backups.
      *
-     * <p>Each entity with a transform and a sprite or a mesh is written inline with its
-     * name, transform, sprite, mesh, collider, script and rigidbody (without velocity).</p>
+     * <p>Entities are written by number, lowest first, each inline with its components.</p>
      *
      * @param registry  the world to write
      * @param sceneName the value of the scene's {@code "name"}
@@ -53,16 +56,14 @@ public final class SceneSerializer {
         root.addProperty("name", sceneName);
 
         JsonArray entities = new JsonArray();
-
-        // Entities that are drawn: a transform and a sprite or a mesh. Cameras and the like are not scene content.
-        var view = registry.getEntitiesWith(TransformComponent.class);
-        for (int i = 0; i < view.size(); i++) {
-            int entityId = view.get(i);
-            if (!registry.hasComponent(entityId, SpriteComponent.class)
-                    && !registry.hasComponent(entityId, MeshComponent.class)) continue;
-            JsonObject entityObj = new JsonObject();
-            entityObj.add("components", ComponentRegistry.engine().write(registry, entityId));
-            entities.add(entityObj);
+        Registry.FastEntityView all = new Registry.FastEntityView();
+        registry.entities(all);
+        for (int i = 0; i < all.size(); i++) {
+            int entity = all.get(i);
+            if (registry.hasComponent(entity, CameraComponent.class)) continue;   // the editor's own
+            JsonObject written = new JsonObject();
+            written.add("components", ComponentRegistry.engine().write(registry, entity));
+            entities.add(written);
         }
 
         root.add("entities", entities);
@@ -79,19 +80,41 @@ public final class SceneSerializer {
      */
     public static boolean save(Registry registry, String virtualPath, String sceneName) {
         JsonObject root = serializeScene(registry, sceneName);
-        File file = FileSystem.resolve(virtualPath);
+        Path file = FileSystem.resolve(virtualPath).toPath();
         try {
-            if (file.getParentFile() != null) file.getParentFile().mkdirs();
-            try (FileWriter writer = new FileWriter(file)) {
-                writer.write(GSON.toJson(root));
+            if (file.getParent() != null) Files.createDirectories(file.getParent());
+            if (Files.exists(file)) {
+                file = file.toRealPath();   // a link stays one, and what it points at is written
+                keepWhatIsThere(file, root);
             }
+            Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
+            Files.writeString(temporary, GSON.toJson(root), StandardCharsets.UTF_8);
+            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             Logger.info(Logger.System.CORE,
-                "Scene serialized: %d entities → %s", root.getAsJsonArray("entities").size(), file.getAbsolutePath());
+                "Scene serialized: %d entities → %s", root.getAsJsonArray("entities").size(), file.toAbsolutePath());
             return true;
         } catch (IOException e) {
             Logger.error(Logger.System.CORE, e,
                 "Failed to write scene file [%s]: %s", virtualPath, e.getMessage());
             return false;
+        }
+    }
+
+    /**
+     * Before a scene file is written over: what it says besides its entities goes into the new
+     * one, and one that cannot be read, which the editor could not show, is copied beside it.
+     */
+    private static void keepWhatIsThere(Path file, JsonObject root) throws IOException {
+        try {
+            JsonObject old = SceneLoader.parse(Files.readString(file, StandardCharsets.UTF_8));
+            for (Map.Entry<String, JsonElement> e : old.entrySet()) {
+                if (!e.getKey().equals("entities")) root.add(e.getKey(), e.getValue());
+            }
+        } catch (JsonParseException | CharacterCodingException e) {
+            Path copy = file.resolveSibling(file.getFileName() + ".unreadable");
+            for (int i = 2; Files.exists(copy); i++) copy = file.resolveSibling(file.getFileName() + ".unreadable-" + i);
+            Files.copy(file, copy);
+            Logger.warn(Logger.System.CORE, "%s could not be read, so it was copied to %s before being written over", file, copy.getFileName());
         }
     }
 }

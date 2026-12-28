@@ -485,34 +485,29 @@ public class Main extends Engine implements EditorActions.Commands {
     /** The entities the hierarchy lists, reused every frame; the first {@link #hierarchyCount}. */
     private int[] hierarchyIds = new int[64];
     private int hierarchyCount;
+    private final com.aengine.ecs.Registry.FastEntityView allEntities = new com.aengine.ecs.Registry.FastEntityView();
 
     /** An entity's name, for the hierarchy. A field, so it is made once and not every frame. */
     private final java.util.function.IntFunction<String> nameOf =
-        id -> registry.getComponent(id, NameComponent.class).name;
+        id -> {
+            NameComponent n = registry.getComponent(id, NameComponent.class);
+            return n == null ? "Entity #" + id : n.name;   // one a script made while playing
+        };
 
     /**
-     * Hands the hierarchy the scene's entities — those that are drawn, a sprite or a mesh, as
-     * Save scene writes them — by ID, lowest first, and the selection. An entity
-     * with no name, as a scene saved before names were, is given {@code "Entity #<id>"}.
+     * Hands the hierarchy the scene's entities — all but the editor's camera, as Save scene
+     * writes them — by ID, lowest first, and the selection.
      */
     private void showHierarchy() {
         hierarchyCount = 0;
         synchronized (physicsThread.getSyncLock()) {
-            var view = registry.getEntitiesWith(TransformComponent.class);
-            for (int i = 0; i < view.size(); i++) {
-                int id = view.get(i);
-                if (!registry.hasComponent(id, SpriteComponent.class) && !registry.hasComponent(id, MeshComponent.class)) continue;
-                if (hierarchyCount == hierarchyIds.length) hierarchyIds = java.util.Arrays.copyOf(hierarchyIds, hierarchyCount * 2);
-                hierarchyIds[hierarchyCount++] = id;
-            }
-            for (int i = 0; i < hierarchyCount; i++) {
-                if (!registry.hasComponent(hierarchyIds[i], NameComponent.class)) {
-                    registry.addComponent(hierarchyIds[i], new NameComponent("Entity #" + hierarchyIds[i]));
-                }
+            registry.entities(allEntities);
+            if (hierarchyIds.length < allEntities.size()) hierarchyIds = new int[allEntities.size() * 2];
+            for (int i = 0; i < allEntities.size(); i++) {
+                int id = allEntities.get(i);
+                if (!registry.hasComponent(id, com.aengine.ecs.components.CameraComponent.class)) hierarchyIds[hierarchyCount++] = id;
             }
         }
-        // Lower IDs first: the view's own order is not guaranteed, and the list must not jump.
-        java.util.Arrays.sort(hierarchyIds, 0, hierarchyCount);
         shell.showScene(hierarchyIds, hierarchyCount, nameOf, EditorState.getSelectedEntity());
     }
 

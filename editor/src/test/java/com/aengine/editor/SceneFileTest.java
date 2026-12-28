@@ -1,0 +1,78 @@
+package com.aengine.editor;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.aengine.ecs.Registry;
+import com.aengine.ecs.components.NameComponent;
+import com.aengine.ecs.serialization.SceneLoader;
+import com.aengine.utils.FileSystem;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Saving over a scene file: the old one is there until the new one is whole, and nothing in it is lost. */
+class SceneFileTest {
+
+    private static final String BROKEN = "{ \"entities\": [ { \"components\": { \"NameComponent\": { \"name\": \"Wall\" } } }, { oops";
+
+    @TempDir Path folder;
+    private Path file;
+    private final Registry registry = new Registry();
+
+    @BeforeEach
+    void anEntity() {
+        FileSystem.mountProject(folder.toString());
+        file = folder.resolve("level.scene");
+        registry.addComponent(registry.createEntity(), new NameComponent("Crate"));
+    }
+
+    private boolean save() { return SceneSerializer.save(registry, file.toString(), "Edited Scene"); }
+
+    @Test
+    void aSceneThatDoesNotParseLeavesTheRegistryAsItWas() throws Exception {
+        for (String text : List.of(BROKEN, "", "[]", "{ \"entities\": 3 }")) {
+            Files.writeString(file, text);
+            assertFalse(SceneLoader.load(registry, file.toString()), text);
+            assertEquals(1, registry.getEntityCount(), text);
+        }
+        assertFalse(SceneLoader.load(registry, folder.resolve("none.scene").toString()));
+    }
+
+    @Test
+    void savingOverAFileThatCouldNotBeReadKeepsACopy() throws Exception {
+        Files.writeString(file, BROKEN);
+        assertTrue(save());
+        assertEquals(BROKEN, Files.readString(folder.resolve("level.scene.unreadable")));
+        assertTrue(SceneLoader.load(new Registry(), file.toString()));
+
+        Files.writeString(file, "again");
+        assertTrue(save());
+        assertEquals(BROKEN, Files.readString(folder.resolve("level.scene.unreadable")), "the first copy is not written over");
+        assertEquals("again", Files.readString(folder.resolve("level.scene.unreadable-2")));
+    }
+
+    @Test
+    void aSaveThatFailsLeavesTheOldFile() throws Exception {
+        assertTrue(save());
+        String old = Files.readString(file);
+        Files.createDirectories(folder.resolve("level.scene.tmp/in the way"));
+        registry.addComponent(registry.createEntity(), new NameComponent("Another"));
+        assertFalse(save());
+        assertEquals(old, Files.readString(file));
+    }
+
+    @Test
+    void theScenesOwnNameAndWhatElseItSaysAreKept() throws Exception {
+        Files.writeString(file, "{ \"name\": \"Forest\", \"weather\": \"rain\", \"entities\": [] }");
+        assertTrue(save());
+        JsonObject root = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+        assertEquals("Forest", root.get("name").getAsString());
+        assertEquals("rain", root.get("weather").getAsString());
+        assertEquals(1, root.getAsJsonArray("entities").size());
+    }
+}

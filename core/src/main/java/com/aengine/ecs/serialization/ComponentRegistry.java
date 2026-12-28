@@ -10,6 +10,7 @@ import com.aengine.ecs.components.RigidbodyComponent;
 import com.aengine.ecs.components.ScriptComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
+import com.aengine.ecs.components.UnknownComponents;
 import com.aengine.graphics.AssetManager;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -176,7 +177,29 @@ public final class ComponentRegistry {
             }
             out.add(entry.name, fields);
         }
+        UnknownComponents unknown = registry.getComponent(entity, UnknownComponents.class);
+        if (unknown != null) {
+            for (Map.Entry<String, JsonElement> e : unknown.data.entrySet()) {
+                Type<?> entry = byName.get(e.getKey());
+                if (entry == null) out.add(e.getKey(), e.getValue().deepCopy());
+                else if (out.has(entry.name)) {   // gone if the component was taken off the entity
+                    for (Map.Entry<String, JsonElement> f : e.getValue().getAsJsonObject().entrySet()) {
+                        out.getAsJsonObject(entry.name).add(f.getKey(), f.getValue().deepCopy());
+                    }
+                }
+            }
+        }
         return out;
+    }
+
+    /** What an entity keeps for the file, made when it is first needed. */
+    private static JsonObject keep(Registry registry, int entity) {
+        UnknownComponents unknown = registry.getComponent(entity, UnknownComponents.class);
+        if (unknown == null) {
+            unknown = new UnknownComponents();
+            registry.addComponent(entity, unknown);
+        }
+        return unknown.data;
     }
 
     /**
@@ -193,7 +216,8 @@ public final class ComponentRegistry {
         for (Map.Entry<String, JsonElement> e : components.entrySet()) {
             Type<?> entry = byName.get(e.getKey());
             if (entry == null) {
-                problems.accept(e.getKey() + " is not a component the engine knows; it is skipped");
+                problems.accept(e.getKey() + " is not a component the engine knows; it is kept in the file as it is");
+                keep(registry, entity).add(e.getKey(), e.getValue());
                 continue;
             }
             if (!e.getValue().isJsonObject()) {
@@ -237,7 +261,10 @@ public final class ComponentRegistry {
             for (Map.Entry<String, JsonElement> e : data.entrySet()) {
                 ComponentField field = field(e.getKey());
                 if (field == null) {
-                    problems.accept(name + "." + e.getKey() + " is not something a " + name + " holds; it is ignored");
+                    problems.accept(name + "." + e.getKey() + " is not something a " + name + " holds; it is kept in the file as it is");
+                    JsonObject kept = keep(registry, entity);
+                    if (!kept.has(name)) kept.add(name, new JsonObject());
+                    kept.getAsJsonObject(name).add(e.getKey(), e.getValue());
                     continue;
                 }
                 String problem = field.read(e.getValue(), component);

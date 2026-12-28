@@ -1,6 +1,7 @@
 package com.aengine.ecs.serialization;
 
 import com.aengine.ecs.Registry;
+import com.aengine.ecs.components.NameComponent;
 import com.aengine.utils.FileSystem;
 import com.aengine.utils.Logger;
 import com.google.gson.JsonElement;
@@ -61,7 +62,7 @@ public class PrefabLoader {
             }
             root = read.getAsJsonObject();
         } catch (Exception e) {
-            Logger.error(Logger.System.CORE, "Failed to parse .entity format: %s. Reason: %s", virtualPath, e.getMessage());
+            Logger.error(Logger.System.CORE, e, "Failed to parse .entity format: %s. Reason: %s", virtualPath, e.getMessage());
             return -1;
         }
 
@@ -75,6 +76,9 @@ public class PrefabLoader {
                 problem -> Logger.warn(Logger.System.CORE, "%s: %s", virtualPath, problem));
         } else if (root.has("components")) {
             Logger.warn(Logger.System.CORE, "%s: \"components\" should be an object, { ... }; the entity has none", virtualPath);
+        }
+        if (root.has("name") && !activeRegistry.hasComponent(entityId, NameComponent.class)) {
+            activeRegistry.addComponent(entityId, new NameComponent(entityName));
         }
         return entityId;
     }

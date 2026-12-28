@@ -324,6 +324,18 @@ public final class Registry {
     }
 
     /**
+     * Every live entity, by number, lowest first. Into a list of the caller's own, unlike
+     * {@link #getEntitiesWith}, whose list the next call reuses.
+     *
+     * @param out emptied, then filled
+     */
+    public void entities(FastEntityView out) {
+        out.clear();
+        for (int i = 0; i < activeEntities.size(); i++) out.add(activeEntities.get(i));
+        java.util.Arrays.sort(out.data, 0, out.size);
+    }
+
+    /**
      * Returns the total amount of instantiated entities currently active in the ECS.
      *
      * @return the number of live entities

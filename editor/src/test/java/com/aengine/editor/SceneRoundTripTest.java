@@ -1,6 +1,9 @@
 package com.aengine.editor;
 
 import com.aengine.ecs.Registry;
+import com.aengine.ecs.components.CameraComponent;
+import com.aengine.ecs.components.ColliderComponent;
+import com.aengine.ecs.components.RigidbodyComponent;
 import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.components.SpriteComponent;
@@ -69,15 +72,58 @@ class SceneRoundTripTest {
     }
 
     @Test
-    void entitiesWithNothingToDrawAreNotWritten() {
+    void entitiesWithNothingToDrawAreWrittenToo() {
         Registry registry = new Registry();
-        registry.addComponent(registry.createEntity(), new TransformComponent());   // a camera, say
-
-        JsonObject snapshot = SceneSerializer.serializeScene(registry, "RAM_BACKUP");
-        assertEquals(0, snapshot.getAsJsonArray("entities").size());
+        int wall = registry.createEntity(), named = registry.createEntity();
+        registry.addComponent(wall, new TransformComponent());
+        registry.addComponent(wall, new ColliderComponent());
+        registry.addComponent(named, new NameComponent("Marker"));
+        Registry back = saveAndLoad(registry);
+        assertEquals(2, back.getEntityCount());
+        assertEquals(1, back.getEntitiesWith(TransformComponent.class, ColliderComponent.class).size());
     }
 
-    /** What v0.17 wrote is read, and written back with nothing changed. */
+    @Test
+    void theEditorsCameraIsNotWritten() {
+        Registry registry = new Registry();
+        int camera = registry.createEntity();
+        registry.addComponent(camera, new TransformComponent());
+        registry.addComponent(camera, new CameraComponent(60, 800, 600, 0.1f, 100, true));
+        assertEquals(0, SceneSerializer.serializeScene(registry, "s").getAsJsonArray("entities").size());
+    }
+
+    /** A plugin that is not installed, a field of a later version: the file keeps them. */
+    @Test
+    void whatTheEngineDoesNotKnowIsWrittenBackAsItWas() {
+        JsonObject scene = JsonParser.parseString("""
+            { "entities": [ { "components": {
+                "NameComponent": { "name": "Lamp" },
+                "LightComponent": { "intensity": 3, "tint": [1, 0.5] },
+                "Broken": 7,
+                "RigidbodyComponent": { "mass": 2, "drag": 0.5 } } } ] }
+            """).getAsJsonObject();
+        Registry registry = new Registry();
+        SceneLoader.load(registry, scene);
+        Registry again = saveAndLoad(saveAndLoad(registry));
+        var components = SceneSerializer.serializeScene(again, "s").getAsJsonArray("entities").get(0).getAsJsonObject().getAsJsonObject("components");
+        assertEquals(JsonParser.parseString("{ \"intensity\": 3, \"tint\": [1, 0.5] }"), components.get("LightComponent"));
+        assertEquals(7, components.get("Broken").getAsInt());
+        assertEquals(0.5f, components.getAsJsonObject("RigidbodyComponent").get("drag").getAsFloat());
+        assertEquals(2.0f, components.getAsJsonObject("RigidbodyComponent").get("mass").getAsFloat());
+
+        int lamp = 0;
+        again.removeComponent(lamp, RigidbodyComponent.class);
+        components = SceneSerializer.serializeScene(again, "s").getAsJsonArray("entities").get(0).getAsJsonObject().getAsJsonObject("components");
+        assertFalse(components.has("RigidbodyComponent"), "a component taken off is not brought back by its unknown field");
+    }
+
+    private static Registry saveAndLoad(Registry registry) {
+        Registry back = new Registry();
+        SceneLoader.load(back, JsonParser.parseString(SceneSerializer.serializeScene(registry, "s").toString()).getAsJsonObject());
+        return back;
+    }
+
+    /** What v0.17 wrote is read, and written back with nothing changed but the names it did not have. */
     @Test
     void aSceneOfV017IsReadAndWrittenBackTheSame() throws Exception {
         String saved;
@@ -85,6 +131,12 @@ class SceneRoundTripTest {
         Registry registry = new Registry();
         SceneLoader.load(registry, JsonParser.parseString(saved).getAsJsonObject());
         String again = SceneSerializer.serializeScene(registry, "Edited Scene").toString();
-        assertEquals(JsonParser.parseString(saved), JsonParser.parseString(again));
+        JsonObject expected = JsonParser.parseString(saved).getAsJsonObject();
+        for (int i = 0; i < 2; i++) {
+            JsonObject name = new JsonObject();
+            name.addProperty("name", "Entity #" + i);
+            expected.getAsJsonArray("entities").get(i).getAsJsonObject().getAsJsonObject("components").add("NameComponent", name);
+        }
+        assertEquals(expected, JsonParser.parseString(again));
     }
 }
