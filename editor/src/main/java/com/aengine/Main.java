@@ -22,10 +22,8 @@ import com.aengine.ecs.systems.CameraSystem;
 import com.aengine.ecs.systems.PhysicsSystem;
 import com.aengine.ecs.systems.ScriptSystem;
 import com.aengine.editor.ComponentEdit;
-import com.aengine.editor.EditorActions;
+import com.aengine.editor.EditorCommands;
 import com.aengine.editor.EditorState;
-import com.aengine.editor.EntityFactory;
-import com.aengine.editor.EntityLifeEdit;
 import com.aengine.editor.ParentEdit;
 import com.aengine.editor.Restart;
 import com.aengine.editor.SceneFile;
@@ -45,8 +43,6 @@ import com.aengine.physics.PhysicsThread;
 import com.aengine.utils.FPSTracker;
 import com.aengine.utils.Logger;
 
-
-
 /**
  * The editor application: starts the engine with the editor's interface, mounts a game
  * project, and runs the edit and play loop.
@@ -55,7 +51,7 @@ import com.aengine.utils.Logger;
  * mode (3D by default). Without a path it uses {@code ~/DefaultProject}, creating it if
  * needed. F5 switches between editing and playing.</p>
  */
-public class Main extends Engine implements EditorActions.Commands {
+public class Main extends Engine implements EditorCommands.Host {
 
     private PlayMode playMode;
 
@@ -75,7 +71,6 @@ public class Main extends Engine implements EditorActions.Commands {
     // Audio System — 60 Hz update loop, fully decoupled from the render rate.
     private AudioSystem audioSystem;
 
-
     private ViewportPicking picking;
     /** The order sprites are drawn in. */
     private final EntityOrder drawOrder = new EntityOrder();
@@ -83,12 +78,12 @@ public class Main extends Engine implements EditorActions.Commands {
     private final Matrix4f place = new Matrix4f();
     private UndoHistory history;
     private SceneFile scene;
+    private EditorCommands commands;
     private int lastWindowWidth = -1;
     private int lastWindowHeight = -1;
 
-
     // Allocation-free temporary structural containers for 3D physical environment alignment
-    private static final Vector3f GROUND_POSITION = new Vector3f(0.0f, -1.5f, 0.0f); 
+    private static final Vector3f GROUND_POSITION = new Vector3f(0.0f, EditorCommands.GROUND_Y, 0.0f); 
     private static final Vector3f GROUND_SIZE = new Vector3f(1024.0f, 1.0f, 1024.0f);
     private static final Vector4f GROUND_COLOR = new Vector4f(0.50f, 0.50f, 0.50f, 1.0f); // Light Gray Floor
 
@@ -130,8 +125,9 @@ public class Main extends Engine implements EditorActions.Commands {
         // and the language applied. See EditorShell.
         history = new UndoHistory(physicsThread.getSyncLock());
         picking = new ViewportPicking(registry, physicsThread.getSyncLock(), recorder);
-        shell = new com.aengine.editor.gui.EditorShell(getWindow(), this);
         scene = new SceneFile(registry, history);
+        commands = new EditorCommands(registry, physicsThread.getSyncLock(), history, recorder, playMode, picking, scene, this);
+        shell = new com.aengine.editor.gui.EditorShell(getWindow(), commands);
         shell.showScene(scene.name(), workspace.path());
 
         scriptSystem = new ScriptSystem();
@@ -153,17 +149,9 @@ public class Main extends Engine implements EditorActions.Commands {
         scene.open();
     }
 
-    @Override
-    public void play() {
-        picking.release();
-        playMode.play();
-    }
-
-    @Override public void stopPlaying() { playMode.stop(); }
-
     /** Records an edit to undo, if there is one, unless the scene is playing: Stop puts back what was before it. */
     private void record(UndoableEdit edit) {
-        if (edit != null && !isPlaying()) history.record(edit);
+        if (edit != null && !playMode.isPlaying()) history.record(edit);
     }
 
     private String nameOf(int entity) {
@@ -225,7 +213,7 @@ public class Main extends Engine implements EditorActions.Commands {
         // Guard all registry access with the physics syncLock.
         synchronized (physicsThread.getSyncLock()) {
             
-            if (isPlaying() && !isPaused()) {
+            if (playMode.isPlaying() && !playMode.isPaused()) {
                 audioSystem.update(registry, deltaTime);
                 scriptSystem.update(registry, deltaTime);
             }
@@ -316,7 +304,7 @@ public class Main extends Engine implements EditorActions.Commands {
     }
 
     @Override
-    protected void onCloseRequested() { quit(); }
+    protected void onCloseRequested() { commands.quit(); }
 
     @Override
     protected void onDrawInterface(int sceneTexture) {
@@ -338,9 +326,9 @@ public class Main extends Engine implements EditorActions.Commands {
         shell.runActions();
 
         // A press on the scene selects what is under it, and holds it until the button is let go.
-        if (shell.viewportPressed()) picking.press(getActiveCamera(), shell.pressNdcX(), shell.pressNdcY());
+        if (shell.viewportPressed()) picking.press(camera(), shell.pressNdcX(), shell.pressNdcY());
         if (picking.isDragging()) {
-            if (Input.isMouseButtonPressed(0)) picking.drag(getActiveCamera(), shell.pointerNdcX(), shell.pointerNdcY());
+            if (Input.isMouseButtonPressed(0)) picking.drag(camera(), shell.pointerNdcX(), shell.pointerNdcY());
             else                               picking.release();   // the button was let go
         }
     }
@@ -368,8 +356,6 @@ public class Main extends Engine implements EditorActions.Commands {
     /** The field an entity's name is. */
     private static final ComponentField NAME = ComponentRegistry.engine().fields(NameComponent.class).getFirst();
 
-    @Override public void rename() { shell.renameEntity(EditorState.getSelectedEntity()); }
-
     // =========================================================================
     // Inspector — the selected entity's fields, shown and edited
     // =========================================================================
@@ -377,7 +363,7 @@ public class Main extends Engine implements EditorActions.Commands {
     /** Hands the inspector the selected entity, if any. */
     private void showInspector() {
         synchronized (physicsThread.getSyncLock()) {
-            shell.inspector().show(registry, EditorState.getSelectedEntity(), isPlaying());
+            shell.inspector().show(registry, EditorState.getSelectedEntity(), playMode.isPlaying());
         }
     }
 
@@ -402,7 +388,8 @@ public class Main extends Engine implements EditorActions.Commands {
     // Helpers
     // =========================================================================
 
-    private Camera getActiveCamera() {
+    @Override
+    public Camera camera() {
         var cameraPool = registry.getPool(CameraComponent.class);
         if (cameraPool == null) return null;
         CameraComponent[] cameras = cameraPool.getRawComponents();
@@ -413,149 +400,8 @@ public class Main extends Engine implements EditorActions.Commands {
         return null;
     }
 
-    /** Whether the editor opens again once it has closed. */
-    private boolean reopen;
-
-    /** How far ahead of the camera, along the ground, Create puts a new entity. */
-    private static final float CREATE_DISTANCE = 5.0f;
-
-    /**
-     * Closes the editor, for {@link #main} to open it again. A scene that was to be saved and
-     * could not keeps it open: closing would lose the work.
-     */
-    @Override
-    public void restart() {
-        if (isPlaying()) stopPlaying();   // the scene as edited, not as it plays
-        if (!scene.save()) return;
-        reopen = true;
-        stop();
-    }
-
-    @Override public void save()            { scene.save(); }
-    @Override
-    public void saveAndQuit() {
-        if (isPlaying()) stopPlaying();   // the scene as edited, not as it plays
-        if (scene.save()) stop();                        // could not be saved: the editor stays open
-    }
-    @Override
-    public void quit() {
-        if (scene.isSaved()) stop();   // nothing to lose
-        else shell.askToQuit();
-    }
-    @Override public void quitNow()         { stop(); }
-    @Override public void undo()            { history.undo(); }
-    @Override public void redo()            { history.redo(); }
-    @Override public boolean canUndo()      { return history.canUndo(); }
-    @Override public boolean canRedo()      { return history.canRedo(); }
-    @Override public boolean hasSelection() { return EditorState.hasSelection(); }
-    @Override public void clearSelection()  { picking.release(); EditorState.deselect(); }
-    @Override public void createCube()      { create(Kind.CUBE); }
-    @Override public void createQuad()      { create(Kind.QUAD); }
-    @Override public void createEmpty()     { create(Kind.EMPTY); }
-    @Override public boolean is3D()         { return RenderMode.active() == RenderMode.MODE_3D; }
-    @Override public boolean isPlaying()    { return playMode.isPlaying(); }
-    @Override public boolean isPaused()     { return playMode.isPaused(); }
-
-    @Override public void togglePause()     { playMode.togglePause(); }
-
-    /** What {@link #create} makes. */
-    private enum Kind { CUBE, QUAD, EMPTY }
-
-    /**
-     * Creates an entity and selects it. In 3D it is put on the
-     * ground, {@link #CREATE_DISTANCE} ahead of where the camera looks, snapped to whole units
-     * so that entities line up; in 2D, where the camera is.
-     */
-    private void create(Kind kind) {
-        Camera camera = getActiveCamera();
-        if (camera == null) return;
-        Vector3f eye = camera.getPosition();
-        float x = eye.x, y = eye.y, z = 0;
-        if (RenderMode.active() == RenderMode.MODE_3D) {
-            double yaw = Math.toRadians(camera.getYaw());
-            x = Math.round(eye.x + (float) Math.cos(yaw) * CREATE_DISTANCE);
-            z = Math.round(eye.z + (float) Math.sin(yaw) * CREATE_DISTANCE);
-            // The ground's top is at its Y; a 1-unit entity's centre sits half a unit above.
-            y = GROUND_POSITION.y + 0.5f;
-        }
-        int created;
-        synchronized (physicsThread.getSyncLock()) {
-            created = switch (kind) {
-                case CUBE  -> EntityFactory.createCube(registry, x, y, z);
-                case QUAD  -> EntityFactory.createQuad(registry, x, y);
-                case EMPTY -> EntityFactory.createEmpty(registry, x, y, z);
-            };
-            registry.getComponent(created, TransformComponent.class).position.z = z;
-        }
-        selectNew(created);
-    }
-
-    private void selectNew(int created) {
-        picking.release();
-        EditorState.select(created);
-        EntityLifeEdit edit = EntityLifeEdit.created(registry, created);
-        record(edit);
-        Logger.info(Logger.System.CORE, "%s", edit.name());
-    }
-
-    /** Creates an empty entity inside the selected one, where that one is, and selects it. */
-    @Override
-    public void createChild() {
-        int parent = EditorState.getSelectedEntity(), created;
-        synchronized (physicsThread.getSyncLock()) {
-            created = EntityFactory.createEmpty(registry, 0, 0, 0);
-            if (!EntityTree.put(registry, created, parent)) {
-                registry.destroyEntity(created);
-                Logger.warn(Logger.System.CORE, "Entities nest %d deep at most", EntityTree.DEEPEST);
-                return;
-            }
-            TransformComponent t = registry.getComponent(created, TransformComponent.class);
-            t.position.zero();
-            t.rotation.zero();
-            t.scale.set(1);
-        }
-        selectNew(created);
-    }
-
-    /** Copies the selected entity and what is inside it, and selects the copy. */
-    @Override
-    public void duplicate() {
-        int copy;
-        synchronized (physicsThread.getSyncLock()) {
-            copy = EntityFactory.duplicate(registry, EditorState.getSelectedEntity());
-        }
-        selectNew(copy);
-    }
-
-    /** Takes the selected entity out of the one it is in, to beside it; it stays where it stands. */
-    @Override
-    public void takeOut() {
-        picking.release();
-        int selected = EditorState.getSelectedEntity();
-        ParentEdit edit;
-        synchronized (physicsThread.getSyncLock()) {
-            edit = ParentEdit.put(registry, selected, EntityTree.parentOf(registry, EntityTree.parentOf(registry, selected)));
-        }
-        record(edit);
-    }
-
-    @Override public boolean isSelectionInside() {
-        return EditorState.hasSelection() && EntityTree.parentOf(registry, EditorState.getSelectedEntity()) != EntityTree.NONE;
-    }
-
-    /** Deletes the selected entity; undo puts it back. */
-    @Override
-    public void delete() {
-        int selected = EditorState.getSelectedEntity();
-        picking.drop();   // what was held is gone
-        EntityLifeEdit edit;
-        synchronized (physicsThread.getSyncLock()) {
-            if (registry.hasComponent(selected, com.aengine.ecs.components.CameraComponent.class)) return;
-            edit = EntityLifeEdit.delete(registry, selected);
-        }
-        record(edit);
-        Logger.info(Logger.System.CORE, "%s", edit.name());
-    }
+    @Override public void askToQuit() { shell.askToQuit(); }
+    @Override public void renameEntity(int entity) { shell.renameEntity(entity); }
 
     /**
      * Returns the render mode chosen at startup.
@@ -596,6 +442,6 @@ public class Main extends Engine implements EditorActions.Commands {
 
         Main editor = new Main(new Workspace(project));
         editor.run();
-        if (editor.reopen) Restart.start(Main.class, args);
+        if (editor.commands.isReopening()) Restart.start(Main.class, args);
     }
 }
