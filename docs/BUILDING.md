@@ -12,7 +12,7 @@ starts from `JAVA_HOME` (see the README's troubleshooting section).
 
 | Command | What it does |
 |---|---|
-| `./gradlew :editor:run` | Starts the editor, in 3D, on the fallback project (`~/AeternumSandbox`) |
+| `./gradlew :editor:run` | Starts the editor, in 3D, on the fallback project (`~/DefaultProject`) |
 | `./gradlew :editor:run --args="--2d"` | Starts it in 2D, which loads the project's `level_01.scene` |
 | `./gradlew :editor:run --args="--3d"` | Starts it in 3D, explicitly |
 | `./gradlew :editor:run --args="/path/to/project --2d"` | Opens a given project |

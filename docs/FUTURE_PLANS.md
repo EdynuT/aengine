@@ -40,7 +40,7 @@ started by hand, from a terminal or a shortcut, with a project path.
 
 - **The editor already takes the project as its argument**: `Main` reads the first argument
   that is not an option as the project's path (`--2d` and `--3d` are options), and falls back
-  to `~/AeternumSandbox` with a warning when there is none. The launcher's half of the
+  to `~/DefaultProject` with a warning when there is none. The launcher's half of the
   conversation is therefore already understood by the editor.
 - **It is a client, built like the rest of the engine** — in Java, its window drawn with
   Aegis, sharing the editor's theme and font. Spring Boot is a server framework and does not

@@ -1,7 +1,5 @@
 package com.aengine;
 
-import java.io.File;
-
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -24,19 +22,20 @@ import com.aengine.ecs.systems.AudioSystem;
 import com.aengine.ecs.systems.CameraSystem;
 import com.aengine.ecs.systems.PhysicsSystem;
 import com.aengine.ecs.systems.ScriptSystem;
+import com.aengine.editor.ComponentEdit;
 import com.aengine.editor.EditorActions;
 import com.aengine.editor.EditorState;
 import com.aengine.editor.EntityFactory;
 import com.aengine.editor.EntityLifeEdit;
 import com.aengine.editor.MoveEntityEdit;
-import com.aengine.editor.Restart;
-import com.aengine.editor.UndoHistory;
-import com.aengine.editor.UndoableEdit;
-import com.aengine.editor.ComponentEdit;
 import com.aengine.editor.ParentEdit;
-import com.aengine.editor.gui.HierarchyPanel;
+import com.aengine.editor.Restart;
 import com.aengine.editor.SceneSerializer;
 import com.aengine.editor.SceneSnapshot;
+import com.aengine.editor.UndoableEdit;
+import com.aengine.editor.UndoHistory;
+import com.aengine.editor.Workspace;
+import com.aengine.editor.gui.HierarchyPanel;
 import com.aengine.editor.gui.ShellFiles;
 import com.aengine.graphics.Camera;
 import com.aengine.graphics.GraphicsAPI;
@@ -45,12 +44,9 @@ import com.aengine.graphics.RenderContext;
 import com.aengine.graphics.Renderer2D;
 import com.aengine.graphics.Renderer3D;
 import com.aengine.physics.PhysicsThread;
-import com.aengine.utils.AssetBaker;
-import com.aengine.utils.AssetWatcher;
 import com.aengine.utils.FPSTracker;
 import com.aengine.utils.FileSystem;
 import com.aengine.utils.Logger;
-import com.aengine.utils.ProjectWizard;
 
 
 
@@ -59,7 +55,7 @@ import com.aengine.utils.ProjectWizard;
  * project, and runs the edit and play loop.
  *
  * <p>Command line: an optional project path, plus {@code --2d} or {@code --3d} for the render
- * mode (3D by default). Without a path it uses {@code ~/AeternumSandbox}, creating it if
+ * mode (3D by default). Without a path it uses {@code ~/DefaultProject}, creating it if
  * needed. F5 switches between editing and playing.</p>
  */
 public class Main extends Engine implements EditorActions.Commands {
@@ -112,42 +108,20 @@ public class Main extends Engine implements EditorActions.Commands {
     private static final Vector3f GROUND_POSITION = new Vector3f(0.0f, -1.5f, 0.0f); 
     private static final Vector3f GROUND_SIZE = new Vector3f(1024.0f, 1.0f, 1024.0f);
     private static final Vector4f GROUND_COLOR = new Vector4f(0.50f, 0.50f, 0.50f, 1.0f); // Light Gray Floor
-    /** The project opened when none is given, in the user's home. */
-    private static final String DEFAULT_PROJECT = "DefaultProject";
 
-    // Shared execution state capturing target path sent from external process host
-    private static String activeProjectPath;
+    private final Workspace workspace;
 
     /** Creates the editor. The window, and the interface with it, open in {@link #run()}. */
-    public Main() {
+    public Main(Workspace workspace) {
         super("AEngine - ECS Fly-Camera Runtime");
+        this.workspace = workspace;
     }
 
     @Override
     protected void onInit() {
         Logger.info(Logger.System.CORE, "Initializing core pipeline execution context...");
 
-        // Resolve active directory or deploy development workspace bootstrap
-        if (activeProjectPath == null || activeProjectPath.trim().isEmpty()) {
-            activeProjectPath = System.getProperty("user.home") + File.separator + DEFAULT_PROJECT;
-        }
-
-        try {
-            java.io.File projectDir = new java.io.File(activeProjectPath);
-            if (!projectDir.exists() || !projectDir.isDirectory()) {
-                Logger.warn(Logger.System.CORE, "Target workspace not found. Deploying Project Wizard Bootstrap at: " + activeProjectPath);
-                ProjectWizard.createProject(projectDir.getAbsoluteFile().getParent(), projectDir.getName());
-            }
-            
-            FileSystem.mountProject(activeProjectPath);
-            String rawAssetsDir = activeProjectPath + File.separator + "assets" + File.separator + "src";
-            String vfsAssetsDir = activeProjectPath + File.separator + "assets" + File.separator + "baked";
-            AssetBaker.bakeDirectory(rawAssetsDir, vfsAssetsDir);
-            AssetWatcher.start(activeProjectPath); 
-        } catch (Exception e) {
-            Logger.error(Logger.System.CORE, "VFS Handshake critical failure. Halting engine initialization pipeline.");
-            throw new RuntimeException("Critical core infrastructure failure during VFS mount", e);
-        }
+        workspace.open();
 
         AudioDevice.init();
         Renderer2D.init();
@@ -173,7 +147,7 @@ public class Main extends Engine implements EditorActions.Commands {
         history = new UndoHistory(physicsThread.getSyncLock());
         shell = new com.aengine.editor.gui.EditorShell(getWindow(), this);
         String scene = RenderMode.active() == RenderMode.MODE_2D ? SCENE_2D : SCENE_3D;
-        shell.showScene(scene.substring(scene.lastIndexOf('/') + 1), activeProjectPath);
+        shell.showScene(scene.substring(scene.lastIndexOf('/') + 1), workspace.path());
 
         scriptSystem = new ScriptSystem();
         
@@ -819,6 +793,7 @@ public class Main extends Engine implements EditorActions.Commands {
      *             {@code --vulkan}
      */
     public static void main(String[] args) {
+        String project = null;
         GraphicsAPI api = null;
         for (String arg : args) {
             if (arg.equalsIgnoreCase("--2d")) {
@@ -830,19 +805,14 @@ public class Main extends Engine implements EditorActions.Commands {
             } else if (arg.equalsIgnoreCase("--vulkan")) {
                 api = GraphicsAPI.VULKAN;
             } else if (arg != null && !arg.trim().isEmpty() && !arg.startsWith("-")) {
-                activeProjectPath = arg;
+                project = arg;
             }
         }
 
         if (api == null && System.getProperty("aengine.api") == null) api = ShellFiles.readGraphicsApi();
         if (api != null) RenderContext.setAPI(api);
 
-        if (activeProjectPath == null) {
-            activeProjectPath = System.getProperty("user.home") + File.separator + DEFAULT_PROJECT;
-            Logger.warn(Logger.System.CORE, "No host initialization parameters detected. Binding fallback workspace: " + activeProjectPath);
-        }
-
-        Main editor = new Main();
+        Main editor = new Main(new Workspace(project));
         editor.run();
         if (editor.reopen) Restart.start(Main.class, args);
     }
