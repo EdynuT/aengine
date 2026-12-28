@@ -10,12 +10,15 @@ import com.aengine.audio.AudioDevice;
 import com.aengine.core.Engine;
 import com.aengine.core.Input;
 import com.aengine.core.RenderMode;
+import com.aengine.ecs.EntityOrder;
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
+import com.aengine.ecs.serialization.ComponentField;
+import com.aengine.ecs.serialization.ComponentRegistry;
 import com.aengine.ecs.serialization.SceneLoader;
 import com.aengine.ecs.systems.AudioSystem;
 import com.aengine.ecs.systems.CameraSystem;
@@ -30,7 +33,9 @@ import com.aengine.editor.MoveEntityEdit;
 import com.aengine.editor.Restart;
 import com.aengine.editor.UndoHistory;
 import com.aengine.editor.UndoableEdit;
+import com.aengine.editor.ComponentEdit;
 import com.aengine.editor.ParentEdit;
+import com.aengine.editor.gui.HierarchyPanel;
 import com.aengine.editor.SceneSerializer;
 import com.aengine.editor.SceneSnapshot;
 import com.aengine.editor.gui.ShellFiles;
@@ -91,6 +96,8 @@ public class Main extends Engine implements EditorActions.Commands {
     private boolean isDraggingEntity = false;
     /** Where the entity being dragged was when the drag began, to record the move for undo. */
     private final Vector3f dragFrom = new Vector3f();
+    /** The order sprites are drawn and picked in. */
+    private final EntityOrder drawOrder = new EntityOrder();
     /** Where the entity being drawn or picked is in the world, and the place one is dragged to. */
     private final Matrix4f place = new Matrix4f();
     private final Vector3f dragPlace = new Vector3f();
@@ -220,9 +227,14 @@ public class Main extends Engine implements EditorActions.Commands {
         if (EditorState.hasSelection() && !registry.isAlive(EditorState.getSelectedEntity())) EditorState.deselect();
     }
 
-    /** Records an edit to undo, unless the scene is playing: Stop puts back what was before it. */
+    /** Records an edit to undo, if there is one, unless the scene is playing: Stop puts back what was before it. */
     private void record(UndoableEdit edit) {
-        if (!isPlaying()) history.record(edit);
+        if (edit != null && !isPlaying()) history.record(edit);
+    }
+
+    private String nameOf(int entity) {
+        NameComponent n = registry.getComponent(entity, NameComponent.class);
+        return n == null ? "" : n.name;
     }
 
     @Override
@@ -342,15 +354,13 @@ public class Main extends Engine implements EditorActions.Commands {
                 }
             }
 
-            // Sprites, in both modes: flat quads. (The view above is reused by this query.)
-            var entities = registry.getEntitiesWith(
-                TransformComponent.class,
-                SpriteComponent.class
-            );
-
-            for (int i = 0; i < entities.size(); i++) {
-                int entityID = entities.get(i);
+            // Sprites, in both modes: flat quads, in the Hierarchy's order, which the file keeps: of
+            // two at one depth, the later is over the other.
+            drawOrder.update(registry);
+            for (int i = 0; i < drawOrder.size(); i++) {
+                int entityID = drawOrder.get(i);
                 var sprite = registry.getComponent(entityID, SpriteComponent.class);
+                if (sprite == null || !registry.hasComponent(entityID, TransformComponent.class)) continue;
                 Renderer2D.drawEntityQuad(EntityTree.world(registry, entityID, place), sprite);
             }
 
@@ -377,14 +387,15 @@ public class Main extends Engine implements EditorActions.Commands {
         // The interface, drawn by Aegis, with the scene in its viewport; the scene renders at
         // the viewport's size from the next frame, in pixels: the viewport is measured in
         // interface units, which on a screen scaled above 100 % are larger than a pixel.
-        showHierarchy();
+        synchronized (physicsThread.getSyncLock()) {
+            shell.hierarchy().show(registry, EditorState.getSelectedEntity());
+        }
         int selected = EditorState.getSelectedEntity();
-        shell.showStatus(FPSTracker.getCurrentFPS(), hierarchyCount, selected == -1 ? null : nameOf.apply(selected));
+        shell.showStatus(FPSTracker.getCurrentFPS(), shell.hierarchy().count(), selected == -1 ? null : nameOf(selected));
         showInspector();
         shell.frame(getWindow().getWidth(), getWindow().getHeight(), sceneTexture);
         applyInspector();
-        // A choice in the hierarchy selects, as a click in the viewport does.
-        if (shell.hierarchyChanged()) EditorState.select(shell.hierarchyChoice());
+        applyHierarchy();
         setSceneSize(Math.round(shell.viewportWidth()  * shell.pixelScale()),
                      Math.round(shell.viewportHeight() * shell.pixelScale()));
 
@@ -473,11 +484,12 @@ public class Main extends Engine implements EditorActions.Commands {
         float worldY = invVP.m01() * ndcX + invVP.m11() * ndcY + invVP.m31() * clipW;
 
         int hit = -1;
-        var entities = registry.getEntitiesWith(TransformComponent.class, SpriteComponent.class);
+        drawOrder.update(registry);
         
         // Inverse iteration (Top-Most First) ensures to select the object that is visually on top
-        for (int i = entities.size() - 1; i >= 0; i--) {
-            int eid = entities.get(i);
+        for (int i = drawOrder.size() - 1; i >= 0; i--) {
+            int eid = drawOrder.get(i);
+            if (!registry.hasComponent(eid, SpriteComponent.class) || !registry.hasComponent(eid, TransformComponent.class)) continue;
             if (Picking.isInQuad(EntityTree.world(registry, eid, place), worldX, worldY)) {
                 hit = eid;
                 break;
@@ -489,38 +501,29 @@ public class Main extends Engine implements EditorActions.Commands {
         if (hit != -1) dragFrom.set(registry.getComponent(hit, TransformComponent.class).position);
     }
 
+    // Hierarchy — what the user did in the dock
     // =========================================================================
-    // Hierarchy — the scene's entities, listed in the dock
-    // =========================================================================
 
-    /** The entities the hierarchy lists, reused every frame; the first {@link #hierarchyCount}. */
-    private int[] hierarchyIds = new int[64];
-    private int hierarchyCount;
-    private final com.aengine.ecs.Registry.FastEntityView allEntities = new com.aengine.ecs.Registry.FastEntityView();
-
-    /** An entity's name, for the hierarchy. A field, so it is made once and not every frame. */
-    private final java.util.function.IntFunction<String> nameOf =
-        id -> {
-            NameComponent n = registry.getComponent(id, NameComponent.class);
-            return n == null ? "Entity #" + id : n.name;   // one a script made while playing
-        };
-
-    /**
-     * Hands the hierarchy the scene's entities — all but the editor's camera, as Save scene
-     * writes them — by ID, lowest first, and the selection.
-     */
-    private void showHierarchy() {
-        hierarchyCount = 0;
+    private void applyHierarchy() {
+        HierarchyPanel hierarchy = shell.hierarchy();
+        if (hierarchy.chosen() != HierarchyPanel.NONE) {
+            endDrag();
+            EditorState.select(hierarchy.chosen());
+        }
         synchronized (physicsThread.getSyncLock()) {
-            registry.entities(allEntities);
-            if (hierarchyIds.length < allEntities.size()) hierarchyIds = new int[allEntities.size() * 2];
-            for (int i = 0; i < allEntities.size(); i++) {
-                int id = allEntities.get(i);
-                if (!registry.hasComponent(id, com.aengine.ecs.components.CameraComponent.class)) hierarchyIds[hierarchyCount++] = id;
+            if (hierarchy.renamed() != HierarchyPanel.NONE) {
+                record(ComponentEdit.set(registry, hierarchy.renamed(), NameComponent.class, NAME, hierarchy.newName()));
+            }
+            if (hierarchy.moved() != HierarchyPanel.NONE) {
+                record(ParentEdit.put(registry, hierarchy.moved(), hierarchy.movedInto()));
             }
         }
-        shell.showScene(hierarchyIds, hierarchyCount, nameOf, EditorState.getSelectedEntity());
     }
+
+    /** The field an entity's name is. */
+    private static final ComponentField NAME = ComponentRegistry.engine().fields(NameComponent.class).getFirst();
+
+    @Override public void rename() { shell.renameEntity(EditorState.getSelectedEntity()); }
 
     // =========================================================================
     // Inspector — the selected entity's fields, shown and edited
@@ -797,7 +800,7 @@ public class Main extends Engine implements EditorActions.Commands {
         synchronized (physicsThread.getSyncLock()) {
             edit = ParentEdit.put(registry, selected, EntityTree.parentOf(registry, EntityTree.parentOf(registry, selected)));
         }
-        if (edit != null) record(edit);
+        record(edit);
     }
 
     @Override public boolean isSelectionInside() {

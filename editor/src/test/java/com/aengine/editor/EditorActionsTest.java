@@ -43,7 +43,7 @@ class EditorActionsTest {
     @Test
     void nothingChangesTheSceneWhilePlaying() {
         editor.undoable = editor.redoable = editor.selected = editor.inside = true;
-        String[] changing = { "scene.save", "edit.undo", "edit.redo", "edit.delete", "edit.duplicate", "edit.takeOut",
+        String[] changing = { "scene.save", "edit.undo", "edit.redo", "edit.delete", "edit.duplicate", "edit.rename", "edit.takeOut",
             "create.cube", "create.quad", "create.empty", "create.child" };
         for (String name : changing) assertTrue(actions.find(name).isEnabled(), name + " while editing");
         editor.playing = true;
@@ -88,6 +88,8 @@ class EditorActionsTest {
     void whatIsTypedKeepsItsKeys() {
         editor.undoable = editor.redoable = editor.selected = true;
         assertFalse(actions.key(Keys.DELETE, 0, true));
+        assertFalse(actions.key(Keys.F2, 0, true));
+        assertFalse(actions.key(Keys.D, Keys.MOD_CONTROL, true));
         assertFalse(actions.key(Keys.Z, Keys.MOD_CONTROL, true));
         assertFalse(actions.key(Keys.Y, Keys.MOD_CONTROL, true));
         assertTrue(actions.key(Keys.S, Keys.MOD_CONTROL, true), "saving is not the field's");

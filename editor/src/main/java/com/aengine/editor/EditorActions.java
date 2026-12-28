@@ -36,6 +36,8 @@ public final class EditorActions {
         void delete();
         /** Copies the selected entity, with what is inside it, beside it. */
         void duplicate();
+        /** Lets the user type another name for the selected entity. */
+        void rename();
         /** Takes the selected entity out of the one it is inside. */
         void takeOut();
         /** @return whether an entity is selected and is inside another */
@@ -131,6 +133,8 @@ public final class EditorActions {
         actions.add("edit.delete", "Delete", null, "Delete", commands::delete)
                .enabledWhen(() -> !commands.isPlaying() && commands.hasSelection()).yieldsToTyping();
         actions.add("edit.duplicate", "Duplicate", null, "Ctrl+D", commands::duplicate)
+               .enabledWhen(() -> !commands.isPlaying() && commands.hasSelection()).yieldsToTyping();
+        actions.add("edit.rename", "Rename", null, "F2", commands::rename)
                .enabledWhen(() -> !commands.isPlaying() && commands.hasSelection()).yieldsToTyping();
         actions.add("edit.takeOut", "Take out of its parent", null, null, commands::takeOut)
                .enabledWhen(() -> !commands.isPlaying() && commands.isSelectionInside());

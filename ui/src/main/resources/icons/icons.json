@@ -27,6 +27,9 @@
     "redo":     "U+E2A0",
     "cube":     "U+E065",
     "quad":     "U+E37A",
+    "entity":   "U+E1CB",
+    "sound":    "U+E1AB",
+    "more":     "U+E0BB",
     "warning":  "U+E193"
   }
 }

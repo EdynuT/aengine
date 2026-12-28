@@ -18,6 +18,7 @@ public final class FakeEditor implements EditorActions.Commands, EditorActions.S
     @Override public boolean canRedo()     { return redoable; }
     @Override public void delete()         { done.add("delete"); }
     @Override public void duplicate()      { done.add("duplicate"); }
+    @Override public void rename()         { done.add("rename"); }
     @Override public void takeOut()        { done.add("takeOut"); }
     @Override public boolean isSelectionInside() { return inside; }
     @Override public void createEmpty()    { done.add("empty"); }

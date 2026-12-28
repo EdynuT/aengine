@@ -35,6 +35,7 @@ final class MenuBar {
         ae.actionItem(menuEdit, "menuItemUndo", "edit.undo");
         ae.actionItem(menuEdit, "menuItemRedo", "edit.redo");
         ae.separator(menuEdit, "separatorEdit");
+        ae.actionItem(menuEdit, "menuItemRename", "edit.rename");
         ae.actionItem(menuEdit, "menuItemDuplicate", "edit.duplicate");
         ae.actionItem(menuEdit, "menuItemTakeOut", "edit.takeOut");
         ae.actionItem(menuEdit, "menuItemDelete", "edit.delete");

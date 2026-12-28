@@ -9,6 +9,7 @@
   "action.edit.undo": "Desfazer",
   "action.edit.redo": "Refazer",
   "action.edit.delete": "Excluir",
+  "action.edit.rename": "Renomear",
   "action.edit.duplicate": "Duplicar",
   "action.edit.takeOut": "Tirar de dentro da outra",
   "action.edit.clearSelection": "Limpar a seleção",
@@ -63,6 +64,8 @@
   "status.labelWarnings": "Avisos",
 
   "hierarchy.title": "Hierarquia",
+  "hierarchy.buttonCreate.tooltip": "Criar uma entidade",
+  "hierarchy.fieldFilter.placeholder": "Filtrar",
   "assets.title": "Assets",
   "viewport.title": "Cena",
   "assets.labelAssetsLater": "Os arquivos do projeto vão ficar aqui.",

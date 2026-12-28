@@ -2157,7 +2157,9 @@ public final class AegisWidgets {
     /** Puts an icon of the icon set before an item's text, or none for null. */
     public void setTreeItemIcon(int treeView, int item, String name) {
         AegisIcons set = aegis.icons();
-        itemsOf[treeView].icon[item] = name == null || set == null ? AegisIcons.NONE : set.find(name);
+        int wanted = name == null || set == null ? AegisIcons.NONE : set.find(name);
+        if (itemsOf[treeView].icon[item] == wanted) return;
+        itemsOf[treeView].icon[item] = wanted;
         if (isShown(itemsOf[treeView], item)) fitToContent(treeView);
     }
 
@@ -2166,6 +2168,12 @@ public final class AegisWidgets {
         AegisIcons set = aegis.icons();
         return t.icon[item] == AegisIcons.NONE || set == null ? 0.0f : set.size() + style.buttonIconGap;
     }
+
+    /** @return how many items a tree has, shown or not; they are numbered from 0 */
+    public int treeItemCount(int treeView) { return itemsOf[treeView].count; }
+
+    /** Scrolls so that an item can be seen, if it is shown: every item above it is open. */
+    public void scrollToTreeItem(int treeView, int item) { scrollItemIntoView(treeView, item); }
 
     // --- an item's text edited where it is ---
 

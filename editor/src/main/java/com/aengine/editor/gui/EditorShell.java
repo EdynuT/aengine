@@ -13,7 +13,6 @@ import com.aengine.graphics.GraphicsAPI;
 import com.aengine.utils.Logger;
 
 import java.util.Arrays;
-import java.util.function.IntFunction;
 import java.util.List;
 
 /**
@@ -61,18 +60,10 @@ public final class EditorShell {
     private final int menuDock, menuItemCloseDock;
     private String dockMenuFor;
 
-    /**
-     * Hierarchy: the tree, and the entity each of its items stands for, item {@code i} being
-     * {@code itemEntity[i]}; and what the user chose in it this frame.
-     */
-    private final int treeScene;
+    private final HierarchyPanel hierarchy;
 
     /** The Inspector dock: the selected entity's fields. */
     private final InspectorPanel inspector;
-    private int[] itemEntity = new int[64];
-    private int itemCount;
-    private boolean hierarchyChanged;
-    private int hierarchyChoice = -1;
 
     private final int surfaceScene;
     // This frame's outcome.
@@ -127,13 +118,7 @@ public final class EditorShell {
         menuDock = ae.contextMenu("menuDock");
         menuItemCloseDock = ae.menuItem(menuDock, "menuItemClose", "Close");
 
-        // The hierarchy: the scene's entities, in a tree that scrolls when they outgrow it.
-        int hierarchy = screens.columnPanel("hierarchy");
-        layout.setPadding(hierarchy, 4.0f);
-        layout.setAlignX(hierarchy, AegisLayout.Align.STRETCH);
-        layout.setScrollable(hierarchy, true);
-        screens.setPanelTitle("hierarchy", "Hierarchy");
-        treeScene = ae.treeView(hierarchy, "treeScene");
+        hierarchy = new HierarchyPanel(screens, ae, layout);
 
         // The docks still to be filled, each saying so.
         emptyDock("assets",  "Assets",  "labelAssetsLater",  "The project's files will be listed here.");
@@ -194,7 +179,6 @@ public final class EditorShell {
      * @param sceneTexture     the scene framebuffer's colour texture, for the viewport
      */
     public void frame(int width, int height, int sceneTexture) {
-        hierarchyChanged = false;
         viewportPressed = false;
         viewportWheel = 0.0f;
 
@@ -254,11 +238,7 @@ public final class EditorShell {
         }
 
         inspector.readChanges();
-        if (ae.wasChanged(treeScene)) {
-            int item = ae.selectedTreeItem(treeScene);
-            hierarchyChoice = item == AegisWidgets.NO_ITEM ? -1 : itemEntity[item];
-            hierarchyChanged = true;
-        }
+        hierarchy.readChanges();
         graphics.update();
 
         // A dock's tab: Close is offered for a dock the View menu can open again — not for the
@@ -292,34 +272,13 @@ public final class EditorShell {
     // What the frame found
     // -----------------------------------------------------------------------------------
 
-    /**
-     * Shows the scene's entities in the hierarchy, and which is selected. Call every frame,
-     * before {@link #frame}: the tree is rebuilt only when the entities listed change, and an
-     * item renamed only when its name does.
-     *
-     * @param entities the entities to list, in the order shown; only the first {@code count}
-     * @param count    how many
-     * @param names    the name of an entity, by its ID
-     * @param selected the selected entity, or -1
-     */
-    public void showScene(int[] entities, int count, IntFunction<String> names, int selected) {
-        if (count != itemCount || !Arrays.equals(itemEntity, 0, count, entities, 0, count)) {
-            ae.clearTreeItems(treeScene);
-            if (itemEntity.length < count) itemEntity = new int[Math.max(count, itemEntity.length * 2)];
-            for (int i = 0; i < count; i++) {
-                ae.addTreeItem(treeScene, AegisWidgets.NO_ITEM, names.apply(entities[i]));
-            }
-            System.arraycopy(entities, 0, itemEntity, 0, count);
-            itemCount = count;
-        } else {
-            for (int i = 0; i < count; i++) ae.setTreeItemText(treeScene, i, names.apply(entities[i]));
-        }
+    /** @return the Hierarchy: to show the scene in before {@link #frame}, and to read after it */
+    public HierarchyPanel hierarchy() { return hierarchy; }
 
-        int item = AegisWidgets.NO_ITEM;
-        for (int i = 0; i < itemCount; i++) {
-            if (itemEntity[i] == selected) { item = i; break; }
-        }
-        if (ae.selectedTreeItem(treeScene) != item) ae.selectTreeItem(treeScene, item);
+    /** Puts the cursor in an entity's name in the Hierarchy, opened if it was closed. */
+    public void renameEntity(int entity) {
+        if (!screens.isPanelOpen("hierarchy")) look.setPanelOpen("hierarchy", true);
+        hierarchy.rename(entity);
     }
 
     /**
@@ -341,12 +300,6 @@ public final class EditorShell {
 
     /** @return the inspector, to read after {@link #frame} what the user changed in it */
     public InspectorPanel inspector() { return inspector; }
-
-    /** @return whether the user chose an entity in the hierarchy this frame; see {@link #hierarchyChoice()} */
-    public boolean hierarchyChanged() { return hierarchyChanged; }
-
-    /** @return the entity chosen in the hierarchy, when {@link #hierarchyChanged()} */
-    public int hierarchyChoice() { return hierarchyChoice; }
 
     /**
      * Shows the frame rate, the entity count and the selection on the status bar. Call every
