@@ -1,5 +1,6 @@
 package com.aengine.ecs.components;
 
+import com.aengine.ecs.Editable;
 import org.joml.Vector3f;
 
 /**
@@ -10,18 +11,22 @@ import org.joml.Vector3f;
 public class ColliderComponent {
 
     /** The collision shape. */
+    @Editable(label = "Type")
     public ColliderType type;
 
     /**
      * Extents/Size: For AABB/OBB represents half the size (half-extents). For SPHERE, x is the radius.
      * The default of 0.5 on every axis is a 1x1x1 box. Not multiplied by the transform's scale.
      */
+    @Editable(label = "Size", min = 0)
     public final Vector3f size = new Vector3f(0.5f, 0.5f, 0.5f);
 
     /** Local Offset: Allows shifting the hitbox relative to the entity's Transform center. */
+    @Editable(label = "Offset")
     public final Vector3f offset = new Vector3f(0.0f, 0.0f, 0.0f);
 
     /** Trigger configuration (If true, detects intersection but does not apply physical response). */
+    @Editable(label = "Trigger")
     public boolean isTrigger = false;
 
     /**
@@ -31,6 +36,14 @@ public class ColliderComponent {
      * stays {@code false}.
      */
     public boolean isColliding = false;
+
+    /**
+     * Creates a box ({@link ColliderType#AABB}) with the default size: what a scene file's
+     * collider starts as before its fields are read.
+     */
+    public ColliderComponent() {
+        this(ColliderType.AABB);
+    }
 
     /**
      * Creates a collider of the given shape with the default size (half-extents of 0.5).

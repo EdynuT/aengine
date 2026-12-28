@@ -7,6 +7,8 @@ import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.ecs.serialization.SceneLoader;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -73,5 +75,16 @@ class SceneRoundTripTest {
 
         JsonObject snapshot = SceneSerializer.serializeScene(registry, "RAM_BACKUP");
         assertEquals(0, snapshot.getAsJsonArray("entities").size());
+    }
+
+    /** What v0.17 wrote is read, and written back with nothing changed. */
+    @Test
+    void aSceneOfV017IsReadAndWrittenBackTheSame() throws Exception {
+        String saved;
+        try (var in = getClass().getResourceAsStream("/scenes/v0.17.scene")) { saved = new String(in.readAllBytes(), StandardCharsets.UTF_8); }
+        Registry registry = new Registry();
+        SceneLoader.load(registry, JsonParser.parseString(saved).getAsJsonObject());
+        String again = SceneSerializer.serializeScene(registry, "Edited Scene").toString();
+        assertEquals(JsonParser.parseString(saved), JsonParser.parseString(again));
     }
 }

@@ -1,5 +1,6 @@
 package com.aengine.ecs.components;
 
+import com.aengine.ecs.Editable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
@@ -22,10 +23,13 @@ public final class TransformComponent {
     // Raw, primitive aligned vector structures for direct CPU L1 cache streaming
 
     /** Position of the entity's centre in world units. */
+    @Editable(label = "Position")
     public final Vector3f position = new Vector3f(0.0f, 0.0f, 0.0f);
     /** Rotation around the X, Y and Z axes, in degrees (the renderers convert to radians). */
+    @Editable(label = "Rotation")
     public final Vector3f rotation = new Vector3f(0.0f, 0.0f, 0.0f);
     /** Size multiplier on each axis; {@code 1} is unscaled. Does not scale colliders. */
+    @Editable(label = "Scale")
     public final Vector3f scale    = new Vector3f(1.0f, 1.0f, 1.0f);
 
     /** Cached transformation matrix to avoid allocating new instances during runtime loops. */

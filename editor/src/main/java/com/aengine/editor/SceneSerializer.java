@@ -1,13 +1,10 @@
 package com.aengine.editor;
 
 import com.aengine.ecs.Registry;
-import com.aengine.ecs.components.ColliderComponent;
-import com.aengine.ecs.components.ScriptComponent;
-import com.aengine.ecs.components.RigidbodyComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.MeshComponent;
-import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.components.TransformComponent;
+import com.aengine.ecs.serialization.ComponentRegistry;
 import com.aengine.utils.FileSystem;
 import com.aengine.utils.Logger;
 import com.google.gson.GsonBuilder;
@@ -64,77 +61,7 @@ public final class SceneSerializer {
             if (!registry.hasComponent(entityId, SpriteComponent.class)
                     && !registry.hasComponent(entityId, MeshComponent.class)) continue;
             JsonObject entityObj = new JsonObject();
-            JsonObject components = new JsonObject();
-
-            // --- TransformComponent ---
-            TransformComponent t = registry.getComponent(entityId, TransformComponent.class);
-            if (t != null) {
-                JsonObject tObj = new JsonObject();
-                tObj.add("position", toArray(t.position.x, t.position.y, t.position.z));
-                tObj.add("rotation", toArray(t.rotation.x, t.rotation.y, t.rotation.z));
-                tObj.add("scale",    toArray(t.scale.x,    t.scale.y,    t.scale.z));
-                components.add("TransformComponent", tObj);
-            }
-
-            // --- SpriteComponent ---
-            SpriteComponent s = registry.getComponent(entityId, SpriteComponent.class);
-            if (s != null) {
-                JsonObject sObj = new JsonObject();
-                if (s.texturePath != null && !s.texturePath.isEmpty()) {
-                    sObj.addProperty("texture", s.texturePath);
-                }
-                sObj.add("color", toArray(s.color.x, s.color.y, s.color.z, s.color.w));
-                components.add("SpriteComponent", sObj);
-            }
-
-            // --- NameComponent ---
-            NameComponent n = registry.getComponent(entityId, NameComponent.class);
-            if (n != null) {
-                JsonObject nObj = new JsonObject();
-                nObj.addProperty("name", n.name);
-                components.add("NameComponent", nObj);
-            }
-
-            // --- MeshComponent ---
-            MeshComponent m = registry.getComponent(entityId, MeshComponent.class);
-            if (m != null) {
-                JsonObject mObj = new JsonObject();
-                mObj.addProperty("mesh", m.mesh);
-                mObj.add("color", toArray(m.color.x, m.color.y, m.color.z, m.color.w));
-                components.add("MeshComponent", mObj);
-            }
-
-            // --- ColliderComponent ---
-            ColliderComponent c = registry.getComponent(entityId, ColliderComponent.class);
-            if (c != null) {
-                JsonObject cObj = new JsonObject();
-                cObj.addProperty("type", c.type.name());
-                cObj.add("size", toArray(c.size.x, c.size.y, c.size.z));
-                cObj.add("offset", toArray(c.offset.x, c.offset.y, c.offset.z));
-                cObj.addProperty("isTrigger", c.isTrigger);
-                components.add("ColliderComponent", cObj);
-            }
-
-            // --- RigidbodyComponent ---
-            RigidbodyComponent rb = registry.getComponent(entityId, RigidbodyComponent.class);
-
-            ScriptComponent scriptCmp = registry.getComponent(entityId, ScriptComponent.class);
-            if (scriptCmp != null && scriptCmp.scriptPath != null && !scriptCmp.scriptPath.isEmpty()) {
-                JsonObject scriptObj = new JsonObject();
-                scriptObj.addProperty("scriptPath", scriptCmp.scriptPath);
-                components.add("ScriptComponent", scriptObj);
-            }
-
-            if (rb != null) {
-                JsonObject rbObj = new JsonObject();
-                rbObj.addProperty("mass", rb.mass);
-                rbObj.addProperty("friction", rb.friction);
-                rbObj.addProperty("restitution", rb.restitution);
-                rbObj.addProperty("isKinematic", rb.isKinematic);
-                components.add("RigidbodyComponent", rbObj);
-            }
-
-            entityObj.add("components", components);
+            entityObj.add("components", ComponentRegistry.engine().write(registry, entityId));
             entities.add(entityObj);
         }
 
@@ -166,15 +93,5 @@ public final class SceneSerializer {
                 "Failed to write scene file [%s]: %s", virtualPath, e.getMessage());
             return false;
         }
-    }
-
-    // =========================================================================
-    // Helpers
-    // =========================================================================
-
-    private static JsonArray toArray(float... values) {
-        JsonArray a = new JsonArray(values.length);
-        for (float v : values) a.add(v);
-        return a;
     }
 }

@@ -1,5 +1,7 @@
 package com.aengine.ecs.components;
 
+import com.aengine.ecs.Editable;
+
 import org.joml.Vector4f;
 
 /**
@@ -14,9 +16,11 @@ public final class MeshComponent {
     public static final String CUBE = "cube";
 
     /** Which mesh to draw. */
+    @Editable(label = "Mesh", oneOf = { CUBE })
     public String mesh = CUBE;
 
     /** The surface colour, RGBA from 0 to 1, before lighting. */
+    @Editable(label = "Colour", min = 0, max = 1)
     public final Vector4f color = new Vector4f(1.0f, 1.0f, 1.0f, 1.0f);
 
     /** A white cube. */
