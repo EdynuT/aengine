@@ -30,7 +30,7 @@ import com.aengine.editor.MoveEntityEdit;
 import com.aengine.editor.ParentEdit;
 import com.aengine.editor.Restart;
 import com.aengine.editor.SceneFile;
-import com.aengine.editor.SceneSnapshot;
+import com.aengine.editor.PlayMode;
 import com.aengine.editor.UndoableEdit;
 import com.aengine.editor.UndoHistory;
 import com.aengine.editor.Workspace;
@@ -58,15 +58,7 @@ import com.aengine.utils.Logger;
  */
 public class Main extends Engine implements EditorActions.Commands {
 
-    /** Whether the scene is being edited or simulated. Separate from {@link Engine.EngineState}. */
-    public enum EngineState {
-        /** Editing: physics paused, the inspector usable. */
-        EDITOR,
-        /** Playing: physics running; the scene is restored from a snapshot on return to EDITOR. */
-        PLAY
-    }
-    private static EngineState currentState = EngineState.EDITOR;
-    private SceneSnapshot beforePlay;
+    private PlayMode playMode;
 
     // --- Editor Camera State ---
     private float editorFov = 45.0f;
@@ -137,6 +129,7 @@ public class Main extends Engine implements EditorActions.Commands {
         physicsThread = new PhysicsThread(registry, physicsSystem);
         physicsThread.init();
         physicsThread.setPaused(true); // <--- Editor starts frozen
+        playMode = new PlayMode(registry, physicsThread, audioSystem);
 
         // The scene's undo history, applied under the physics thread's lock; then the
         // interface: panels registered, the screen built from the layouts in line, the theme
@@ -165,36 +158,13 @@ public class Main extends Engine implements EditorActions.Commands {
         scene.open();
     }
 
-    /** Whether the scene, while playing, is paused: physics, scripts and audio frozen. */
-    private boolean playPaused = false;
-
-    /** Starts the scene: a snapshot of it is kept in memory, to be restored by {@link #stopPlaying}. */
     @Override
     public void play() {
         endDrag();
-        Logger.info(Logger.System.CORE, "Entering PLAY Mode. Snapshotting ECS to RAM...");
-        currentState = EngineState.PLAY;
-        playPaused = false;
-        synchronized (physicsThread.getSyncLock()) {
-            beforePlay = SceneSnapshot.take(registry, physicsThread.getSyncLock());
-        }
-        physicsThread.setPaused(false);
+        playMode.play();
     }
 
-    /** Stops the scene and puts it back as it was when it started. */
-    @Override
-    public void stopPlaying() {
-        Logger.info(Logger.System.CORE, "Entering EDITOR Mode. Restoring ECS from RAM...");
-        currentState = EngineState.EDITOR;
-        playPaused = false;
-        physicsThread.setPaused(true);
-        synchronized (physicsThread.getSyncLock()) {
-            audioSystem.releaseAll();   // first: once their entities are gone, nothing else knows of the sounds
-            beforePlay.restore(registry);
-            beforePlay = null;
-        }
-        if (EditorState.hasSelection() && !registry.isAlive(EditorState.getSelectedEntity())) EditorState.deselect();
-    }
+    @Override public void stopPlaying() { playMode.stop(); }
 
     /** Records an edit to undo, if there is one, unless the scene is playing: Stop puts back what was before it. */
     private void record(UndoableEdit edit) {
@@ -261,7 +231,7 @@ public class Main extends Engine implements EditorActions.Commands {
         // Guard all registry access with the physics syncLock.
         synchronized (physicsThread.getSyncLock()) {
             
-            if (currentState == EngineState.PLAY && !playPaused) {
+            if (isPlaying() && !isPaused()) {
                 audioSystem.update(registry, deltaTime);
                 scriptSystem.update(registry, deltaTime);
             }
@@ -618,7 +588,7 @@ public class Main extends Engine implements EditorActions.Commands {
      */
     @Override
     public void restart() {
-        if (currentState == EngineState.PLAY) stopPlaying();   // the scene as edited, not as it plays
+        if (isPlaying()) stopPlaying();   // the scene as edited, not as it plays
         if (!scene.save()) return;
         reopen = true;
         stop();
@@ -627,7 +597,7 @@ public class Main extends Engine implements EditorActions.Commands {
     @Override public void save()            { scene.save(); }
     @Override
     public void saveAndQuit() {
-        if (currentState == EngineState.PLAY) stopPlaying();   // the scene as edited, not as it plays
+        if (isPlaying()) stopPlaying();   // the scene as edited, not as it plays
         if (scene.save()) stop();                        // could not be saved: the editor stays open
     }
     @Override
@@ -646,15 +616,10 @@ public class Main extends Engine implements EditorActions.Commands {
     @Override public void createQuad()      { create(Kind.QUAD); }
     @Override public void createEmpty()     { create(Kind.EMPTY); }
     @Override public boolean is3D()         { return RenderMode.active() == RenderMode.MODE_3D; }
-    @Override public boolean isPlaying()    { return currentState == EngineState.PLAY; }
-    @Override public boolean isPaused()     { return isPlaying() && playPaused; }
+    @Override public boolean isPlaying()    { return playMode.isPlaying(); }
+    @Override public boolean isPaused()     { return playMode.isPaused(); }
 
-    @Override
-    public void togglePause() {
-        playPaused = !playPaused;
-        physicsThread.setPaused(playPaused);
-        Logger.info(Logger.System.CORE, playPaused ? "PLAY Mode paused." : "PLAY Mode resumed.");
-    }
+    @Override public void togglePause()     { playMode.togglePause(); }
 
     /** What {@link #create} makes. */
     private enum Kind { CUBE, QUAD, EMPTY }
