@@ -43,6 +43,8 @@ public final class EditorCamera {
     private static final float NARROWEST = 1.0f, WIDEST = 120.0f;
     /** Flat: how many units there are from top to bottom at first, and at least and at most. */
     private static final float FLAT_HEIGHT = 10.0f, LOWEST = 0.05f, HIGHEST = 10_000.0f;
+    /** 3D: how far up or down it looks, in degrees. Straight up it would flip. */
+    private static final float STEEPEST = 89.9f;
     /** Flat: what a notch of the wheel makes the height smaller by. */
     private static final float FLAT_ZOOM = 1.15f;
     /** How far it sees, and flat, how far behind it too: a mesh at any Z is there. */
@@ -115,6 +117,63 @@ public final class EditorCamera {
         project();
         standAt(flat ? placeFlat : place3D);
         if (!flat) takenFrom.set(camera.getView());
+    }
+
+    /**
+     * Where the view is, in 3D and flat, as {@link ViewFile} keeps it.
+     *
+     * @param flat       which of the two is seen
+     * @param x          where the 3D one stands
+     * @param y          its height
+     * @param z          its depth
+     * @param yaw        how far it is turned, in degrees
+     * @param pitch      how far it looks up, in degrees
+     * @param fov        its field of view, in degrees
+     * @param seen3D     whether it was ever seen
+     * @param flatX      the middle of the flat one
+     * @param flatY      its middle, up
+     * @param flatHeight how much it sees from top to bottom
+     * @param seenFlat   whether it was ever seen
+     * @param unmoved    whether the 3D one has stayed since the flat one was seen, which is then as it was left
+     */
+    public record Place(boolean flat, float x, float y, float z, float yaw, float pitch, float fov, boolean seen3D,
+                        float flatX, float flatY, float flatHeight, boolean seenFlat, boolean unmoved) {
+
+        /** What a file has been given by hand may be no place at all. */
+        private boolean isOne() {
+            return Float.isFinite(x + y + z + yaw + flatX + flatY) && Math.abs(pitch) <= STEEPEST
+                && fov >= NARROWEST && fov <= WIDEST && flatHeight >= LOWEST && flatHeight <= HIGHEST;
+        }
+    }
+
+    /** @return where it is now */
+    public Place place() {
+        Vector3f at3D = flat ? place3D : camera.getPosition(), atFlat = flat ? camera.getPosition() : placeFlat;
+        return new Place(flat, at3D.x, at3D.y, at3D.z, camera.getYaw(), camera.getPitch(), fov, seen3D,
+                         atFlat.x, atFlat.y, flatHeight, seenFlat, flat || takenFrom.equals(camera.getView()));
+    }
+
+    /**
+     * Puts it where it was.
+     *
+     * @param place what {@link #place} gave
+     * @return whether it is there; if not, that was no place, and it has not moved
+     */
+    public boolean stand(Place place) {
+        if (!place.isOne()) return false;
+        flat = place.flat;
+        seen3D = place.seen3D || !flat;
+        seenFlat = place.seenFlat || flat;
+        fov = place.fov;
+        flatHeight = place.flatHeight;
+        place3D.set(place.x, place.y, place.z);
+        placeFlat.set(place.flatX, place.flatY, 0.0f);
+        camera.setYaw(place.yaw);
+        camera.setPitch(place.pitch);
+        project();
+        standAt(flat ? placeFlat : place3D);
+        if (!flat && place.unmoved) takenFrom.set(camera.getView());
+        return true;
     }
 
     private void standAt(Vector3f place) { camera.setPosition(place.x, place.y, place.z); }
@@ -216,7 +275,7 @@ public final class EditorCamera {
             } else {
                 if (deltaX != 0.0f) camera.setYaw(camera.getYaw() + deltaX * MOUSE_SENSITIVITY);
                 if (deltaY != 0.0f) {   // straight up it would flip
-                    camera.setPitch(Math.clamp(camera.getPitch() - deltaY * MOUSE_SENSITIVITY, -89.9f, 89.9f));
+                    camera.setPitch(Math.clamp(camera.getPitch() - deltaY * MOUSE_SENSITIVITY, -STEEPEST, STEEPEST));
                 }
             }
 

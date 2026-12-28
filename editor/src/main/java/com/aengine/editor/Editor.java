@@ -59,10 +59,11 @@ public final class Editor extends Engine implements EditorCommands.Host {
     private final Matrix4f place = new Matrix4f();
     private UndoHistory history;
     private SceneFile scene;
+    private ViewFile viewFile;
     private EditorCommands commands;
 
     private final Workspace workspace;
-    /** Whether the project's 2D scene is the one open, and seen flat at first. */
+    /** Whether the project's 2D scene is the one open, and seen flat until it has been left otherwise. */
     private final boolean flat;
 
     /**
@@ -108,6 +109,8 @@ public final class Editor extends Engine implements EditorCommands.Host {
         history = new UndoHistory(physicsThread.getSyncLock());
         picking = new ViewportPicking(registry, physicsThread.getSyncLock(), recorder);
         scene = new SceneFile(registry, history, flat);
+        viewFile = new ViewFile(workspace.path(), scene.name());
+        viewFile.restore(view);
         commands = new EditorCommands(registry, physicsThread.getSyncLock(), history, recorder, playMode, picking, scene, this);
         shell = new EditorShell(getWindow(), commands);
         shell.showScene(scene.name(), workspace.path());
@@ -183,6 +186,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
     @Override
     protected void onCleanup() {
         Logger.info(Logger.System.CORE, "Terminating active workspace runtime contexts. Executing hardware cleanup...");
+        if (viewFile != null) viewFile.save(view);
         // Stop the physics thread first to prevent it from accessing the registry
         // after the renderers and VFS have been torn down.
         if (physicsThread != null) physicsThread.cleanup();
