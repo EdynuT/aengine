@@ -522,7 +522,8 @@ deletes Dear ImGui. Both are described in §11.
 
 Step 3d is closed; none of these blocks step 3e, which follows it.
 
-- **Default font** — the friend designing the shell chooses; DejaVu Sans holds the place.
+- ~~**Default font**~~ — **decided:** IBM Plex Sans, SemiBold for titles, IBM Plex Mono for
+  numbers (SIL Open Font License), since the editor's new interface.
 - ~~**Where the shell, font and locale files live**~~ — **decided:** built-in dark and light
   themes, the default font and the locale files in the installation (locales in
   `<install>/lang/`); user themes, user fonts and layouts under `AEngine/gui/` in the
@@ -846,7 +847,7 @@ and the current font, so a caller creates one object and talks to it:
 
 ```java
 Aegis aegis = new Aegis(512);
-aegis.loadFont("/fonts/DejaVuSans/DejaVuSans.ttf", 18.0f, 512, 128);
+aegis.loadFont("/fonts/IBMPlex/IBMPlexSans-Regular.ttf", 17.0f, 512, 128);
 
 aegis.begin(width, height);
 aegis.addRoundedRect(x, y, 220f, 36f, 8f, 0.16f, 0.18f, 0.23f, 1f);
@@ -911,24 +912,24 @@ Staged deliberately, because this is where projects of this kind stall.
   keep the atlas sampled 1:1, so a fractional line height would put successive baselines at
   14.6, 29.2, 43.8 and those snap to gaps of 15, 14, 15 — invisible in two lines, obvious in
   a paragraph. And `stbtt_ScaleForPixelHeight` scales the font so that ascent plus descent
-  equals the requested pixel height, so for a font whose line gap is zero — DejaVu Sans is
+  equals the requested pixel height, so for a font whose line gap is zero — IBM Plex Sans is
   one — the line height comes out equal to the baked size and looks like it added nothing.
   It has: the **ascent** is the number the pixel height cannot supply, and the line height
   does diverge as soon as a font asks for leading.
 
-  Step 3b-3 added kerning. Two things about it are worth recording. It reads the **legacy
-  `kern` table, which is all stb_truetype parses** — a font that keeps its kerning in `GPOS`
-  yields nothing and needs HarfBuzz, so `AegisFont` warns rather than letting text stay
-  quietly loose. DejaVu Sans was checked before the code was written and has 2,727 entries,
-  of which 1,087 pairs fall inside the baked Latin-1 range. And the table is **baked dense at
+  Step 3b-3 added kerning. Two things about it are worth recording. It reads pairs as
+  stb_truetype does, from `kern` or from the pair adjustments of `GPOS`; anything a font keeps
+  in richer `GPOS` lookups needs HarfBuzz, so `AegisFont` warns when it finds no pair at all,
+  unless every letter is of one width. IBM Plex Sans has 3,415 pairs inside the baked range.
+  And the table is **baked dense at
   load**, 224×224 floats, which keeps the frame loop to an array index instead of a hash or a
-  native call per character. Only about 2% of the pairs carry a correction, so the table is
+  native call per character. Only about 7% of the pairs carry a correction, so the table is
   mostly zeros — 200 KB, which is nothing. **That choice is bounded by the alphabet:** it
   holds for Latin, Greek and Cyrillic, and the moment the atlas covers CJK the square grows
   past any sane allocation and this must become sparse.
 
   The sparse form, when it comes, is a list per first glyph: the second glyphs it pairs
-  with, sorted, and their corrections. DejaVu averages about five pairs per first glyph, so
+  with, sorted, and their corrections. IBM Plex Sans averages about fifteen pairs per first glyph, so
   a lookup is a handful of comparisons. Two shortcuts are rejected in advance: indexing
   `rowOffset[a] + b` only moves the dense square around, and storing corrections as
   `byte` loses the sub-pixel precision kerning exists for. The trigger is the atlas growing
@@ -1434,7 +1435,7 @@ the one that has it, ten pixels a step, fifty with Shift, and Esc, Enter or Tab 
 keyboard back. A resizable node must be a child of a row, with a `width`, or of a column,
 with a `height`, beside a sibling with `grow`; one that is not is a warning and stays fixed.
 
-**A tabs node can list the panels the user closed** with `"closed": ["output"]` — names out
+**A tabs node can list the panels the user closed** with `"closed": ["console"]` — names out
 of its `"panels"`, written by the editor from the View menu; a closed panel is not on the
 bar, and with every panel closed the dock takes no room.
 The edge is drawn only while pointed at, dragged — `split.line.hover` — or held by the
@@ -1901,7 +1902,7 @@ So **the set of supported languages decides how far the text stack has to go.** 
 Greek and Cyrillic scripts are close to free once step 3b is done. East Asian scripts change
 how the atlas works. Right-to-left scripts need shaping.
 
-Fonts follow the same line. DejaVu Sans covers Latin, Greek and Cyrillic but not Chinese,
+Fonts follow the same line. IBM Plex Sans covers Latin, Greek and Cyrillic but not Chinese,
 Japanese or Korean, which would need a fallback font behind the main one.
 
 ### Open questions
@@ -2370,6 +2371,27 @@ cleared, and `setSceneSize(width, height)`, which resizes the FrameBuffer at the
 next frame; a host that calls neither renders the scene at the window's size and draws
 nothing over it. `Input`'s callbacks are the window's only ones, and the editor's shell no
 longer takes the pointer or the keys from anyone: it reads `Input` directly.
+
+**Actions ✅ — what a menu, a button or a key does.** `AegisActions` holds everything the
+program can do, by name: `actions.add("scene.save", "Save scene", "save", "Ctrl+S", this::save)`,
+with `enabledWhen` and `checkedWhen` for its state. `ae.actionItem`, `ae.actionButton` and
+`ae.actionToggle` make widgets that take their text, icon, tooltip, key and state from the
+action, so two of them for one action cannot disagree. What was asked in a frame is run by
+`actions.runAsked()`, which the host calls once the frame is done, in the order asked. Keys are
+the user's (`setShortcuts`); a text field being typed into comes before them, and one key runs
+one action. Texts are translated once, under `action.<name>`. The editor's own are in
+`EditorActions`, and [EDITOR_INTERFACE.md](EDITOR_INTERFACE.md) lists them.
+
+**The new look ✅ — three fonts, flat bars, one accent.** `AegisText` says what a text is for:
+`NORMAL`, `TITLE` or `NUMBER`, each with a font of its own (`aegis.loadFont(use, ...)`); a use
+with none loaded falls back on the normal one. `ae.setLook` makes a button `FLAT`, as the
+toolbar's, or `PRIMARY`, as Play. `ae.setDim` writes a label in the secondary colour.
+`screens.barPanel` is a panel drawn as a bar: flat, no corners, `bar.fill`. The focus ring is
+drawn once the keyboard moves or uses the focus, not after a click. The palette went from eight
+colours to twelve, and a test holds every text of the factory theme to a contrast of 4.5.
+
+**A panel can be retired.** `screens.retirePanel("output", why)` keeps layout files that name a
+panel that is gone working: it is left out with a warning, where an unknown name is an error.
 
 ### Realistic scope
 

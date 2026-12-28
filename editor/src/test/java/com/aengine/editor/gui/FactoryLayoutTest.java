@@ -10,6 +10,8 @@ import com.aengine.aegis.AegisText;
 import com.aengine.aegis.AegisWidgets;
 import com.aengine.editor.EditorActions;
 import com.aengine.editor.FakeEditor;
+import com.aengine.utils.Logger;
+import com.google.gson.JsonParser;
 import java.io.StringReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -124,6 +126,32 @@ class FactoryLayoutTest {
         ShellFiles.saveArrangement(ShellFiles.Choice.FACTORY, "Factory", "editor", screens.describe("editor"));
         assertEquals(2, ShellFiles.loadLayouts(ShellFiles.Choice.FACTORY).length, "one of this version is used");
         assertTrue(Files.exists(old), "and the old one is left where it is");
+    }
+
+    /** The guide shows the factory layout whole, and arrangements to copy: all of them work as written. */
+    @Test
+    void theLayoutGuidesExamplesBuild() throws Exception {
+        String guide = Files.readString(Path.of("../docs/LAYOUT_GUIDE.md"));
+        String factory = block(guide, "## 11. ");
+        assertEquals(JsonParser.parseString(FactoryLayout.TEXT), JsonParser.parseString(factory));
+
+        String middle = factory.substring(factory.indexOf("{ \"type\": \"row\""), factory.indexOf("{ \"type\": \"panel\", \"panel\": \"status\""));
+        String bars   = factory.substring(factory.indexOf("{ \"type\": \"panel\", \"panel\": \"menu\""), factory.indexOf("{ \"type\": \"row\""));
+        for (String layout : new String[] {
+            factory.replace(middle, block(guide, "**Arranged as Unreal's.**") + ","),
+            factory.replace(bars, block(guide, "**The menu bar inside the toolbar**") + ",") }) {
+            AegisLayoutFile file = AegisLayoutFile.parse(new StringReader(layout), "the guide");
+            int before = Logger.warnings();
+            build(file, 1280, 720);
+            assertSame(file, screens.builtFrom("editor"));
+            assertEquals(before, Logger.warnings(), "nothing to warn of");
+        }
+    }
+
+    /** The first block of JSON after a heading. */
+    private static String block(String guide, String heading) {
+        int start = guide.indexOf("```json\n", guide.indexOf(heading)) + 8;
+        return guide.substring(start, guide.indexOf("```", start));
     }
 
     private void build(AegisLayoutFile file, int width, int height) {

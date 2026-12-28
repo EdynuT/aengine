@@ -35,7 +35,7 @@ public final class FactoryLayout {
      * beside the scene are {@code "resizable"}: the user drags the edge they share with it. Sizes
      * and spacing between panels are here; spacing inside a panel is its code's.
      */
-    private static final String TEXT = """
+    static final String TEXT = """
         {
           "name": "Factory",
           "description": "Menu bar and toolbar on top, status bar below; the hierarchy beside the scene, assets and console under both, the inspector the whole height on the right.",

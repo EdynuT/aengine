@@ -41,7 +41,7 @@ With `-PthemeWatch`, every save of the file is applied to the running editor at 
 **Ctrl+R** reapplies the theme by hand at any time.
 
 Everything the file leaves out keeps its default. Most widgets take their colours from the
-**palette** (§5), so the eight palette colours alone repaint almost the whole editor.
+**palette** (§5), so the twelve palette colours alone repaint almost the whole editor.
 
 ---
 
@@ -94,9 +94,9 @@ A theme file is one JSON object. It holds four kinds of entry:
   "format": 1,
 
   "global": {                                        ← global: everywhere
-    "accent":        "#5C9EF0",                      ←   a palette colour
+    "accent":        "#F0A63C",                      ←   a palette colour
     "button.fill":   "@global.surface.raised",       ←   every button
-    "button.radius": 6
+    "button.radius": 4
   },
 
   "danger": "#C04040",                               ← a variable: no dot
@@ -139,7 +139,7 @@ Every value is one of three things:
 
 | Value | Written as | Example |
 |---|---|---|
-| **Colour** | Text: `#RRGGBB`, or `#RRGGBBAA` with transparency. Upper or lower case. | `"#5C9EF0"`, `"#00000059"` |
+| **Colour** | Text: `#RRGGBB`, or `#RRGGBBAA` with transparency. Upper or lower case. | `"#F0A63C"`, `"#00000059"` |
 | **Size** | A JSON **number**, without quotes. Pixels, 0 or more; fractions allowed. | `6`, `1.5` |
 | **Reference** | Text starting with `@` | `"@global.accent"`, `"@danger"` |
 
@@ -184,20 +184,27 @@ used in several rules. Since the dot is what tells a variable from a rule, a var
 
 ## 5. The palette
 
-The palette is eight colours in `global` that no widget reads directly. Instead, almost every
+The palette is twelve colours in `global` that no widget reads directly. Instead, almost every
 widget's default refers to them. Set the palette and the whole editor follows, **including
 widgets added to the engine after the theme was written**.
 
 | Name | Default | Used for |
 |---|---|---|
-| `accent` | `#5C9EF0` | Focus rings, a ticked checkbox, a slider's fill, selections, highlighted menu items |
-| `text` | `#E6EBF2` | Text everywhere |
-| `text.dim` | `#808A9E` | Secondary text: placeholders, shortcuts, arrows, unselected tabs |
-| `surface` | `#242936` | Sunken areas: inside fields, an empty slider track, a pressed button |
-| `surface.raised` | `#333B4A` | Raised areas: a resting button, the selected tab |
-| `surface.hover` | `#454F63` | Raised areas under the pointer |
-| `background` | `#1B1E26` | Behind the panels: the window itself, an empty viewport |
-| `border` | `#616B85` | Borders and lines |
+| `accent` | `#F0A63C` | The Play button, focus rings, a ticked checkbox, a slider's fill, the shown tab's line, highlighted menu items |
+| `accent.text` | `#1B1508` | What is written on the accent |
+| `selected` | `#4A3A1E` | Behind what is selected: an item of the hierarchy, text in a field |
+| `text` | `#E4E5E6` | Text everywhere |
+| `text.dim` | `#A3A8AD` | Secondary text: placeholders, shortcuts, arrows, unselected tabs, the status bar's words |
+| `surface` | `#17191A` | Sunken areas: inside fields, an empty slider track, a pressed button |
+| `surface.raised` | `#313437` | Raised areas: a resting button |
+| `surface.hover` | `#383C3E` | Raised areas under the pointer |
+| `panel` | `#232527` | The panels, the shown tab, and what opens over them: menus, lists, dialogs |
+| `bar` | `#1C1E20` | The menu bar, the toolbar, the status bar, and the strip behind the tabs |
+| `background` | `#151617` | Behind the panels: the window itself, an empty viewport |
+| `border` | `#35383B` | Borders and lines |
+
+`text` and `text.dim` must read well on `panel`, `bar` and `surface`, and `accent.text` on
+`accent`: a contrast of 4.5 to 1 or more, as in the factory theme.
 
 **Start every theme from the palette.** Then adjust kinds of widget in `global`, then
 panels with rules, and use one widget's rule only for an exception (§9).
@@ -222,8 +229,7 @@ differently from the global look. There are two kinds.
 ```
 
 `toolbar.toggle.radius` dresses every toggle button in the toolbar, **including toggles added
-to the toolbar later**; once the inspector has fields, `inspector.field.fill` will dress all
-of them. `<kind>` is one of the kinds in §7 (`button`, `field`, `toggle`...),
+to the toolbar later**, as `inspector.field.fill` dresses every field of the inspector. `<kind>` is one of the kinds in §7 (`button`, `field`, `toggle`...),
 or `focus` for the focus ring.
 
 ### One widget
@@ -264,7 +270,7 @@ rule naming them reaches nothing, and the log says so:
 |---|---|
 | `overlay.*`, `tooltip.*` | Popups, menus and tooltips float above every panel |
 | `scrollbar.*` | Drawn by the scrolling area, not by a widget |
-| `panel.*`, `window.fill` | Panels and the window are not widgets |
+| `panel.*`, `bar.fill`, `window.fill` | Panels, bars and the window are not widgets |
 | `icon.gap`, `disabled.opacity`, `dialog.default.border` | Shared by every widget that shows them |
 | `tabs.*` of the **docks** | The tab bars of the layout's docks belong to no panel (they are made by the layout). A tabbed pane made **inside** a panel can be dressed by rules: `inspector.tabs.fill`. |
 
@@ -282,8 +288,8 @@ Defaults written `@global.x` follow the theme's palette; the others are fixed va
 says otherwise.
 
 ### Focus ring
-Drawn around the widget that has the keyboard: every focusable widget except text fields,
-which show their focus with `field.border.focused`.
+Drawn around the widget that has the keyboard, once the keyboard is used: a click with the
+pointer leaves no ring. Text fields show their focus with `field.border.focused` instead, always.
 
 | Property | Type | Default | What it is |
 |---|---|---|---|
@@ -300,27 +306,31 @@ which show their focus with `field.border.focused`.
 | `button.fill.pressed` | colour | `@global.surface` | Background while held down |
 | `button.border` | colour | `@global.border` | Outline |
 | `button.text` | colour | `@global.text` | Text, and its icon |
+| `button.fill.primary` | colour | `@global.accent` | Background of the one button that stands out: Play |
+| `button.text.primary` | colour | `@global.accent.text` | Its text and icon |
 | `button.border.width` | size | `1` | Outline thickness |
-| `button.radius` | size | `6` | Corner radius |
-| `button.padding.x` | size | `14` | Space left and right of the text |
-| `button.padding.y` | size | `6` | Space above and below the text |
+| `button.radius` | size | `4` | Corner radius |
+| `button.padding.x` | size | `12` | Space left and right of the text |
+| `button.padding.y` | size | `5` | Space above and below the text |
+
+The buttons of the toolbar are drawn without background or outline until the pointer is on them.
 
 ### Toggle button (`toggle`)
-A button that stays pressed: the toolbar's tools, Play and Pause.
+A button that stays pressed: Pause, and Play, which at rest takes the button's `primary` colours.
 
 | Property | Type | Default | What it is |
 |---|---|---|---|
-| `toggle.fill` | colour | `@global.surface` | Background, not pressed |
+| `toggle.fill` | colour | `#00000000` | Background, not pressed |
 | `toggle.fill.hover` | colour | `@global.surface.hover` | Not pressed, under the pointer |
-| `toggle.fill.selected` | colour | `@global.surface.raised` | Pressed |
-| `toggle.fill.selected.hover` | colour | `@global.surface.hover` | Pressed, under the pointer |
+| `toggle.fill.selected` | colour | `@global.accent` | Pressed |
+| `toggle.fill.selected.hover` | colour | `@global.accent` | Pressed, under the pointer |
 | `toggle.border` | colour | `#00000000` (none) | Outline |
-| `toggle.text` | colour | `@global.text.dim` | Text and icon, not pressed |
-| `toggle.text.selected` | colour | `@global.text` | Text and icon, pressed |
+| `toggle.text` | colour | `@global.text` | Text and icon, not pressed |
+| `toggle.text.selected` | colour | `@global.accent.text` | Text and icon, pressed |
 | `toggle.radius` | size | `4` | Corner radius |
 | `toggle.border.width` | size | `1` | Outline thickness |
 | `toggle.padding.x` | size | `8` | Space left and right of the content |
-| `toggle.padding.y` | size | `4` | Space above and below the content |
+| `toggle.padding.y` | size | `5` | Space above and below the content |
 
 ### Checkbox (`checkbox`)
 
@@ -342,6 +352,7 @@ A button that stays pressed: the toolbar's tools, Play and Pause.
 | Property | Type | Default | What it is |
 |---|---|---|---|
 | `label.text` | colour | `@global.text` | Text, and its icon |
+| `label.text.dim` | colour | `@global.text.dim` | A label that only accompanies something else, such as *Entities* on the status bar |
 | `label.padding.y` | size | `4` | Space above and below; the same as a checkbox's, so the two line up in a row |
 
 ### Separator (`separator`)
@@ -360,7 +371,7 @@ A button that stays pressed: the toolbar's tools, Play and Pause.
 | `slider.fill` | colour | `@global.accent` | The filled part, up to the thumb |
 | `slider.thumb` | colour | `@global.text` | The handle |
 | `slider.thumb.hover` | colour | `#FFFFFF` | The handle under the pointer |
-| `slider.thumb.pressed` | colour | `#B3BDCC` | The handle while dragged |
+| `slider.thumb.pressed` | colour | `#C4C7CA` | The handle while dragged |
 | `slider.text` | colour | `@global.text` | The value shown beside it |
 | `slider.width` | size | `200` | The whole slider's width |
 | `slider.track.height` | size | `4` | The track's thickness |
@@ -375,18 +386,18 @@ One-line fields and multi-line boxes alike.
 | Property | Type | Default | What it is |
 |---|---|---|---|
 | `field.fill` | colour | `@global.surface` | Background |
-| `field.fill.hover` | colour | `#2B3040` | Background under the pointer |
+| `field.fill.hover` | colour | `#1D2021` | Background under the pointer |
 | `field.border` | colour | `@global.border` | Outline |
 | `field.border.focused` | colour | `@global.accent` | Outline while typing in it; it stands for the focus ring |
 | `field.text` | colour | `@global.text` | Text |
 | `field.placeholder` | colour | `@global.text.dim` | The hint shown while empty |
 | `field.caret` | colour | `@global.text` | The blinking cursor |
-| `field.selection` | colour | `#5C9EF066` | Behind selected text; keep it translucent |
+| `field.selection` | colour | `@global.selected` | Behind selected text; keep it translucent |
 | `field.width` | size | `200` | Width, unless the layout sets one |
 | `field.radius` | size | `4` | Corner radius |
 | `field.border.width` | size | `1` | Outline thickness |
 | `field.padding.x` | size | `8` | Space left and right of the text |
-| `field.padding.y` | size | `6` | Space above and below the text |
+| `field.padding.y` | size | `5` | Space above and below the text |
 | `field.caret.width` | size | `2` | The cursor's thickness |
 
 ### Spinner (`spinner`)
@@ -396,7 +407,7 @@ text field's, so the two line up.
 | Property | Type | Default | What it is |
 |---|---|---|---|
 | `spinner.fill` | colour | `@global.surface` | Background |
-| `spinner.fill.hover` | colour | `#2B3040` | Background under the pointer |
+| `spinner.fill.hover` | colour | `#1D2021` | Background under the pointer |
 | `spinner.border` | colour | `@global.border` | Outline |
 | `spinner.border.focused` | colour | `@global.accent` | Outline while typing in it |
 | `spinner.text` | colour | `@global.text` | The number |
@@ -416,9 +427,9 @@ A drop-down list. The `item` entries dress its open list.
 | `combo.text` | colour | `@global.text` | The chosen item |
 | `combo.arrow` | colour | `@global.text.dim` | The arrow |
 | `combo.item.fill.selected` | colour | `@global.accent` | The item the open list points at |
-| `combo.item.text.selected` | colour | `#FFFFFF` | Its text |
+| `combo.item.text.selected` | colour | `@global.accent.text` | Its text |
 | `combo.padding.x` | size | `10` | Space left and right of the text |
-| `combo.padding.y` | size | `6` | Space above and below |
+| `combo.padding.y` | size | `5` | Space above and below |
 | `combo.radius` | size | `4` | Corner radius |
 | `combo.arrow.width` | size | `20` | Room for the arrow |
 
@@ -428,9 +439,9 @@ A list with levels that open and close, as the hierarchy's will be.
 | Property | Type | Default | What it is |
 |---|---|---|---|
 | `tree.text` | colour | `@global.text` | Item text |
-| `tree.text.selected` | colour | `#FFFFFF` | The selected item's text |
-| `tree.fill.selected` | colour | `#5C9EF066` | Behind the selected item |
-| `tree.fill.hover` | colour | `#454F6399` | Behind the item under the pointer |
+| `tree.text.selected` | colour | `@global.text` | The selected item's text |
+| `tree.fill.selected` | colour | `@global.selected` | Behind the selected item |
+| `tree.fill.hover` | colour | `#383C3E80` | Behind the item under the pointer |
 | `tree.arrow` | colour | `@global.text.dim` | The open/close arrows |
 | `tree.indent` | size | `16` | Indent of each level; also the arrow's room |
 | `tree.padding.x` | size | `4` | Space left of the items |
@@ -441,17 +452,18 @@ The bar of a tabbed pane: the docks' title bars, and tabbed panes inside panels.
 
 | Property | Type | Default | What it is |
 |---|---|---|---|
-| `tabs.fill` | colour | `@global.surface` | Tabs not shown |
+| `tabs.bar.fill` | colour | `@global.bar` | The strip behind the tabs |
+| `tabs.fill` | colour | `#00000000` | Tabs not shown |
 | `tabs.fill.hover` | colour | `@global.surface.hover` | A tab under the pointer |
-| `tabs.fill.selected` | colour | `@global.surface.raised` | The tab shown |
+| `tabs.fill.selected` | colour | `@global.panel` | The tab shown |
 | `tabs.text` | colour | `@global.text.dim` | Titles of tabs not shown |
 | `tabs.text.selected` | colour | `@global.text` | Title of the tab shown |
-| `tabs.accent` | colour | `@global.accent` | The line marking the tab shown |
-| `tabs.border` | colour | `@global.border` | The line under the bar |
-| `tabs.padding.x` | size | `14` | Space left and right of a title |
+| `tabs.accent` | colour | `@global.accent` | The line at the top of the tab shown |
+| `tabs.border` | colour | `#00000000` | The line under the bar |
+| `tabs.padding.x` | size | `12` | Space left and right of a title |
 | `tabs.padding.y` | size | `6` | Space above and below a title |
-| `tabs.gap` | size | `2` | Space between tabs |
-| `tabs.radius` | size | `4` | A tab's top corners |
+| `tabs.gap` | size | `0` | Space between tabs |
+| `tabs.radius` | size | `0` | A tab's top corners |
 | `tabs.accent.height` | size | `2` | The marking line's thickness |
 
 ### Split pane (`split`)
@@ -460,7 +472,7 @@ a dock, use `split.line.hover` while pointed at or dragged.
 
 | Property | Type | Default | What it is |
 |---|---|---|---|
-| `split.line` | colour | `@global.border` | The divider |
+| `split.line` | colour | `#00000000` | The divider |
 | `split.line.hover` | colour | `@global.accent` | The divider under the pointer or dragged; also a dock's edge |
 | `split.divider.width` | size | `8` | The room the divider takes, which is what the pointer can grab |
 | `split.line.width` | size | `2` | The line drawn in that room |
@@ -473,7 +485,7 @@ The menu bar's titles, the menus they open, submenus and context menus.
 | `menu.text` | colour | `@global.text` | Titles and items |
 | `menu.shortcut.text` | colour | `@global.text.dim` | Shortcuts (`Ctrl+S`) and submenu arrows |
 | `menu.fill.selected` | colour | `@global.accent` | The item pointed at, and the open menu's title |
-| `menu.text.selected` | colour | `#FFFFFF` | Its text |
+| `menu.text.selected` | colour | `@global.accent.text` | Its text |
 | `menu.title.fill.hover` | colour | `@global.surface.hover` | A title under the pointer, no menu open |
 | `menu.padding.x` | size | `10` | Space left and right of a title or item |
 | `menu.padding.y` | size | `4` | Space above and below |
@@ -486,7 +498,7 @@ The menu bar's titles, the menus they open, submenus and context menus.
 |---|---|---|---|
 | `dialog.title.text` | colour | `@global.text` | The title bar's text |
 | `dialog.line` | colour | `@global.border` | The line under the title bar |
-| `dialog.close.fill.hover` | colour | `#C04040` | The × under the pointer |
+| `dialog.close.fill.hover` | colour | `#B03A3A` | The × under the pointer |
 | `dialog.default.border` | colour | `@global.accent` | Outline of the default button, which Enter presses (global only) |
 | `dialog.title.padding.y` | size | `6` | Space above and below the title |
 
@@ -511,24 +523,25 @@ These are set in `global` only (§6, *What rules cannot reach yet*).
 | Property | Type | Default | What it is |
 |---|---|---|---|
 | `window.fill` | colour | `@global.background` | The window behind the panels |
-| `panel.fill` | colour | `#2B303C` | Every panel's background |
-| `panel.border` | colour | `#3A4150` | Every panel's outline |
+| `panel.fill` | colour | `@global.panel` | Every panel's background |
+| `bar.fill` | colour | `@global.bar` | The menu bar, the toolbar and the status bar |
+| `panel.border` | colour | `@global.border` | Every panel's outline |
 | `panel.radius` | size | `4` | A panel's corner radius |
-| `panel.border.width` | size | `1` | A panel's outline thickness |
-| `overlay.fill` | colour | `#2B3040` | Background of popups, open lists, menus and dialogs |
+| `panel.border.width` | size | `0` | A panel's outline thickness |
+| `overlay.fill` | colour | `@global.panel` | Background of popups, open lists, menus and dialogs |
 | `overlay.border` | colour | `@global.border` | Their outline |
 | `overlay.shadow` | colour | `#00000059` | Their shadow |
 | `overlay.scrim` | colour | `#00000073` | Laid over the editor behind an open dialog |
-| `overlay.radius` | size | `6` | Their corner radius |
+| `overlay.radius` | size | `4` | Their corner radius |
 | `overlay.shadow.offset` | size | `4` | How far the shadow falls |
-| `tooltip.fill` | colour | `#1A1C26` | Tooltip background |
+| `tooltip.fill` | colour | `@global.background` | Tooltip background |
 | `tooltip.border` | colour | `@global.border` | Tooltip outline |
 | `tooltip.text` | colour | `@global.text` | Tooltip text |
 | `tooltip.padding.x` | size | `6` | Space left and right of the text |
 | `tooltip.padding.y` | size | `6` | Space above and below |
 | `tooltip.radius` | size | `4` | Corner radius |
 | `tooltip.width` | size | `320` | The widest a tooltip gets; longer text wraps |
-| `scrollbar.thumb` | colour | `@global.border` | The scroll bar of any scrolling area |
+| `scrollbar.thumb` | colour | `#55595D` | The scroll bar of any scrolling area |
 | `scrollbar.thumb.hover` | colour | `@global.text.dim` | Under the pointer, or dragged |
 | `scrollbar.width` | size | `4` | Its thickness |
 | `icon.gap` | size | `6` | Space between an icon and its text |
@@ -544,7 +557,7 @@ file. Each line gives the **line number** in the file:
 ```
 WARN  themes/ocean.json: 2 problems:
 WARN    line 9: button.fil — button has no property fil; it is ignored
-WARN    line 14: toolbar.buttonStop.fill — expected a colour like "#5C9EF0", got "red"; using the default
+WARN    line 14: toolbar.buttonStop.fill — expected a colour like "#F0A63C", got "red"; using the default
 INFO  themes/ocean.json: 1 note:
 INFO    line 6: global.button.radius sets the value it has by default; it can be removed
 ```
@@ -596,24 +609,27 @@ The panels and widgets of the editor as it stands, with the address a rule uses.
 editor's panels are still being designed: this list will grow, and the log always says when
 a rule reaches nothing.
 
-**Panels:** `menu`, `toolbar`, `hierarchy`, `assets`, `viewport`, `console`, `output`,
-`inspector`, `status`.
+**Panels:** `menu`, `toolbar`, `hierarchy`, `assets`, `viewport`, `console`, `inspector`,
+`status`.
 
 | Where | Widget | Kind | Rule address | Example rule |
 |---|---|---|---|---|
-| Menu bar title | File, Edit, View | `menu` | `menu.menuBarMain.menuFile` | `"menu.menuBarMain.menuFile.text"` |
+| Menu bar title | File, Edit, Create, View | `menu` | `menu.menuBarMain.menuFile` | `"menu.menuBarMain.menuFile.text"` |
 | File menu | Save scene, Quit | `menu` | `menuFile.menuItemSaveScene`, `menuFile.menuItemQuit` | `"menuFile.menuItemQuit.text"` |
-| Edit menu | Undo, Redo | `menu` | `menuEdit.menuItemUndo`, `menuEdit.menuItemRedo` | |
-| View menu | Hierarchy … Output, Undo my changes to this layout, Factory theme and layout, Graphics API | `menu` | `menuView.menuItemHierarchy`, `…Assets`, `…Inspector`, `…Console`, `…Output`, `menuView.menuItemRestoreLayout`, `menuView.menuItemFactoryLook`, `menuView.menuGraphics`; inside the last, `menuGraphics.menuItemGraphicsNext` (the heading), `…OpenGL` and `…Vulkan` | |
+| Edit menu | Undo, Redo, Delete | `menu` | `menuEdit.menuItemUndo`, `…menuItemRedo`, `…menuItemDelete` | |
+| Create menu | Cube, Quad | `menu` | `menuCreate.menuItemCreateCube`, `…menuItemCreateQuad` | |
+| View menu | Hierarchy … Console, Undo my changes to this layout, Factory theme and layout, Graphics API | `menu` | `menuView.menuItemHierarchy`, `…Assets`, `…Inspector`, `…Console`, `menuView.menuItemRestoreLayout`, `menuView.menuItemFactoryLook`, `menuView.menuGraphics`; inside the last, `menuGraphics.menuItemGraphicsNext` (the heading), `…OpenGL` and `…Vulkan` | |
 | View › Theme, View › Layout | The submenus' items, and the lists in them | `menu` | `menuView.menuTheme`, `menuView.menuLayout`; inside, `menuTheme.menuItemThemesYours`, `…Installed` (the headings) and `menuTheme.menuItemTheme1`, `…2`, … in list order; the same under `menuLayout` | |
 | Dock tabs' context menu | Close | `menu` | `menuDock.menuItemClose` | |
-| Toolbar | Select, Move, Rotate, Scale | `toggle` | `toolbar.toggleSelect`, `…toggleMove`, `…toggleRotate`, `…toggleScale` | `"toolbar.toggle.radius": 2` |
+| Menu bar | The scene's file, the layout in use and its name | `label` | `menu.labelScene`, `menu.labelLayout`, `menu.labelLayoutName` | `"menu.labelScene.text.dim": "@global.text"` |
+| Toolbar | Save, Undo, Redo, Create cube, Create quad, Stop | `button` | `toolbar.buttonSave`, `…buttonUndo`, `…buttonRedo`, `…buttonCreateCube`, `…buttonCreateQuad`, `…buttonStop` | `"toolbar.buttonStop.text": "#E57373"` |
 | Toolbar | Play, Pause | `toggle` | `toolbar.togglePlay`, `toolbar.togglePause` | `"toolbar.togglePlay.fill.selected": "#2E7D32"` |
-| Toolbar | Stop | `button` | `toolbar.buttonStop` | `"toolbar.buttonStop.text": "#E57373"` |
+| Toolbar | Two separators | `separator` | `toolbar.separatorSave`, `toolbar.separatorHistory` | |
+| Assets, Console | The line that says what is to come | `label` | `assets.labelAssetsLater`, `console.labelConsoleLater` | |
 | Viewport | The scene | `surface` | `viewport.surfaceScene` | `"viewport.surfaceScene.border.focused": "#FFFFFF"` |
 | Status bar | Editing, Playing, Paused | `label` | `status.labelEditing`, `…labelPlaying`, `…labelPaused` | `"status.labelPlaying.text": "@global.accent"` |
-| Status bar | FPS and its number, Entities and its number, the project | `label` | `status.labelFps`, `status.labelFpsValue`, `status.labelEntities`, `status.labelEntitiesValue`, `status.labelProject` | `"status.label.text": "@global.text.dim"` |
-| Status bar | Two separators | `separator` | `status.separatorState`, `status.separatorFps` | |
+| Status bar | Entities, the selection, warnings, the graphics API, FPS | `label` | `status.labelEntities`, `…labelEntitiesValue`, `…labelSelected`, `…labelSelectedName`, `…labelWarnings`, `…labelWarningsValue`, `…labelGraphicsApi`, `…labelFps`, `…labelFpsValue` | `"status.label.text.dim": "@global.text"` |
+| Status bar | Its separators | `separator` | `status.separatorState`, `…separatorSelected`, `…separatorWarnings`, `…separatorApi` | |
 
 The menus' rules use the menu's name, not the panel: a menu opens above everything, outside
 any panel. To dress every item of every menu, use `global` (`"menu.text"`); every item of
@@ -632,20 +648,20 @@ one menu, `menuFile.menu.text`; the titles on the bar, `menu.menu.text` (panel `
 
   "global": {
     "accent":         "#F28C28",
+    "accent.text":    "#1A0F05",
+    "selected":       "#54341A",
     "text":           "#EDE6DF",
-    "text.dim":       "#9A8F85",
-    "surface":        "#211C19",
-    "surface.raised": "#2F2824",
-    "surface.hover":  "#40362F",
+    "text.dim":       "#B0A499",
+    "surface":        "#17120F",
+    "surface.raised": "#3A312B",
+    "surface.hover":  "#463B33",
+    "panel":          "#26201C",
+    "bar":            "#1E1916",
     "background":     "#161210",
-    "border":         "#5A4E45",
+    "border":         "#40362F",
 
-    "panel.fill":     "#1E1916",
-    "panel.border":   "#2F2824",
     "button.radius":  3,
-    "tabs.radius":    3,
-    "field.selection": "#F28C2855",
-    "tree.fill.selected": "#F28C2855"
+    "field.selection": "#F28C2855"
   },
 
   "danger": "#D9483B",
@@ -654,10 +670,9 @@ one menu, `menuFile.menu.text`; the titles on the bar, `menu.menu.text` (panel `
   "toolbar.togglePlay.fill.selected": "#2E7D32",
   "toolbar.buttonStop.text":          "@danger",
   "menuFile.menuItemQuit.text":       "@danger",
-  "status.label.text":                "@global.text.dim"
+  "status.labelSelectedName.text":    "@global.accent"
 }
 ```
 
-Notice that `field.selection` and `tree.fill.selected` are set: their defaults are fixed,
-translucent blues rather than palette references, so a theme with a different accent sets
-them to match.
+Notice that `selected` is a quiet version of the accent, so a selected item is seen without
+shouting, and that `field.selection` alone is set apart from it, translucent.

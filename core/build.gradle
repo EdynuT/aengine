@@ -107,7 +107,7 @@ publishing {
             artifactId = 'aengine-core'
             pom {
                 name = 'AEngine Core'
-                description = 'Java 2D/3D graphics engine runtime (OpenGL 3.3 backend)'
+                description = 'Java 2D/3D graphics engine runtime (OpenGL and Vulkan)'
             }
         }
     }

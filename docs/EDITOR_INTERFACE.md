@@ -1,6 +1,7 @@
 # The editor's interface
 
-> **Status:** approved. Stage 1 is next; nothing here is built yet.
+> **Status:** approved. Stage 1 is built: the actions, the keys, the look, and the screen with what
+> the editor had to put in it. The other stages are not.
 
 The editor has the frame of a game engine and little inside it. The Assets, Console and Output
 panels are empty, the Move, Rotate and Scale buttons do nothing, the Inspector shows a name, a
@@ -104,9 +105,30 @@ it was asked, and a test in `Main`. It becomes the first line above.
   "shortcuts": { "scene.save": "Ctrl+S", "play.toggle": "F5", "view.grid": null }
   ```
 
+  Several keys for one action are written in one text, `"Ctrl+Y, Ctrl+Shift+Z"`; `null` leaves it
+  with none. The file is read when the editor starts.
+
 - **A text field being typed into comes first:** Delete removes a letter there, not the entity.
 - **One key, one action.** Two on the same key is a warning, and the one the user chose wins.
 - `Ctrl+Shift+F12`, the way out of an unusable interface, cannot be changed.
+
+### The actions there are
+
+| Action | What it does | Key |
+|---|---|---|
+| `scene.save` | Saves the scene | Ctrl+S |
+| `edit.undo`, `edit.redo` | Undoes, and does again | Ctrl+Z; Ctrl+Y or Ctrl+Shift+Z |
+| `edit.delete` | Deletes the selected entity | Delete |
+| `edit.clearSelection` | Selects nothing | Esc |
+| `create.cube`, `create.quad` | Creates an entity | |
+| `play.toggle` | Plays the scene, and stops it | F5 |
+| `play.pause`, `play.stop` | Pauses while playing; puts the scene back as it was | |
+| `view.hierarchy`, `view.assets`, `view.inspector`, `view.console` | Shows or hides a dock | |
+| `look.reloadTheme` | Applies the theme's file again | Ctrl+R |
+| `look.undoArrangement` | Puts the docks back as the layout has them | |
+| `look.factory` | Goes back to the factory theme and layout | Ctrl+Shift+F12, always |
+| `graphics.useOpenGL`, `graphics.useVulkan` | The graphics API from the next start | |
+| `editor.restart`, `editor.quit` | Restarts; closes | |
 
 ## What a layout will be able to make
 
