@@ -26,19 +26,18 @@ import com.aengine.editor.EditorActions;
 import com.aengine.editor.EditorState;
 import com.aengine.editor.EntityFactory;
 import com.aengine.editor.EntityLifeEdit;
-import com.aengine.editor.MoveEntityEdit;
 import com.aengine.editor.ParentEdit;
 import com.aengine.editor.Restart;
 import com.aengine.editor.SceneFile;
 import com.aengine.editor.PlayMode;
 import com.aengine.editor.UndoableEdit;
 import com.aengine.editor.UndoHistory;
+import com.aengine.editor.ViewportPicking;
 import com.aengine.editor.Workspace;
 import com.aengine.editor.gui.HierarchyPanel;
 import com.aengine.editor.gui.ShellFiles;
 import com.aengine.graphics.Camera;
 import com.aengine.graphics.GraphicsAPI;
-import com.aengine.graphics.Picking;
 import com.aengine.graphics.RenderContext;
 import com.aengine.graphics.Renderer2D;
 import com.aengine.graphics.Renderer3D;
@@ -77,18 +76,13 @@ public class Main extends Engine implements EditorActions.Commands {
     private AudioSystem audioSystem;
 
 
-    // --- Editor Drag & Drop State ---
-    private boolean isDraggingEntity = false;
-    /** Where the entity being dragged was when the drag began, to record the move for undo. */
-    private final Vector3f dragFrom = new Vector3f();
-    /** The order sprites are drawn and picked in. */
+    private ViewportPicking picking;
+    /** The order sprites are drawn in. */
     private final EntityOrder drawOrder = new EntityOrder();
-    /** Where the entity being drawn or picked is in the world, and the place one is dragged to. */
+    /** Where the entity being drawn is in the world. */
     private final Matrix4f place = new Matrix4f();
-    private final Vector3f dragPlace = new Vector3f();
     private UndoHistory history;
     private SceneFile scene;
-    private float dragLastX, dragLastY;   // where the pointer was last frame, while dragging
     private int lastWindowWidth = -1;
     private int lastWindowHeight = -1;
 
@@ -135,6 +129,7 @@ public class Main extends Engine implements EditorActions.Commands {
         // interface: panels registered, the screen built from the layouts in line, the theme
         // and the language applied. See EditorShell.
         history = new UndoHistory(physicsThread.getSyncLock());
+        picking = new ViewportPicking(registry, physicsThread.getSyncLock(), recorder);
         shell = new com.aengine.editor.gui.EditorShell(getWindow(), this);
         scene = new SceneFile(registry, history);
         shell.showScene(scene.name(), workspace.path());
@@ -160,7 +155,7 @@ public class Main extends Engine implements EditorActions.Commands {
 
     @Override
     public void play() {
-        endDrag();
+        picking.release();
         playMode.play();
     }
 
@@ -190,9 +185,8 @@ public class Main extends Engine implements EditorActions.Commands {
         // how far from the camera it is held.
         if (RenderMode.active() == RenderMode.MODE_3D) {
             float scroll = shell.viewportWheel();
-            if (scroll != 0.0f && isDraggingEntity) {
-                holdDistance = Math.clamp(holdDistance * (float) Math.pow(HOLD_WHEEL_FACTOR, scroll),
-                                          HOLD_MIN_DISTANCE, HOLD_MAX_DISTANCE);
+            if (scroll != 0.0f && picking.isDragging()) {
+                picking.wheel(scroll);
             } else if (scroll != 0.0f) {
                 // Roll up (positive) decreases FOV (Zoom In). Roll down (negative) increases FOV (Zoom Out).
                 // The scroll sensitivity is 10% of the current FOV, ensuring a minimum step of 0.5 degrees
@@ -343,113 +337,22 @@ public class Main extends Engine implements EditorActions.Commands {
 
         shell.runActions();
 
-        // ── Entity Picking ────────────────────────────────────────────────────
-        // A press on the scene → in 2D, unproject to world space and hit-test every sprite's
-        // rectangle; in 3D, cast a ray from the camera and hit-test every mesh's box.
-        // The pointer in interface units, as the viewport's size is measured.
-        float mouseX = shell.pointerX(), mouseY = shell.pointerY();
-        if (shell.viewportPressed()) {
-            handleViewportPick(shell.pressNdcX(), shell.pressNdcY());
-            dragLastX = mouseX;
-            dragLastY = mouseY;
-        }
-
-        if (isDraggingEntity && EditorState.hasSelection()) {
-            if (Input.isMouseButtonPressed(0) && RenderMode.active() == RenderMode.MODE_3D) {
-                dragHeld();
-            } else if (Input.isMouseButtonPressed(0)) {
-                Camera camera = getActiveCamera();
-                float dxPixels = mouseX - dragLastX;
-                float dyPixels = mouseY - dragLastY;
-                dragLastX = mouseX;
-                dragLastY = mouseY;
-                if (camera != null && (dxPixels != 0.0f || dyPixels != 0.0f)) {
-                    // Convert the pixel delta to an NDC delta by the viewport's own size
-                    float ndcDx =  2.0f * (dxPixels / shell.viewportWidth());
-                    float ndcDy = -2.0f * (dyPixels / shell.viewportHeight()); // Y inverted
-
-                    Matrix4f invVP = new Matrix4f(camera.getViewProjection()).invert();
-                    float worldDx = invVP.m00() * ndcDx + invVP.m10() * ndcDy;
-                    float worldDy = invVP.m01() * ndcDx + invVP.m11() * ndcDy;
-
-                    TransformComponent t = registry.getComponent(EditorState.getSelectedEntity(), TransformComponent.class);
-                    if (t != null) {
-                        synchronized (physicsThread.getSyncLock()) {
-                            dragTo(t, worldPosition(EditorState.getSelectedEntity()).add(worldDx, worldDy, 0));
-                        }
-                    }
-                }
-            } else {
-                endDrag();   // the button was let go
-            }
-        }
-    }
-
-    /** Where an entity is in the world, in {@link #dragPlace}. */
-    private Vector3f worldPosition(int entity) {
-        return EntityTree.world(registry, entity, place).getTranslation(dragPlace);
-    }
-
-    /** Moves the selected entity to a place in the world, which its parent may see otherwise. */
-    private void dragTo(TransformComponent t, Vector3f world) {
-        EntityTree.toParentSpace(registry, EditorState.getSelectedEntity(), world);
-        t.position.set(world);
-    }
-
-    /** Lets go of the entity being dragged. The move, start to end, is one change to undo — if it moved at all. */
-    private void endDrag() {
-        if (!isDraggingEntity) return;
-        isDraggingEntity = false;
-        int moved = EditorState.getSelectedEntity();
-        TransformComponent t = moved == -1 ? null : registry.getComponent(moved, TransformComponent.class);
-        if (t != null && !t.position.equals(dragFrom)) {
-            record(new MoveEntityEdit(registry, moved, dragFrom, t.position));
+        // A press on the scene selects what is under it, and holds it until the button is let go.
+        if (shell.viewportPressed()) picking.press(getActiveCamera(), shell.pressNdcX(), shell.pressNdcY());
+        if (picking.isDragging()) {
+            if (Input.isMouseButtonPressed(0)) picking.drag(getActiveCamera(), shell.pointerNdcX(), shell.pointerNdcY());
+            else                               picking.release();   // the button was let go
         }
     }
 
     // =========================================================================
-    // Entity picking — screen NDC → world space → AABB test
-    // =========================================================================
-
-    private void handleViewportPick(float ndcX, float ndcY) {
-        Camera camera = getActiveCamera();
-        if (camera == null) return;
-        if (RenderMode.active() == RenderMode.MODE_3D) {
-            pick3D(camera, ndcX, ndcY);
-            return;
-        }
-
-        // Unproject NDC to world space using the inverse view-projection matrix
-        Matrix4f invVP = new Matrix4f(camera.getViewProjection()).invert();
-        float clipW = 1.0f;
-        float worldX = invVP.m00() * ndcX + invVP.m10() * ndcY + invVP.m30() * clipW;
-        float worldY = invVP.m01() * ndcX + invVP.m11() * ndcY + invVP.m31() * clipW;
-
-        int hit = -1;
-        drawOrder.update(registry);
-        
-        // Inverse iteration (Top-Most First) ensures to select the object that is visually on top
-        for (int i = drawOrder.size() - 1; i >= 0; i--) {
-            int eid = drawOrder.get(i);
-            if (!registry.hasComponent(eid, SpriteComponent.class) || !registry.hasComponent(eid, TransformComponent.class)) continue;
-            if (Picking.isInQuad(EntityTree.world(registry, eid, place), worldX, worldY)) {
-                hit = eid;
-                break;
-            }
-        }
-
-        EditorState.select(hit); // hit == -1 deselects
-        isDraggingEntity = (hit != -1); // Locks the state machine in Dragging mode if something is hit
-        if (hit != -1) dragFrom.set(registry.getComponent(hit, TransformComponent.class).position);
-    }
-
     // Hierarchy — what the user did in the dock
     // =========================================================================
 
     private void applyHierarchy() {
         HierarchyPanel hierarchy = shell.hierarchy();
         if (hierarchy.chosen() != HierarchyPanel.NONE) {
-            endDrag();
+            picking.release();
             EditorState.select(hierarchy.chosen());
         }
         synchronized (physicsThread.getSyncLock()) {
@@ -488,78 +391,12 @@ public class Main extends Engine implements EditorActions.Commands {
     private final java.util.function.Consumer<UndoableEdit> recorder = this::record;
 
     // =========================================================================
-    // Picking and dragging in 3D — a ray from the camera through the pointer
+    // Drawing the selection
     // =========================================================================
 
     /** The selection outline's colour and how far it reaches past the mesh, in world units. */
     private static final Vector4f SELECTION_COLOR = new Vector4f(1.0f, 0.6f, 0.1f, 1.0f);
     private static final float SELECTION_WIDTH = 0.04f;
-
-    /**
-     * Holding in 3D: the wheel multiplies the distance by this per notch, up taking the entity
-     * away and down bringing it closer; and the distance is kept within these limits.
-     */
-    private static final float HOLD_WHEEL_FACTOR = 1.1f;
-    private static final float HOLD_MIN_DISTANCE = 1.0f, HOLD_MAX_DISTANCE = 500.0f;
-
-    private final Vector3f rayOrigin = new Vector3f(), rayDirection = new Vector3f();
-    /**
-     * While holding in 3D: how far along the pointer's ray the grabbed point is held, and the
-     * entity's centre relative to that point, so the point grabbed stays under the pointer.
-     */
-    private float holdDistance;
-    private final Vector3f holdOffset = new Vector3f();
-
-    /**
-     * Selects the mesh nearest the camera under the pointer, or nothing, and starts dragging
-     * it. Each mesh is tested as its box — the unit cube under its transform — which for the
-     * built-in cube is the mesh itself.
-     */
-    private void pick3D(Camera camera, float ndcX, float ndcY) {
-        Picking.ray(camera.getViewProjection(), ndcX, ndcY, rayOrigin, rayDirection);
-
-        int hit = -1;
-        float nearest = Float.POSITIVE_INFINITY;
-        var entities = registry.getEntitiesWith(TransformComponent.class, MeshComponent.class);
-        for (int i = 0; i < entities.size(); i++) {
-            int eid = entities.get(i);
-            float distance = Picking.intersectBox(EntityTree.world(registry, eid, place), rayOrigin, rayDirection);
-            if (distance >= 0.0f && distance < nearest) {
-                nearest = distance;
-                hit = eid;
-            }
-        }
-
-        EditorState.select(hit);   // -1 deselects
-        isDraggingEntity = false;
-        if (hit == -1) return;
-
-        // Held at the distance it was grabbed at: the point grabbed, and the entity's centre
-        // from it, which the drag keeps.
-        dragFrom.set(registry.getComponent(hit, TransformComponent.class).position);
-        holdDistance = Math.max(nearest, HOLD_MIN_DISTANCE);
-        holdOffset.set(rayDirection).mul(nearest).add(rayOrigin);   // the point grabbed
-        holdOffset.negate().add(worldPosition(hit));                                // centre minus that point
-        isDraggingEntity = true;
-    }
-
-    /**
-     * One frame of holding in 3D: the grabbed point stays on the pointer's ray at
-     * {@link #holdDistance} from the camera, so the entity moves on a sphere around it, and the
-     * wheel changes the sphere's size (see onUpdate).
-     */
-    private void dragHeld() {
-        Camera camera = getActiveCamera();
-        if (camera == null) return;
-        Picking.ray(camera.getViewProjection(), shell.pointerNdcX(), shell.pointerNdcY(), rayOrigin, rayDirection);
-
-        TransformComponent t = registry.getComponent(EditorState.getSelectedEntity(), TransformComponent.class);
-        if (t != null) {
-            synchronized (physicsThread.getSyncLock()) {
-                dragTo(t, dragPlace.set(rayDirection).mul(holdDistance).add(rayOrigin).add(holdOffset));
-            }
-        }
-    }
 
     // =========================================================================
     // Helpers
@@ -611,7 +448,7 @@ public class Main extends Engine implements EditorActions.Commands {
     @Override public boolean canUndo()      { return history.canUndo(); }
     @Override public boolean canRedo()      { return history.canRedo(); }
     @Override public boolean hasSelection() { return EditorState.hasSelection(); }
-    @Override public void clearSelection()  { endDrag(); EditorState.deselect(); }
+    @Override public void clearSelection()  { picking.release(); EditorState.deselect(); }
     @Override public void createCube()      { create(Kind.CUBE); }
     @Override public void createQuad()      { create(Kind.QUAD); }
     @Override public void createEmpty()     { create(Kind.EMPTY); }
@@ -654,7 +491,7 @@ public class Main extends Engine implements EditorActions.Commands {
     }
 
     private void selectNew(int created) {
-        endDrag();
+        picking.release();
         EditorState.select(created);
         EntityLifeEdit edit = EntityLifeEdit.created(registry, created);
         record(edit);
@@ -693,7 +530,7 @@ public class Main extends Engine implements EditorActions.Commands {
     /** Takes the selected entity out of the one it is in, to beside it; it stays where it stands. */
     @Override
     public void takeOut() {
-        endDrag();
+        picking.release();
         int selected = EditorState.getSelectedEntity();
         ParentEdit edit;
         synchronized (physicsThread.getSyncLock()) {
@@ -710,7 +547,7 @@ public class Main extends Engine implements EditorActions.Commands {
     @Override
     public void delete() {
         int selected = EditorState.getSelectedEntity();
-        isDraggingEntity = false;   // what was held is gone
+        picking.drop();   // what was held is gone
         EntityLifeEdit edit;
         synchronized (physicsThread.getSyncLock()) {
             if (registry.hasComponent(selected, com.aengine.ecs.components.CameraComponent.class)) return;
