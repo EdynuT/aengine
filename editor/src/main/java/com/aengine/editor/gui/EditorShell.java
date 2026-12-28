@@ -141,7 +141,7 @@ public final class EditorShell {
 
         // Toolbar (4b): the tools on the left, Play, Pause and Stop in the middle, as Unity's
         // and Godot's. Each is an icon alone, so each has a tooltip saying what it does.
-        int toolbar = screens.rowPanel("toolbar");
+        int toolbar = screens.barPanel("toolbar");
         layout.setPadding(toolbar, 4.0f);
         layout.setGap(toolbar, 2.0f);
         layout.setAlignY(toolbar, AegisLayout.Align.CENTER);
@@ -200,7 +200,7 @@ public final class EditorShell {
         // project. The words are labels of their own, so a locale translates them; the numbers
         // are set every frame with setLabel, which copies into the label and allocates nothing.
         // Of the three state words one is shown at a time: the others are hidden.
-        int status = screens.rowPanel("status");
+        int status = screens.barPanel("status");
         layout.setPadding(status, 2.0f);
         layout.setGap(status, 6.0f);
         layout.setAlignY(status, AegisLayout.Align.CENTER);

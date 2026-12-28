@@ -91,6 +91,7 @@ public final class AegisWidgets {
     private static final byte DIALOG_TITLE = 21;  //             its title bar, dragged to move it
 
     private static final byte SCREEN       = 22;  // step 4a: a screen's root, drawn as the window's background
+    private static final byte BAR          = 26;  // a registered panel that is a bar: the menu's, the tools'
     private static final byte PANEL        = 23;  //          a registered panel, drawn as its background
     private static final byte SURFACE      = 24;  //          an area code draws into: a texture, focused to take keys
     private static final byte TOGGLE       = 25;  // step 4b: a button that stays pressed, alone or one of a group
@@ -265,6 +266,9 @@ public final class AegisWidgets {
 
     /** What a widget's text is, for its font; null for the normal one. */
     private final AegisText[] textUse;
+
+    /** How much a button stands out; null for as its kind is drawn. */
+    private final AegisLook[] look;
 
     /** The group a toggle belongs to, of which one at most is pressed; 0 for none. */
     private final int[] toggleGroup;
@@ -549,6 +553,7 @@ public final class AegisWidgets {
         this.icon              = new int[capacity];
         this.actionOf          = new AegisActions.Action[capacity];
         this.textUse           = new AegisText[capacity];
+        this.look              = new AegisLook[capacity];
         Arrays.fill(this.icon, AegisIcons.NONE);
         this.toggleGroup       = new int[capacity];
         this.disabled          = new boolean[capacity];
@@ -636,7 +641,7 @@ public final class AegisWidgets {
 
     /** Walks a subtree, giving each widget the style its path calls for, and sizing it again. */
     private void dressSubtree(AegisTheme theme, int node) {
-        if (kind[node] != NOT_A_WIDGET && kind[node] != SCREEN && kind[node] != PANEL) {
+        if (kind[node] != NOT_A_WIDGET && kind[node] != SCREEN && !isPanel(node)) {
             styleOf[node] = theme.styleFor(themePath[node], themeNamed[node], themeKind(node));
             fitToContent(node);
         }
@@ -1093,6 +1098,14 @@ public final class AegisWidgets {
      * @param step the step, in the slider's own units; a hundredth of the range by default
      */
     public void setSliderStep(int node, float step) { sliderStep[node] = step; }
+
+    /**
+     * Says how much a button or a toggle button stands out where it is.
+     *
+     * @param node the button
+     * @param look how it is drawn
+     */
+    public void setLook(int node, AegisLook look) { this.look[node] = look == AegisLook.NORMAL ? null : look; }
 
     /**
      * Says what a widget's text is, which decides its font. Tabs, dialogs, spinners and sliders
@@ -3524,7 +3537,7 @@ public final class AegisWidgets {
      * @param node any layout handle
      * @return {@code true} for a widget, {@code false} for a plain layout node
      */
-    public boolean isWidget(int node) { return kind[node] != NOT_A_WIDGET && kind[node] != SCREEN && kind[node] != PANEL; }
+    public boolean isWidget(int node) { return kind[node] != NOT_A_WIDGET && kind[node] != SCREEN && !isPanel(node); }
 
     /**
      * Forgets every widget. Call it together with {@link AegisLayout#clear()} and
@@ -4922,7 +4935,7 @@ public final class AegisWidgets {
         if (kind[root] == MENU_ITEM)  drawMenuItem(root);
         if (kind[root] == DIALOG_TITLE) drawDialogTitle(root);
         if (kind[root] == SCREEN)     drawScreen(root);
-        if (kind[root] == PANEL)      drawPanel(root);
+        if (isPanel(root))            drawPanel(root);
         if (kind[root] == SURFACE)    drawSurface(root);
 
         // A scrolling row or column shows its children only inside its padding, and where it
@@ -5000,18 +5013,21 @@ public final class AegisWidgets {
         float x = layout.x(node), y = layout.y(node);
         float w = layout.width(node), h = layout.height(node);
 
-        float[] fill = style.buttonFill;
-        if (tree.isHovered(node)) fill = tree.isPressed(node) ? style.buttonPressed : style.buttonHover;
-
-        float[] border = style.buttonBorder;
+        float[] fill = style.buttonFill, ink = style.buttonText;
+        float[] border = look[node] == null ? style.buttonBorder : CLEAR;
+        boolean hot = tree.isHovered(node);
+        if (look[node] == AegisLook.PRIMARY) { fill = style.buttonPrimary; ink = style.buttonPrimaryText; }
+        else if (hot)                          fill = tree.isPressed(node) ? style.buttonPressed : style.buttonHover;
+        else if (look[node] == AegisLook.FLAT) fill = CLEAR;
         aegis.addRoundedRect(x, y, w, h, style.buttonRadius,
             fill[0], fill[1], fill[2], fill[3],
             border[0], border[1], border[2], border[3], style.buttonBorderWidth);
+        if (hot && look[node] == AegisLook.PRIMARY) lighten(x, y, w, h, style.buttonRadius);
 
         // Centred by measurement and by line box, and clipped to the button so a label longer
         // than its button can never draw over a neighbour. An icon goes before the text.
         aegis.pushClipRect(x, y, w, h);
-        drawContent(node, x, y, w, h, style.buttonText, style.buttonIconGap, true);
+        drawContent(node, x, y, w, h, ink, style.buttonIconGap, true);
         aegis.popClipRect();
 
         if (isDefaultButton(node)) {
@@ -5183,8 +5199,8 @@ public final class AegisWidgets {
     }
 
     /**
-     * A tabbed pane's bar: a line under it from edge to edge; each tab a shape with rounded
-     * top corners, its title centred — the shown one raised and marked with the accent line,
+     * A tabbed pane's bar: its background; a line under it from edge to edge; each tab a shape
+     * rounded at the top, its title centred — the shown one raised and marked with the accent line,
      * the others dim, lighter under the pointer; and, while the bar has focus, the focus ring
      * around the shown tab, since that is the one the arrows move from. Tabs the bar has no
      * room for are cut off at its end.
@@ -5197,11 +5213,13 @@ public final class AegisWidgets {
         float accent = style.tabsAccentHeight;
 
         int over = tree.isHovered(bar) && !tree.isPressed(bar) ? tabAt(bar, tree.pointerX()) : -1;
-        float textY = y + style.tabsPaddingY;
+        float textY = y + accent + style.tabsPaddingY;
         float tabX = x;
         float ringX = 0.0f, ringW = 0.0f;
 
         aegis.pushClipRect(x, y, w, h);
+        float[] behind = style.tabsBarFill;
+        aegis.addRoundedRect(x, y, w, h + style.panelRadius, style.panelRadius, behind[0], behind[1], behind[2], behind[3]);
         for (int i = 0; i < tabs.count; i++) {
             if (tabs.closed[i]) continue;
             float tabW = tabWidth(style, tabs.titles[i]);
@@ -5223,12 +5241,12 @@ public final class AegisWidgets {
             }
             tabX += tabW + style.tabsGap;
         }
-        // Over the tabs' lower edges: the line under the whole bar, then the shown tab's mark.
+        // The line under the whole bar, over the tabs' lower edges, and the shown tab's mark at its top.
         float[] line = style.tabsBorder;
         aegis.addRoundedRect(x, y + h - 1.0f, w, 1.0f, 0.0f, line[0], line[1], line[2], line[3]);
         if (ringW > 0.0f) {
             float[] mark = style.tabsAccent;
-            aegis.addRoundedRect(ringX, y + h - accent, ringW, accent, 0.0f, mark[0], mark[1], mark[2], mark[3]);
+            aegis.addRoundedRect(ringX, y, ringW, accent, 0.0f, mark[0], mark[1], mark[2], mark[3]);
         }
         aegis.popClipRect();
 
@@ -5638,7 +5656,7 @@ public final class AegisWidgets {
         ArrayList<Integer> nodes = new ArrayList<>();
         collect(node, nodes, false);
         for (int n : nodes) {
-            if (kind[n] == PANEL || kind[n] == SCREEN) throw new IllegalArgumentException(
+            if (isPanel(n) || kind[n] == SCREEN) throw new IllegalArgumentException(
                 "Node " + node + " holds a panel, which belongs to the screens: close it with setPanelOpen instead.");
         }
         take(node, nodes);
@@ -5674,7 +5692,7 @@ public final class AegisWidgets {
      * them.
      */
     private void collect(int node, ArrayList<Integer> out, boolean skipPanels) {
-        if (skipPanels && kind[node] == PANEL) return;
+        if (skipPanels && isPanel(node)) return;
         out.add(node);
         switch (kind[node]) {
             case MENU_TITLE -> collect(titleMenu[node], out, skipPanels);
@@ -5792,6 +5810,7 @@ public final class AegisWidgets {
         icon[n] = AegisIcons.NONE;
         actionOf[n] = null;
         textUse[n] = null;
+        look[n] = null;
         toggleGroup[n] = 0;
         disabled[n] = false;
         titleMenu[n] = 0;
@@ -6246,6 +6265,13 @@ public final class AegisWidgets {
         }
     }
 
+    private static final float[] CLEAR = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+    /** The pointer over something in the accent colour, which has no lighter one of its own. */
+    private void lighten(float x, float y, float w, float h, float radius) {
+        aegis.addRoundedRect(x, y, w, h, radius, 1.0f, 1.0f, 1.0f, 0.18f);
+    }
+
     /** A toggle button: a button whose fill and text say whether it is pressed. */
     private void drawToggle(int node) {
         AegisStyle style = styleOf(node);
@@ -6253,11 +6279,19 @@ public final class AegisWidgets {
         float w = layout.width(node), h = layout.height(node);
         boolean on = checked[node], hot = tree.isHovered(node);
         float[] fill = on ? (hot ? style.toggleSelectedHover : style.toggleSelected) : (hot ? style.toggleHover : style.toggleFill);
+        float[] ink  = on ? style.toggleTextSelected : style.toggleText;
+        // Play: in the accent while it can be pressed to start; pressed, the accent is only its icon's.
+        boolean primary = look[node] == AegisLook.PRIMARY;
+        if (primary) {
+            fill = on ? style.buttonFill : style.buttonPrimary;
+            ink  = on ? style.buttonPrimary : style.buttonPrimaryText;
+        }
         float[] border = style.toggleBorder;
         aegis.addRoundedRect(x, y, w, h, style.toggleRadius,
             fill[0], fill[1], fill[2], fill[3], border[0], border[1], border[2], border[3], style.toggleBorderWidth);
+        if (hot && primary) lighten(x, y, w, h, style.toggleRadius);
         aegis.pushClipRect(x, y, w, h);
-        drawContent(node, x, y, w, h, on ? style.toggleTextSelected : style.toggleText, style.buttonIconGap, true);
+        drawContent(node, x, y, w, h, ink, style.buttonIconGap, true);
         aegis.popClipRect();
         if (tree.isFocused(node)) drawFocusRing(style, x, y, w, h, style.toggleRadius);
     }
@@ -6272,9 +6306,11 @@ public final class AegisWidgets {
     }
 
     /** A registered panel: drawn as its background, under its widgets. */
-    void markPanel(int node) {
-        kind[node] = PANEL;
+    void markPanel(int node, boolean bar) {
+        kind[node] = bar ? BAR : PANEL;
     }
+
+    private boolean isPanel(int node) { return kind[node] == PANEL || kind[node] == BAR; }
 
     /**
      * A surface: an area code draws into — the viewport's scene, a texture preview — added to
@@ -6325,9 +6361,21 @@ public final class AegisWidgets {
 
     private void drawPanel(int node) {
         AegisStyle style = globalStyle;   // panels are not dressed by rules: global values only, for now
+        float x = layout.x(node), y = layout.y(node), w = layout.width(node), h = layout.height(node);
+        if (kind[node] == BAR) {   // from edge to edge, so with no corners and no outline
+            float[] fill = style.barFill;
+            aegis.addRoundedRect(x, y, w, h, 0.0f, fill[0], fill[1], fill[2], fill[3]);
+            return;
+        }
+        // Under its tabs a panel is square at the top, so the shown tab and it are one shape.
+        int parent = layout.parent(node);
+        boolean tabbed = parent != AegisLayout.NONE && layout.firstChild(parent) != node && kind[layout.firstChild(parent)] == TAB_BAR;
         float[] fill = style.panelFill, edge = style.panelBorder;
-        aegis.addRoundedRect(layout.x(node), layout.y(node), layout.width(node), layout.height(node), style.panelRadius,
+        float above = tabbed ? style.panelRadius + style.panelBorderWidth : 0.0f;
+        aegis.pushClipRect(x, y, w, h);
+        aegis.addRoundedRect(x, y - above, w, h + above, style.panelRadius,
             fill[0], fill[1], fill[2], fill[3], edge[0], edge[1], edge[2], edge[3], style.panelBorderWidth);
+        aegis.popClipRect();
     }
 
     private void drawSurface(int node) {

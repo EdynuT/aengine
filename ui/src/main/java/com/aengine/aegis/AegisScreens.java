@@ -126,6 +126,20 @@ public final class AegisScreens {
         return register(name, true);
     }
 
+    /**
+     * A row panel that is a bar from one side of the window to the other, such as the menu bar or
+     * the toolbar: drawn flat, in the bars' colour. See {@link #columnPanel}.
+     *
+     * @param name the panel's name — {@code "toolbar"}
+     * @return its handle — a row layout
+     * @throws IllegalArgumentException for a name the layout refuses, or one already registered
+     */
+    public int barPanel(String name) {
+        int panel = register(name, true);
+        widgets.markPanel(panel, true);
+        return panel;
+    }
+
     private int register(String name, boolean row) {
         AegisLayout.checkNodeName(name);
         if (panels.containsKey(name)) {
@@ -134,7 +148,7 @@ public final class AegisScreens {
         }
         int panel = row ? layout.row(AegisLayout.NONE) : layout.column(AegisLayout.NONE);
         layout.setNodeName(panel, name);
-        widgets.markPanel(panel);   // drawn as its background, under its widgets
+        widgets.markPanel(panel, false);   // drawn as its background, under its widgets
         panels.put(name, panel);
         return panel;
     }

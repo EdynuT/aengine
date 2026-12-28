@@ -122,14 +122,18 @@ public final class AegisThemeCatalogue {
 
     static {
         // ── Palette ─────────────────────────────────────────────────────────────────────
-        palette("accent",         "#5C9EF0");   // focus, a ticked checkbox, a slider's fill, selection
-        palette("text",           "#E6EBF2");
-        palette("text.dim",       "#808A9E");   // placeholders
-        palette("surface",        "#242936");   // sunken: inside fields, empty slider track
-        palette("surface.raised", "#333B4A");   // raised: a resting button
-        palette("surface.hover",  "#454F63");   // raised, under the pointer
-        palette("background",     "#1B1E26");   // behind the panels: the window itself
-        palette("border",         "#616B85");
+        palette("accent",         "#F0A63C");   // focus, a ticked checkbox, a slider's fill, the shown tab
+        palette("accent.text",    "#1B1508");   // written on the accent
+        palette("selected",       "#4A3A1E");   // behind what is selected: a tree's item, text in a field
+        palette("text",           "#E4E5E6");
+        palette("text.dim",       "#A3A8AD");   // placeholders, shortcuts, the tabs not shown
+        palette("surface",        "#17191A");   // sunken: inside fields, empty slider track
+        palette("surface.raised", "#313437");   // raised: a resting button
+        palette("surface.hover",  "#383C3E");   // raised, under the pointer
+        palette("panel",          "#232527");   // a panel, and what opens over it
+        palette("bar",            "#1C1E20");   // the menu, tool and status bars, and behind the tabs
+        palette("background",     "#151617");   // behind the panels: the window itself
+        palette("border",         "#35383B");
 
         // ── Focus, drawn by every focusable widget but the text field ────────────────────
         colour("focus.ring",       "@global.accent", s -> s.focusRing);
@@ -142,10 +146,12 @@ public final class AegisThemeCatalogue {
         colour("button.fill.pressed", "@global.surface",        s -> s.buttonPressed);
         colour("button.border",       "@global.border",         s -> s.buttonBorder);
         colour("button.text",         "@global.text",           s -> s.buttonText);
+        colour("button.fill.primary", "@global.accent",         s -> s.buttonPrimary);       // the button that matters most, and Play
+        colour("button.text.primary", "@global.accent.text",    s -> s.buttonPrimaryText);
         size  ("button.border.width", "1",  (s, v) -> s.buttonBorderWidth = v);
-        size  ("button.radius",       "6",  (s, v) -> s.buttonRadius = v);
-        size  ("button.padding.x",    "14", (s, v) -> s.buttonPaddingX = v);
-        size  ("button.padding.y",    "6",  (s, v) -> s.buttonPaddingY = v);
+        size  ("button.radius",       "4",  (s, v) -> s.buttonRadius = v);
+        size  ("button.padding.x",    "12", (s, v) -> s.buttonPaddingX = v);
+        size  ("button.padding.y",    "5",  (s, v) -> s.buttonPaddingY = v);
 
         // ── Checkbox ───────────────────────────────────────────────────────────────────
         colour("checkbox.fill",       "@global.surface",        s -> s.checkboxFill);
@@ -164,7 +170,7 @@ public final class AegisThemeCatalogue {
         colour("slider.fill",          "@global.accent",  s -> s.sliderFill);
         colour("slider.thumb",         "@global.text",    s -> s.sliderThumb);
         colour("slider.thumb.hover",   "#FFFFFF",         s -> s.sliderThumbHover);
-        colour("slider.thumb.pressed", "#B3BDCC",         s -> s.sliderThumbPressed);
+        colour("slider.thumb.pressed", "#C4C7CA",         s -> s.sliderThumbPressed);
         colour("slider.text",          "@global.text",    s -> s.sliderText);
         size  ("slider.width",         "200", (s, v) -> s.sliderWidth = v);
         size  ("slider.track.height",  "4",   (s, v) -> s.sliderTrackHeight = v);
@@ -175,18 +181,18 @@ public final class AegisThemeCatalogue {
 
         // ── Text field and text box ────────────────────────────────────────────────────
         colour("field.fill",           "@global.surface",  s -> s.textFieldFill);
-        colour("field.fill.hover",     "#2B3040",          s -> s.textFieldHover);
+        colour("field.fill.hover",     "#1D2021",          s -> s.textFieldHover);
         colour("field.border",         "@global.border",   s -> s.textFieldBorder);
         colour("field.border.focused", "@global.accent",   s -> s.textFieldBorderFocused);
         colour("field.text",           "@global.text",     s -> s.textFieldText);
         colour("field.placeholder",    "@global.text.dim", s -> s.textFieldPlaceholder);
         colour("field.caret",          "@global.text",     s -> s.textFieldCaret);
-        colour("field.selection",      "#5C9EF066",        s -> s.textFieldSelection);
+        colour("field.selection",      "@global.selected",        s -> s.textFieldSelection);
         size  ("field.width",          "200", (s, v) -> s.textFieldWidth = v);
         size  ("field.radius",         "4",   (s, v) -> s.textFieldRadius = v);
         size  ("field.border.width",   "1",   (s, v) -> s.textFieldBorderWidth = v);
         size  ("field.padding.x",      "8",   (s, v) -> s.textFieldPaddingX = v);
-        size  ("field.padding.y",      "6",   (s, v) -> s.textFieldPaddingY = v);
+        size  ("field.padding.y",      "5",   (s, v) -> s.textFieldPaddingY = v);
         size  ("field.caret.width",    "2",   (s, v) -> s.textFieldCaretWidth = v);
 
         // ── Label ──────────────────────────────────────────────────────────────────────
@@ -201,7 +207,7 @@ public final class AegisThemeCatalogue {
         // ── Spinner. Its caret, selection, radius, border width and padding are the text
         //    field's, so a spinner and a field line up in a panel.
         colour("spinner.fill",           "@global.surface",  s -> s.spinnerFill);
-        colour("spinner.fill.hover",     "#2B3040",          s -> s.spinnerHover);
+        colour("spinner.fill.hover",     "#1D2021",          s -> s.spinnerHover);
         colour("spinner.border",         "@global.border",   s -> s.spinnerBorder);
         colour("spinner.border.focused", "@global.accent",   s -> s.spinnerBorderFocused);
         colour("spinner.text",           "@global.text",     s -> s.spinnerText);
@@ -211,41 +217,42 @@ public final class AegisThemeCatalogue {
         size  ("spinner.button.width",   "20",  (s, v) -> s.spinnerButtonWidth = v);
 
         // ── Tabs: the bar of a tabbed pane ─────────────────────────────────────────────
-        colour("tabs.fill",          "@global.surface",        s -> s.tabsFill);
+        colour("tabs.bar.fill",      "@global.bar",            s -> s.tabsBarFill);
+        colour("tabs.fill",          "#00000000",        s -> s.tabsFill);
         colour("tabs.fill.hover",    "@global.surface.hover",  s -> s.tabsHover);
-        colour("tabs.fill.selected", "@global.surface.raised", s -> s.tabsSelected);
+        colour("tabs.fill.selected", "@global.panel", s -> s.tabsSelected);
         colour("tabs.text",          "@global.text.dim",       s -> s.tabsText);
         colour("tabs.text.selected", "@global.text",           s -> s.tabsTextSelected);
         colour("tabs.accent",        "@global.accent",         s -> s.tabsAccent);   // the line marking the shown tab
-        colour("tabs.border",        "@global.border",         s -> s.tabsBorder);   // the line under the bar
-        size  ("tabs.padding.x",     "14", (s, v) -> s.tabsPaddingX = v);
+        colour("tabs.border",        "#00000000",         s -> s.tabsBorder);   // the line under the bar
+        size  ("tabs.padding.x",     "12", (s, v) -> s.tabsPaddingX = v);
         size  ("tabs.padding.y",     "6",  (s, v) -> s.tabsPaddingY = v);
-        size  ("tabs.gap",           "2",  (s, v) -> s.tabsGap = v);
-        size  ("tabs.radius",        "4",  (s, v) -> s.tabsRadius = v);
+        size  ("tabs.gap",           "0",  (s, v) -> s.tabsGap = v);
+        size  ("tabs.radius",        "0",  (s, v) -> s.tabsRadius = v);
         size  ("tabs.accent.height", "2",  (s, v) -> s.tabsAccentHeight = v);
 
         // ── Split pane: its divider ────────────────────────────────────────────────────
-        colour("split.line",          "@global.border", s -> s.splitLine);
+        colour("split.line",          "#00000000", s -> s.splitLine);
         colour("split.line.hover",    "@global.accent", s -> s.splitLineHover);   // under the pointer, or dragged
         size  ("split.divider.width", "8", (s, v) -> s.splitSize = v);            // the room the divider takes
         size  ("split.line.width",    "2", (s, v) -> s.splitLineWidth = v);
 
         // ── Tree ───────────────────────────────────────────────────────────────────────
         colour("tree.text",          "@global.text",          s -> s.treeText);
-        colour("tree.text.selected", "#FFFFFF",               s -> s.treeTextSelected);
-        colour("tree.fill.selected", "#5C9EF066",             s -> s.treeSelected);
-        colour("tree.fill.hover",    "#454F6399",             s -> s.treeHover);
+        colour("tree.text.selected", "@global.text",               s -> s.treeTextSelected);
+        colour("tree.fill.selected", "@global.selected",             s -> s.treeSelected);
+        colour("tree.fill.hover",    "#383C3E80",             s -> s.treeHover);
         colour("tree.arrow",         "@global.text.dim",      s -> s.treeArrow);
         size  ("tree.indent",        "16", (s, v) -> s.treeIndent = v);   // each level; also the arrow's room
         size  ("tree.padding.x",     "4",  (s, v) -> s.treePaddingX = v);
         size  ("tree.padding.y",     "3",  (s, v) -> s.treePaddingY = v);
 
         // ── Overlay: popups, lists, menus and dialogs stand on it. Global values only. ────
-        colour("overlay.fill",          "#2B3040",        s -> s.overlayFill);
+        colour("overlay.fill",          "@global.panel",        s -> s.overlayFill);
         colour("overlay.border",        "@global.border", s -> s.overlayBorder);
         colour("overlay.shadow",        "#00000059",      s -> s.overlayShadow);
         colour("overlay.scrim",         "#00000073",      s -> s.overlayScrim);   // over what is below a dialog
-        size  ("overlay.radius",        "6", (s, v) -> s.overlayRadius = v);
+        size  ("overlay.radius",        "4", (s, v) -> s.overlayRadius = v);
         size  ("overlay.shadow.offset", "4", (s, v) -> s.overlayShadowOffset = v);
 
         // ── Combo box, and its list ───────────────────────────────────────────────────
@@ -255,9 +262,9 @@ public final class AegisThemeCatalogue {
         colour("combo.text",               "@global.text",           s -> s.comboText);
         colour("combo.arrow",              "@global.text.dim",       s -> s.comboArrow);
         colour("combo.item.fill.selected", "@global.accent",         s -> s.comboHighlight);       // the item the open list points at
-        colour("combo.item.text.selected", "#FFFFFF",                s -> s.comboHighlightText);
+        colour("combo.item.text.selected", "@global.accent.text",                s -> s.comboHighlightText);
         size  ("combo.padding.x",          "10", (s, v) -> s.comboPaddingX = v);
-        size  ("combo.padding.y",          "6",  (s, v) -> s.comboPaddingY = v);
+        size  ("combo.padding.y",          "5",  (s, v) -> s.comboPaddingY = v);
         size  ("combo.radius",             "4",  (s, v) -> s.comboRadius = v);
         size  ("combo.arrow.width",        "20", (s, v) -> s.comboArrowWidth = v);
 
@@ -265,7 +272,7 @@ public final class AegisThemeCatalogue {
         colour("menu.text",             "@global.text",          s -> s.menuText);
         colour("menu.shortcut.text",    "@global.text.dim",      s -> s.menuTextDim);         // shortcuts, submenu arrows
         colour("menu.fill.selected",    "@global.accent",        s -> s.menuHighlight);       // the item pointed at, the open title
-        colour("menu.text.selected",    "#FFFFFF",               s -> s.menuHighlightText);
+        colour("menu.text.selected",    "@global.accent.text",               s -> s.menuHighlightText);
         colour("menu.title.fill.hover", "@global.surface.hover", s -> s.menuTitleHover);
         size  ("menu.padding.x",        "10", (s, v) -> s.menuPaddingX = v);
         size  ("menu.padding.y",        "4",  (s, v) -> s.menuPaddingY = v);
@@ -275,12 +282,12 @@ public final class AegisThemeCatalogue {
         // ── Dialog: its title bar, and the outline of its default button ───────────────
         colour("dialog.title.text",       "@global.text",   s -> s.dialogTitle);
         colour("dialog.line",             "@global.border", s -> s.dialogLine);         // under the title bar
-        colour("dialog.close.fill.hover", "#C04040",        s -> s.dialogCloseHover);
+        colour("dialog.close.fill.hover", "#B03A3A",        s -> s.dialogCloseHover);
         colour("dialog.default.border",   "@global.accent", s -> s.dialogDefault);      // the default button's outline
         size  ("dialog.title.padding.y",  "6", (s, v) -> s.dialogTitlePaddingY = v);
 
         // ── Tooltip. Global values only: it belongs to no panel. ─────────────────────────
-        colour("tooltip.fill",      "#1A1C26",        s -> s.tooltipFill);
+        colour("tooltip.fill",      "@global.background",        s -> s.tooltipFill);
         colour("tooltip.border",    "@global.border", s -> s.tooltipBorder);
         colour("tooltip.text",      "@global.text",   s -> s.tooltipText);
         size  ("tooltip.padding.x", "6",   (s, v) -> s.tooltipPaddingX = v);
@@ -290,22 +297,22 @@ public final class AegisThemeCatalogue {
 
         // ── Scroll bar, on any scrolling panel. Global values only for now: panels are
         //    not dressed by rules, so inspector.scrollbar.thumb reaches nothing yet.
-        colour("scrollbar.thumb",       "@global.border",   s -> s.scrollbarThumb);
+        colour("scrollbar.thumb",       "#55595D",   s -> s.scrollbarThumb);
         colour("scrollbar.thumb.hover", "@global.text.dim", s -> s.scrollbarThumbHover);   // under the pointer, or dragged
         size  ("scrollbar.width", "4", (s, v) -> s.scrollbarWidth = v);
 
         // ── Toggle button — step 4b. Its text colour also draws its icon.
-        colour("toggle.fill",                "@global.surface",        s -> s.toggleFill);
+        colour("toggle.fill",                "#00000000",        s -> s.toggleFill);
         colour("toggle.fill.hover",          "@global.surface.hover",  s -> s.toggleHover);
-        colour("toggle.fill.selected",       "@global.surface.raised", s -> s.toggleSelected);
-        colour("toggle.fill.selected.hover", "@global.surface.hover",  s -> s.toggleSelectedHover);
+        colour("toggle.fill.selected",       "@global.accent", s -> s.toggleSelected);
+        colour("toggle.fill.selected.hover", "@global.accent",  s -> s.toggleSelectedHover);
         colour("toggle.border",              "#00000000",              s -> s.toggleBorder);
-        colour("toggle.text",                "@global.text.dim",       s -> s.toggleText);
-        colour("toggle.text.selected",       "@global.text",           s -> s.toggleTextSelected);
+        colour("toggle.text",                "@global.text",       s -> s.toggleText);
+        colour("toggle.text.selected",       "@global.accent.text",           s -> s.toggleTextSelected);
         size  ("toggle.radius",       "4", (s, v) -> s.toggleRadius = v);
         size  ("toggle.border.width", "1", (s, v) -> s.toggleBorderWidth = v);
         size  ("toggle.padding.x",    "8", (s, v) -> s.togglePaddingX = v);
-        size  ("toggle.padding.y",    "4", (s, v) -> s.togglePaddingY = v);
+        size  ("toggle.padding.y",    "5", (s, v) -> s.togglePaddingY = v);
 
         // ── Icons, and widgets that cannot be used — step 4b. Global values only.
         size  ("icon.gap",         "6",   (s, v) -> s.buttonIconGap = v);     // between an icon and its text
@@ -314,10 +321,11 @@ public final class AegisThemeCatalogue {
         // ── Window and panels: what the screen and each registered panel draw behind
         //    their widgets — step 4a. Global values only, as the scroll bar's.
         colour("window.fill",  "@global.background", s -> s.windowFill);
-        colour("panel.fill",   "#2B303C",            s -> s.panelFill);
-        colour("panel.border", "#3A4150",            s -> s.panelBorder);
+        colour("bar.fill",     "@global.bar",        s -> s.barFill);         // the menu, tool and status bars
+        colour("panel.fill",   "@global.panel",            s -> s.panelFill);
+        colour("panel.border", "@global.border",            s -> s.panelBorder);
         size  ("panel.radius",       "4", (s, v) -> s.panelRadius = v);
-        size  ("panel.border.width", "1", (s, v) -> s.panelBorderWidth = v);
+        size  ("panel.border.width", "0", (s, v) -> s.panelBorderWidth = v);
 
         // ── Surface: an area code draws into, such as the viewport's scene — step 4a.
         colour("surface.fill",           "@global.background", s -> s.surfaceFill);    // shown while it has nothing to show

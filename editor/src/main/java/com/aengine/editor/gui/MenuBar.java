@@ -14,7 +14,7 @@ final class MenuBar {
     final int menuView, menuTheme, menuLayout;
 
     MenuBar(AegisScreens screens, AegisWidgets ae, AegisLayout layout) {
-        int panel = screens.rowPanel("menu");
+        int panel = screens.barPanel("menu");
         layout.setPadding(panel, 2.0f);
         layout.setAlignY(panel, AegisLayout.Align.STRETCH);
         screens.setPanelTitle("menu", "Menu");   // shown only if a layout puts it in tabs
