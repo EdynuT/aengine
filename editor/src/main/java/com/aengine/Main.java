@@ -30,6 +30,7 @@ import com.aengine.editor.MoveEntityEdit;
 import com.aengine.editor.Restart;
 import com.aengine.editor.UndoHistory;
 import com.aengine.editor.UndoableEdit;
+import com.aengine.editor.ParentEdit;
 import com.aengine.editor.SceneSerializer;
 import com.aengine.editor.SceneSnapshot;
 import com.aengine.editor.gui.ShellFiles;
@@ -698,8 +699,9 @@ public class Main extends Engine implements EditorActions.Commands {
     @Override public boolean canRedo()      { return history.canRedo(); }
     @Override public boolean hasSelection() { return EditorState.hasSelection(); }
     @Override public void clearSelection()  { endDrag(); EditorState.deselect(); }
-    @Override public void createCube()      { create(true); }
-    @Override public void createQuad()      { create(false); }
+    @Override public void createCube()      { create(Kind.CUBE); }
+    @Override public void createQuad()      { create(Kind.QUAD); }
+    @Override public void createEmpty()     { create(Kind.EMPTY); }
     @Override public boolean is3D()         { return RenderMode.active() == RenderMode.MODE_3D; }
     @Override public boolean isPlaying()    { return currentState == EngineState.PLAY; }
     @Override public boolean isPaused()     { return isPlaying() && playPaused; }
@@ -717,38 +719,89 @@ public class Main extends Engine implements EditorActions.Commands {
         return SceneSerializer.save(registry, scenePath, "Edited Scene");
     }
 
+    /** What {@link #create} makes. */
+    private enum Kind { CUBE, QUAD, EMPTY }
+
     /**
-     * Creates an entity and selects it. In 3D a cube is put on the
+     * Creates an entity and selects it. In 3D it is put on the
      * ground, {@link #CREATE_DISTANCE} ahead of where the camera looks, snapped to whole units
-     * so it lines up with the grid; in 2D a quad is put where the camera is.
-     *
-     * @param cube whether it is a cube, in 3D only, and not a quad
+     * so that entities line up; in 2D, where the camera is.
      */
-    private void create(boolean cube) {
+    private void create(Kind kind) {
         Camera camera = getActiveCamera();
         if (camera == null) return;
         Vector3f eye = camera.getPosition();
+        float x = eye.x, y = eye.y, z = 0;
+        if (RenderMode.active() == RenderMode.MODE_3D) {
+            double yaw = Math.toRadians(camera.getYaw());
+            x = Math.round(eye.x + (float) Math.cos(yaw) * CREATE_DISTANCE);
+            z = Math.round(eye.z + (float) Math.sin(yaw) * CREATE_DISTANCE);
+            // The ground's top is at its Y; a 1-unit entity's centre sits half a unit above.
+            y = GROUND_POSITION.y + 0.5f;
+        }
         int created;
         synchronized (physicsThread.getSyncLock()) {
-            if (RenderMode.active() == RenderMode.MODE_3D) {
-                double yaw = Math.toRadians(camera.getYaw());
-                float x = Math.round(eye.x + (float) Math.cos(yaw) * CREATE_DISTANCE);
-                float z = Math.round(eye.z + (float) Math.sin(yaw) * CREATE_DISTANCE);
-                // The ground's top is at its Y; a 1-unit entity's centre sits half a unit above.
-                float y = GROUND_POSITION.y + 0.5f;
-                if (cube) {
-                    created = EntityFactory.createCube(registry, x, y, z);
-                } else {
-                    created = EntityFactory.createQuad(registry, x, y);
-                    registry.getComponent(created, TransformComponent.class).position.z = z;
-                }
-            } else {
-                created = EntityFactory.createQuad(registry, eye.x, eye.y);
-            }
+            created = switch (kind) {
+                case CUBE  -> EntityFactory.createCube(registry, x, y, z);
+                case QUAD  -> EntityFactory.createQuad(registry, x, y);
+                case EMPTY -> EntityFactory.createEmpty(registry, x, y, z);
+            };
+            registry.getComponent(created, TransformComponent.class).position.z = z;
         }
+        selectNew(created);
+    }
+
+    private void selectNew(int created) {
+        endDrag();
         EditorState.select(created);
-        record(EntityLifeEdit.created(registry, created));
-        Logger.info(Logger.System.CORE, "Created %s", registry.getComponent(created, NameComponent.class).name);
+        EntityLifeEdit edit = EntityLifeEdit.created(registry, created);
+        record(edit);
+        Logger.info(Logger.System.CORE, "%s", edit.name());
+    }
+
+    /** Creates an empty entity inside the selected one, where that one is, and selects it. */
+    @Override
+    public void createChild() {
+        int parent = EditorState.getSelectedEntity(), created;
+        synchronized (physicsThread.getSyncLock()) {
+            created = EntityFactory.createEmpty(registry, 0, 0, 0);
+            if (!EntityTree.put(registry, created, parent)) {
+                registry.destroyEntity(created);
+                Logger.warn(Logger.System.CORE, "Entities nest %d deep at most", EntityTree.DEEPEST);
+                return;
+            }
+            TransformComponent t = registry.getComponent(created, TransformComponent.class);
+            t.position.zero();
+            t.rotation.zero();
+            t.scale.set(1);
+        }
+        selectNew(created);
+    }
+
+    /** Copies the selected entity and what is inside it, and selects the copy. */
+    @Override
+    public void duplicate() {
+        int copy;
+        synchronized (physicsThread.getSyncLock()) {
+            copy = EntityFactory.duplicate(registry, EditorState.getSelectedEntity());
+        }
+        selectNew(copy);
+    }
+
+    /** Takes the selected entity out of the one it is in, to beside it; it stays where it stands. */
+    @Override
+    public void takeOut() {
+        endDrag();
+        int selected = EditorState.getSelectedEntity();
+        ParentEdit edit;
+        synchronized (physicsThread.getSyncLock()) {
+            edit = ParentEdit.put(registry, selected, EntityTree.parentOf(registry, EntityTree.parentOf(registry, selected)));
+        }
+        if (edit != null) record(edit);
+    }
+
+    @Override public boolean isSelectionInside() {
+        return EditorState.hasSelection() && EntityTree.parentOf(registry, EditorState.getSelectedEntity()) != EntityTree.NONE;
     }
 
     /** Deletes the selected entity; undo puts it back. */

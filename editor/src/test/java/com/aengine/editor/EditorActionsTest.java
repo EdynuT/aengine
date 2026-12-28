@@ -42,11 +42,23 @@ class EditorActionsTest {
 
     @Test
     void nothingChangesTheSceneWhilePlaying() {
-        editor.undoable = editor.redoable = editor.selected = true;
-        String[] changing = { "scene.save", "edit.undo", "edit.redo", "edit.delete", "create.cube", "create.quad" };
+        editor.undoable = editor.redoable = editor.selected = editor.inside = true;
+        String[] changing = { "scene.save", "edit.undo", "edit.redo", "edit.delete", "edit.duplicate", "edit.takeOut",
+            "create.cube", "create.quad", "create.empty", "create.child" };
         for (String name : changing) assertTrue(actions.find(name).isEnabled(), name + " while editing");
         editor.playing = true;
         for (String name : changing) assertFalse(actions.find(name).isEnabled(), name + " while playing");
+    }
+
+    @Test
+    void whatIsDoneToTheSelectionNeedsOne() {
+        for (String name : new String[] { "edit.delete", "edit.duplicate", "edit.takeOut", "create.child" }) {
+            assertFalse(actions.find(name).isEnabled(), name);
+        }
+        editor.selected = true;
+        assertFalse(actions.find("edit.takeOut").isEnabled(), "it is inside nothing");
+        press(Keys.D, Keys.MOD_CONTROL);
+        assertEquals(List.of("duplicate"), editor.done);
     }
 
     @Test

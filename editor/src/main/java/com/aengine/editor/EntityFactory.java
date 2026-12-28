@@ -1,10 +1,18 @@
 package com.aengine.editor;
 
+import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
+import com.aengine.ecs.components.UnknownComponents;
+import com.aengine.ecs.serialization.ComponentRegistry;
+import com.aengine.utils.Logger;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
@@ -79,5 +87,69 @@ public final class EntityFactory {
 
         registry.addComponent(id, new NameComponent("Cube #" + id));
         return id;
+    }
+
+    // =========================================================================
+    // Empty, and copied
+    // =========================================================================
+
+    /** An entity with a transform and a name and nothing else: to hold others, or to add to. */
+    public static int createEmpty(Registry registry, float x, float y, float z) {
+        int id = registry.createEntity();
+        registry.addComponent(id, new TransformComponent(new Vector3f(x, y, z)));
+        registry.addComponent(id, new NameComponent("Entity #" + id));
+        return id;
+    }
+
+    /**
+     * Copies an entity and all that is inside it, in the same place, beside it. The copy is
+     * written and read as a scene file is, so the two share no texture handle, sound or script
+     * state; a component the registry does not know is not copied.
+     *
+     * @return the copy
+     */
+    public static int duplicate(Registry registry, int entity) {
+        int parent = EntityTree.parentOf(registry, entity);
+        NameComponent original = registry.getComponent(entity, NameComponent.class);
+        String name = original == null ? null : nextName(registry, original.name, parent);
+        int copy = copy(registry, entity, parent);
+        if (name != null) registry.getComponent(copy, NameComponent.class).name = name;
+        return copy;
+    }
+
+    private static int copy(Registry registry, int entity, int parent) {
+        Registry.FastEntityView inside = new Registry.FastEntityView();
+        EntityTree.childrenOf(registry, entity, inside);
+        int copy = registry.createEntity();
+        EntityTree.put(registry, copy, parent);   // before it has a transform, so that is copied as it is
+        ComponentRegistry.engine().read(registry, copy, ComponentRegistry.engine().write(registry, entity),
+            problem -> Logger.warn(Logger.System.CORE, "Copying entity %d: %s", entity, problem));
+        UnknownComponents unknown = registry.getComponent(entity, UnknownComponents.class);
+        if (unknown != null && unknown.entry.size() > 0) {
+            UnknownComponents copied = registry.getComponent(copy, UnknownComponents.class);
+            if (copied == null) registry.addComponent(copy, copied = new UnknownComponents());
+            for (var e : unknown.entry.entrySet()) copied.entry.add(e.getKey(), e.getValue().deepCopy());
+        }
+        for (int i = 0; i < inside.size(); i++) copy(registry, inside.get(i), copy);
+        return copy;
+    }
+
+    private static final Pattern NUMBERED = Pattern.compile("(.*) \\((\\d{1,8})\\)");
+
+    /** "Wheel" gives "Wheel (2)", and that "Wheel (3)": the first that nothing beside it is called. */
+    private static String nextName(Registry registry, String name, int parent) {
+        Matcher numbered = NUMBERED.matcher(name);
+        String base = numbered.matches() ? numbered.group(1) : name;
+        int number = numbered.matches() ? Integer.parseInt(numbered.group(2)) : 1;
+        Set<String> taken = new HashSet<>();
+        Registry.FastEntityView all = new Registry.FastEntityView();
+        registry.entities(all);
+        for (int i = 0; i < all.size(); i++) {
+            NameComponent n = registry.getComponent(all.get(i), NameComponent.class);
+            if (n != null && EntityTree.parentOf(registry, all.get(i)) == parent) taken.add(n.name);
+        }
+        String next;
+        do next = base + " (" + ++number + ")"; while (taken.contains(next));
+        return next;
     }
 }

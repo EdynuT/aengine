@@ -34,6 +34,12 @@ public final class EditorActions {
         boolean canRedo();
         /** Takes the selected entity out of the scene. */
         void delete();
+        /** Copies the selected entity, with what is inside it, beside it. */
+        void duplicate();
+        /** Takes the selected entity out of the one it is inside. */
+        void takeOut();
+        /** @return whether an entity is selected and is inside another */
+        boolean isSelectionInside();
         /** Leaves nothing selected. */
         void clearSelection();
         /** @return whether an entity is selected */
@@ -43,6 +49,10 @@ public final class EditorActions {
         void createCube();
         /** Puts a quad in front of the camera. */
         void createQuad();
+        /** Puts an entity with nothing but a place and a name in front of the camera. */
+        void createEmpty();
+        /** The same, inside the selected entity. */
+        void createChild();
         /** @return whether the scene is a 3D one */
         boolean is3D();
 
@@ -120,6 +130,10 @@ public final class EditorActions {
                .enabledWhen(() -> !commands.isPlaying() && commands.canRedo()).yieldsToTyping();
         actions.add("edit.delete", "Delete", null, "Delete", commands::delete)
                .enabledWhen(() -> !commands.isPlaying() && commands.hasSelection()).yieldsToTyping();
+        actions.add("edit.duplicate", "Duplicate", null, "Ctrl+D", commands::duplicate)
+               .enabledWhen(() -> !commands.isPlaying() && commands.hasSelection()).yieldsToTyping();
+        actions.add("edit.takeOut", "Take out of its parent", null, null, commands::takeOut)
+               .enabledWhen(() -> !commands.isPlaying() && commands.isSelectionInside());
         actions.add("edit.clearSelection", "Clear the selection", null, "Escape", commands::clearSelection)
                .enabledWhen(() -> commands.hasSelection() && screen.isSceneFocused()).yieldsToTyping();
 
@@ -129,6 +143,10 @@ public final class EditorActions {
                .enabledWhen(() -> !commands.isPlaying() && commands.is3D());
         actions.add("create.quad", "Quad", "quad", null, commands::createQuad)
                .enabledWhen(() -> !commands.isPlaying());
+        actions.add("create.empty", "Empty entity", null, null, commands::createEmpty)
+               .enabledWhen(() -> !commands.isPlaying());
+        actions.add("create.child", "Empty entity inside the selected one", null, null, commands::createChild)
+               .enabledWhen(() -> !commands.isPlaying() && commands.hasSelection());
 
         // Play, asked for while the scene plays, stops it, as in Unity.
         actions.add("play.toggle", "Play", "play", "F5", () -> {
