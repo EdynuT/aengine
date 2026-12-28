@@ -228,7 +228,6 @@ class EntityTreeTest {
         assertEquals(0, order.size());
         int[] e = new int[7];
         for (int i = 0; i < e.length; i++) e[i] = entity(0, 0, 0);
-        registry.addComponent(e[0], new com.aengine.ecs.components.CameraComponent(60, 8, 6, 0.1f, 100, true));
         EntityTree.put(registry, e[1], e[5]);
         EntityTree.put(registry, e[3], e[5]);
         EntityTree.put(registry, e[6], e[1]);
@@ -236,7 +235,7 @@ class EntityTreeTest {
         order.update(registry);
         StringBuilder read = new StringBuilder();
         for (int i = 0; i < order.size(); i++) read.append(order.get(i)).append('/').append(order.depth(i)).append(' ');
-        assertEquals("2/0 4/0 5/0 1/1 6/2 3/1 ", read.toString(), "the camera is not the scene's, and what is in it is at the top");
+        assertEquals("0/0 4/1 2/0 5/0 1/1 6/2 3/1 ", read.toString());
 
         for (int i = 0; i < 500; i++) entity(0, 0, 0);
         for (int i = 0; i < 5_000; i++) order.update(registry);

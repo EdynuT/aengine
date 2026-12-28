@@ -1,6 +1,5 @@
 package com.aengine.ecs;
 
-import com.aengine.ecs.components.CameraComponent;
 import java.util.Arrays;
 
 /**
@@ -8,8 +7,7 @@ import java.util.Arrays;
  * order the Hierarchy lists them in and a scene file holds them in, so what is drawn in it is
  * drawn the same after the file is read again.
  *
- * <p>The editor's camera is not one of them. Asking again allocates nothing, unless there are
- * more entities than there ever were.</p>
+ * <p>Asking again allocates nothing, unless there are more entities than there ever were.</p>
  */
 public final class EntityOrder {
 
@@ -42,9 +40,7 @@ public final class EntityOrder {
         int top = EntityTree.NONE;
         for (int i = all.size() - 1; i >= 0; i--) {
             int e = all.get(i);
-            if (registry.hasComponent(e, CameraComponent.class)) continue;
             int parent = EntityTree.parentOf(registry, e);
-            if (parent != EntityTree.NONE && registry.hasComponent(parent, CameraComponent.class)) parent = EntityTree.NONE;
             up[e] = parent;
             if (parent == EntityTree.NONE) {
                 next[e] = top;

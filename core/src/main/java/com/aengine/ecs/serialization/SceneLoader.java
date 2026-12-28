@@ -200,7 +200,7 @@ public class SceneLoader {
     /** Names an entity whose file does not: scenes were saved without names once. */
     private static void name(Registry registry, int entity, String missingPrefab) {
         if (!registry.hasComponent(entity, NameComponent.class)) {
-            registry.addComponent(entity, new NameComponent(missingPrefab != null ? missingPrefab : "Entity #" + entity));
+            registry.addComponent(entity, new NameComponent(missingPrefab != null ? missingPrefab : "Entity #" + (entity + 1)));
         }
     }
 }

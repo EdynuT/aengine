@@ -639,7 +639,7 @@ API anyway.
 ### What the split exposed
 
 Splitting the modules immediately surfaced a dependency that had been invisible in the
-single-module build: `RenderSystem` and `CameraSystem` — engine ECS code — imported
+single-module build: `RenderSystem` and `CameraSystem`, as they were then — engine ECS code — imported
 `com.aengine.Main` to read `Main.getActiveRenderMode()`. The engine core depended on the
 application host.
 

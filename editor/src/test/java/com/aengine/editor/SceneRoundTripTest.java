@@ -1,11 +1,12 @@
 package com.aengine.editor;
 
+import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.ColliderComponent;
-import com.aengine.ecs.components.RigidbodyComponent;
 import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.NameComponent;
+import com.aengine.ecs.components.RigidbodyComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.ecs.serialization.SceneLoader;
@@ -68,7 +69,7 @@ class SceneRoundTripTest {
         assertEquals(0.2f, mesh.color.y);
         assertEquals(-2.0f, registry.getComponent(back, TransformComponent.class).position.z);
         assertFalse(registry.hasComponent(back, SpriteComponent.class), "a cube is not a sprite");
-        assertEquals("Cube #" + cube, registry.getComponent(back, NameComponent.class).name, "its name comes back with it");
+        assertEquals("Cube #" + (cube + 1), registry.getComponent(back, NameComponent.class).name, "its name comes back with it");
     }
 
     @Test
@@ -84,12 +85,22 @@ class SceneRoundTripTest {
     }
 
     @Test
-    void theEditorsCameraIsNotWritten() {
+    void aCameraIsSavedAndReadBack() {
         Registry registry = new Registry();
-        int camera = registry.createEntity();
+        int car = registry.createEntity(), camera = registry.createEntity();
+        registry.addComponent(car, new NameComponent("Car"));
+        registry.addComponent(camera, new NameComponent("Eye"));
+        registry.addComponent(car, new TransformComponent());
         registry.addComponent(camera, new TransformComponent());
-        registry.addComponent(camera, new CameraComponent(60, 800, 600, 0.1f, 100, true));
-        assertEquals(0, SceneSerializer.serializeScene(registry, "s").getAsJsonArray("entities").size());
+        CameraComponent held = new CameraComponent();
+        held.fov = 75;
+        registry.addComponent(camera, held);
+        EntityTree.put(registry, camera, car);
+        String text = SceneSerializer.serializeScene(registry, "s").toString();
+        Registry other = new Registry();
+        SceneLoader.load(other, JsonParser.parseString(text).getAsJsonObject());
+        assertEquals(75, other.getComponent(CameraComponent.inUse(other), CameraComponent.class).fov);
+        assertEquals(text, SceneSerializer.serializeScene(other, "s").toString());
     }
 
     /** A plugin that is not installed, a field of a later version: the file keeps them. */
@@ -168,7 +179,7 @@ class SceneRoundTripTest {
         JsonObject expected = JsonParser.parseString(saved).getAsJsonObject();
         for (int i = 0; i < 2; i++) {
             JsonObject name = new JsonObject();
-            name.addProperty("name", "Entity #" + i);
+            name.addProperty("name", "Entity #" + (i + 1));
             expected.getAsJsonArray("entities").get(i).getAsJsonObject().getAsJsonObject("components").add("NameComponent", name);
         }
         assertEquals(expected, JsonParser.parseString(again));

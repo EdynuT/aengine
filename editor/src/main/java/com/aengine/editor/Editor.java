@@ -10,7 +10,6 @@ import com.aengine.core.Input;
 import com.aengine.core.RenderMode;
 import com.aengine.ecs.EntityOrder;
 import com.aengine.ecs.EntityTree;
-import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.components.SpriteComponent;
@@ -18,7 +17,6 @@ import com.aengine.ecs.components.TransformComponent;
 import com.aengine.ecs.serialization.ComponentField;
 import com.aengine.ecs.serialization.ComponentRegistry;
 import com.aengine.ecs.systems.AudioSystem;
-import com.aengine.ecs.systems.CameraSystem;
 import com.aengine.ecs.systems.PhysicsSystem;
 import com.aengine.ecs.systems.ScriptSystem;
 import com.aengine.editor.gui.EditorShell;
@@ -41,11 +39,9 @@ public final class Editor extends Engine implements EditorCommands.Host {
 
     private PlayMode playMode;
 
-    // --- Editor Camera State ---
-    private float editorFov = 45.0f;
-    private CameraSystem cameraSystem;
-    private int cameraEntity;
-    
+    /** What the scene is seen through while it is edited. */
+    private EditorCamera view;
+
     // The editor's interface, drawn by Aegis (Phase 4): panels, menus, the viewport.
     private EditorShell shell;
 
@@ -65,8 +61,6 @@ public final class Editor extends Engine implements EditorCommands.Host {
     private UndoHistory history;
     private SceneFile scene;
     private EditorCommands commands;
-    private int lastWindowWidth = -1;
-    private int lastWindowHeight = -1;
 
     // Allocation-free temporary structural containers for 3D physical environment alignment
     private static final Vector3f GROUND_POSITION = new Vector3f(0.0f, EditorCommands.GROUND_Y, 0.0f); 
@@ -96,9 +90,8 @@ public final class Editor extends Engine implements EditorCommands.Host {
         setClearColor(0.30f, 0.30f, 0.30f, 1.0f);
         
         audioSystem = new AudioSystem();
-        cameraSystem = new CameraSystem();
-        cameraEntity = registry.createEntity();
-        
+        view = new EditorCamera();
+
         // Construct PhysicsSystem, wrap it in a dedicated background thread, and start it.
         PhysicsSystem physicsSystem = new PhysicsSystem();
         physicsThread = new PhysicsThread(registry, physicsSystem);
@@ -118,20 +111,6 @@ public final class Editor extends Engine implements EditorCommands.Host {
 
         scriptSystem = new ScriptSystem();
         
-        // If is 3D, the camera recedes 5 meters. If is 2D, it stays at Z=0 along with the sprites.
-        float cameraZ = (RenderMode.active() == RenderMode.MODE_3D) ? 5.0f : 0.0f;
-        registry.addComponent(cameraEntity, new TransformComponent(new Vector3f(0.0f, 0.0f, cameraZ)));
-
-        if (RenderMode.active() == RenderMode.MODE_3D) {
-            Logger.info(Logger.System.RENDERER, "Enforcing Core 3D Perspective execution pipeline.");
-            // Use the editorFov variable instead of the hardcoded value
-            registry.addComponent(cameraEntity, new CameraComponent(editorFov, getWindow().getWidth(), getWindow().getHeight(), 0.1f, 1000.0f, true));
-        } else {
-            Logger.info(Logger.System.RENDERER, "Enforcing Core 2D Orthographic execution pipeline. Z-Axis dropped.");
-            
-            // False enforces 2D Orthographic projection matrix calculation, dropping spatial depth distortions
-            registry.addComponent(cameraEntity, new CameraComponent(0.0f, getWindow().getWidth(), getWindow().getHeight(), -1.0f, 100.0f, false));
-        }
         scene.open();
     }
 
@@ -149,48 +128,13 @@ public final class Editor extends Engine implements EditorCommands.Host {
     protected void onUpdate(float deltaTime) {
         FPSTracker.update(deltaTime);    // Optional: Enable FPS tracking for the editor stats panel. Comment it but DO NOT REMOVE
         // The viewport's size, as the interface last solved it: the scene renders at it.
-        int currentW = (int) shell.viewportWidth();
-        int currentH = (int) shell.viewportHeight();
-        
-        boolean boundsChanged = (currentW > 0 && currentH > 0 && (currentW != lastWindowWidth || currentH != lastWindowHeight));
-        boolean fovChanged = false;
+        view.resize((int) shell.viewportWidth(), (int) shell.viewportHeight());
 
         // The wheel over the viewport changes the field of view — or, while an entity is held,
         // how far from the camera it is held.
-        if (RenderMode.active() == RenderMode.MODE_3D) {
-            float scroll = shell.viewportWheel();
-            if (scroll != 0.0f && picking.isDragging()) {
-                picking.wheel(scroll);
-            } else if (scroll != 0.0f) {
-                // Roll up (positive) decreases FOV (Zoom In). Roll down (negative) increases FOV (Zoom Out).
-                // The scroll sensitivity is 10% of the current FOV, ensuring a minimum step of 0.5 degrees
-                // to prevent the zoom from getting mathematically stuck when approaching 1.0f.
-                float zoomSensitivity = Math.max(editorFov * 0.1f, 0.5f);
-                editorFov -= scroll * zoomSensitivity;
-                
-                // Strict mathematical clamping between 1.0f and 120.0f
-                if (editorFov < 1.0f) editorFov = 1.0f;
-                if (editorFov > 120.0f) editorFov = 120.0f;
-                
-                fovChanged = true;
-            }
-        }
-
-        // If the window size changed OR the user used the scroll, rebuild the matrix
-        if (boundsChanged || fovChanged) {
-            if (boundsChanged) {
-                lastWindowWidth = currentW;
-                lastWindowHeight = currentH;
-            }
-
-            synchronized (physicsThread.getSyncLock()) {
-                if (RenderMode.active() == RenderMode.MODE_3D) {
-                    registry.addComponent(cameraEntity, new CameraComponent(editorFov, currentW, currentH, 0.1f, 1000.0f, true));
-                } else {
-                    registry.addComponent(cameraEntity, new CameraComponent(0.0f, currentW, currentH, -1.0f, 100.0f, false));
-                }
-            }
-        }
+        float scroll = shell.viewportWheel();
+        if (scroll != 0.0f && picking.isDragging()) picking.wheel(scroll);
+        else                                        view.wheel(scroll);
 
         // Cap deltaTime before any system update to prevent spiral-of-death if the main
         // thread falls behind (e.g., during asset loading or OS scheduling spikes).
@@ -200,14 +144,15 @@ public final class Editor extends Engine implements EditorCommands.Host {
         synchronized (physicsThread.getSyncLock()) {
             
             if (playMode.isPlaying() && !playMode.isPaused()) {
+                audioSystem.setListener(view.camera().getPosition());
                 audioSystem.update(registry, deltaTime);
                 scriptSystem.update(registry, deltaTime);
             }
-            // Camera operates in both modes, taking the keys only while the viewport has focus:
-            // Space typed into a field must not also raise it.
-            cameraSystem.setInputEnabled(shell.viewportFocused());
-            cameraSystem.update(registry, deltaTime);
         }
+
+        // The camera moves in Play too, taking the keys only while the viewport has focus:
+        // Space typed into a field must not also raise it.
+        view.update(deltaTime, shell.viewportFocused());
 
         Input.update();
     }
@@ -217,21 +162,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
         // Acquire the physics sync lock for the duration of this render pass.
         synchronized (physicsThread.getSyncLock()) {
 
-            var cameraPool = registry.getPool(CameraComponent.class);
-            Camera activeCamera = null;
-
-            if (cameraPool != null) {
-                CameraComponent[] cameras = cameraPool.getRawComponents();
-                int totalCameras = cameraPool.size();
-                for (int i = 0; i < totalCameras; i++) {
-                    if (cameras[i] != null && cameras[i].primary) {
-                        activeCamera = cameras[i].camera;
-                        break;
-                    }
-                }
-            }
-
-            if (activeCamera == null) return;
+            Camera activeCamera = view.camera();
 
             // In 2D the last sprite drawn is on top; in 3D the nearest is.
             if (RenderMode.active() == RenderMode.MODE_3D) Renderer3D.beginScene(activeCamera);
@@ -374,18 +305,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
     // Helpers
     // =========================================================================
 
-    @Override
-    public Camera camera() {
-        var cameraPool = registry.getPool(CameraComponent.class);
-        if (cameraPool == null) return null;
-        CameraComponent[] cameras = cameraPool.getRawComponents();
-        int total = cameraPool.size();
-        for (int i = 0; i < total; i++) {
-            if (cameras[i] != null && cameras[i].primary) return cameras[i].camera;
-        }
-        return null;
-    }
-
+    @Override public Camera camera() { return view.camera(); }
     @Override public void askToQuit() { shell.askToQuit(); }
     @Override public void renameEntity(int entity) { shell.renameEntity(entity); }
 

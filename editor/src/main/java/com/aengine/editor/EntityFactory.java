@@ -1,19 +1,25 @@
 package com.aengine.editor;
 
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
+import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.NameComponent;
+import com.aengine.ecs.components.Projection;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.ecs.components.UnknownComponents;
 import com.aengine.ecs.serialization.ComponentRegistry;
+import com.aengine.graphics.Camera;
+
 import java.util.HashSet;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import org.joml.Vector3f;
-import org.joml.Vector4f;
 
 /**
  * Convenience factory for runtime entity creation inside the editor.
@@ -39,7 +45,7 @@ public final class EntityFactory {
 
     /**
      * Creates a coloured 1×1 quad at {@code (x, y, 0)} — intended for 2D mode.
-     * It gets a transform, a sprite and the name ({@link NameComponent}) {@code "Quad #<id>"}.
+     * It gets a transform, a sprite and the name ({@link NameComponent}) {@code "Quad #<id + 1>"}.
      *
      * @param registry the world to create it in
      * @param x        world X
@@ -56,7 +62,7 @@ public final class EntityFactory {
         SpriteComponent s = new SpriteComponent(new Vector4f(COLOR_QUAD));
         registry.addComponent(id, s);
 
-        registry.addComponent(id, new NameComponent("Quad #" + id));
+        registry.addComponent(id, new NameComponent(numbered("Quad", id)));
         return id;
     }
 
@@ -67,7 +73,7 @@ public final class EntityFactory {
     /**
      * Creates a coloured, lit 1×1×1 cube at {@code (x, y, z)}: a transform and a
      * {@link MeshComponent} naming the built-in cube, and the name ({@link NameComponent})
-     * {@code "Cube #<id>"}. Only the 3D renderer draws meshes, so in 2D it is not seen.
+     * {@code "Cube #<id + 1>"}. Only the 3D renderer draws meshes, so in 2D it is not seen.
      *
      * @param registry the world to create it in
      * @param x        world X
@@ -84,7 +90,29 @@ public final class EntityFactory {
 
         registry.addComponent(id, new MeshComponent(MeshComponent.CUBE, COLOR_CUBE));
 
-        registry.addComponent(id, new NameComponent("Cube #" + id));
+        registry.addComponent(id, new NameComponent(numbered("Cube", id)));
+        return id;
+    }
+
+    /** Names count from 1, and entities from 0. */
+    private static String numbered(String what, int entity) { return what + " #" + (entity + 1); }
+
+    /**
+     * A camera of the game where a view is, looking where it looks. An orthographic view gives an
+     * orthographic camera, at Z 0 as the sprites are.
+     */
+    public static int createCamera(Registry registry, Camera view) {
+        Vector3f eye = view.getPosition();
+        boolean flat = view.isOrthographic();
+        int id = registry.createEntity();
+        TransformComponent t = new TransformComponent(new Vector3f(eye.x, eye.y, flat ? 0 : eye.z));
+        CameraComponent camera = new CameraComponent();
+        if (flat) camera.projection = Projection.ORTHOGRAPHIC;
+        else EntityTree.takeApart(new Matrix4f(view.getView()).invert().setTranslation(t.position), t);
+        t.scale.set(1);
+        registry.addComponent(id, t);
+        registry.addComponent(id, camera);
+        registry.addComponent(id, new NameComponent(numbered("Camera", id)));
         return id;
     }
 
@@ -96,7 +124,7 @@ public final class EntityFactory {
     public static int createEmpty(Registry registry, float x, float y, float z) {
         int id = registry.createEntity();
         registry.addComponent(id, new TransformComponent(new Vector3f(x, y, z)));
-        registry.addComponent(id, new NameComponent("Entity #" + id));
+        registry.addComponent(id, new NameComponent(numbered("Entity", id)));
         return id;
     }
 

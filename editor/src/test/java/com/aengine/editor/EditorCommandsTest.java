@@ -6,6 +6,8 @@ import com.aengine.core.RenderMode;
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.CameraComponent;
+import com.aengine.ecs.components.NameComponent;
+import com.aengine.ecs.components.Projection;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.ecs.systems.AudioSystem;
 import com.aengine.ecs.systems.PhysicsSystem;
@@ -13,6 +15,7 @@ import com.aengine.graphics.Camera;
 import com.aengine.physics.PhysicsThread;
 import com.aengine.utils.FileSystem;
 import java.nio.file.Path;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -96,13 +99,43 @@ class EditorCommandsTest {
     }
 
     @Test
-    void theCameraIsNotDeleted() {
-        int camera = registry.createEntity();
-        registry.addComponent(camera, new CameraComponent(60, 1, 1, 0.1f, 100, true));
-        EditorState.select(camera);
+    void aCameraSeesWhatTheViewSeesAndIsAnEntityLikeAnyOther() {
+        window.camera.setPosition(3, 4, 5);
+        window.camera.setYaw(-60);
+        window.camera.setPitch(-30);
+        commands.createCamera();
+        int made = CameraComponent.inUse(registry);
+        assertEquals(made, EditorState.getSelectedEntity());
+        Camera seen = Camera.perspective(60, 1, 0.1f, 100);
+        registry.getComponent(made, CameraComponent.class).aim(seen, EntityTree.world(registry, made, new Matrix4f()), 1);
+        assertTrue(window.camera.getView().equals(seen.getView(), 1e-4f), "the same place and turn");
+        assertEquals("Camera #1", registry.getComponent(made, NameComponent.class).name);
+
+        registry.getComponent(made, CameraComponent.class).fov = 80;
+        commands.duplicate();
+        assertEquals(80, registry.getComponent(EditorState.getSelectedEntity(), CameraComponent.class).fov);
+        commands.undo();
+        EditorState.select(made);
         commands.delete();
-        assertTrue(registry.isAlive(camera));
-        assertFalse(commands.canUndo());
+        assertEquals(EntityTree.NONE, CameraComponent.inUse(registry));
+        commands.undo();
+        assertEquals(80, registry.getComponent(made, CameraComponent.class).fov);
+    }
+
+    @Test
+    void fromAFlatViewTheCameraIsOrthographicAtZ0() {
+        window.camera.setOrthographic(10, 1, -1, 1);
+        window.camera.setPosition(3, 4, 0);
+        commands.createCamera();
+        int made = CameraComponent.inUse(registry);
+        assertEquals(new Vector3f(3, 4, 0), position(made));
+        assertEquals(Projection.ORTHOGRAPHIC, registry.getComponent(made, CameraComponent.class).projection);
+    }
+
+    @Test
+    void theFirstCubeIsCube1() {
+        commands.createCube();
+        assertEquals("Cube #1", registry.getComponent(EditorState.getSelectedEntity(), NameComponent.class).name);
     }
 
     @Test

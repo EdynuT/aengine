@@ -7,6 +7,7 @@ import com.aengine.ecs.EntityOrder;
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.AudioSourceComponent;
+import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.components.SpriteComponent;
@@ -73,6 +74,7 @@ public final class HierarchyPanel {
         ae.actionItem(menuCreate, "menuItemChild", "create.child");
         ae.actionItem(menuCreate, "menuItemCube", "create.cube");
         ae.actionItem(menuCreate, "menuItemQuad", "create.quad");
+        ae.actionItem(menuCreate, "menuItemCamera", "create.camera");
         ae.setButtonMenu(create, menuCreate);
         fieldFilter = ae.textField(top, "fieldFilter", 64);
         ae.setPlaceholder(fieldFilter, "Filter");
@@ -214,7 +216,7 @@ public final class HierarchyPanel {
         return false;
     }
 
-    private static String label(String name, int entity) { return name.isEmpty() ? "Entity #" + entity : name; }
+    private static String label(String name, int entity) { return name.isEmpty() ? "Entity #" + (entity + 1) : name; }
 
     private int itemOf(int entity) {
         return entity < 0 || entity >= itemOf.length ? AegisWidgets.NO_ITEM : itemOf[entity];
@@ -283,6 +285,7 @@ public final class HierarchyPanel {
         if (item == AegisWidgets.NO_ITEM) return;
         ae.setTreeItemIcon(tree, item, registry.hasComponent(entity, MeshComponent.class) ? "cube"
             : registry.hasComponent(entity, SpriteComponent.class) ? "quad"
+            : registry.hasComponent(entity, CameraComponent.class) ? "camera"
             : registry.hasComponent(entity, AudioSourceComponent.class) ? "sound" : "entity");
     }
 }

@@ -25,6 +25,7 @@ public final class FakeEditor implements EditorActions.Commands, EditorActions.S
     @Override public boolean isSelectionInside() { return inside; }
     @Override public void createEmpty()    { done.add("empty"); }
     @Override public void createChild()    { done.add("child"); }
+    @Override public void createCamera()   { done.add("camera"); }
     @Override public void clearSelection() { done.add("clearSelection"); }
     @Override public boolean hasSelection() { return selected; }
     @Override public void createCube()     { done.add("cube"); }

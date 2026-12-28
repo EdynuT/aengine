@@ -3,6 +3,7 @@ package com.aengine.ecs.serialization;
 import com.aengine.ecs.Editable;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.AudioSourceComponent;
+import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.ColliderComponent;
 import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.NameComponent;
@@ -49,8 +50,8 @@ public final class ComponentRegistry {
     public ComponentRegistry() { }
 
     /**
-     * The engine's components: transform, sprite, collider, rigidbody, script and audio source,
-     * in that order. The editor's camera is not one: it is never saved.
+     * The engine's components: transform, sprite, mesh, camera, collider, rigidbody, script,
+     * audio source and name, in the order the inspector and the files give them.
      *
      * @return the registry the scene and prefab readers use
      */
@@ -64,6 +65,7 @@ public final class ComponentRegistry {
         r.register(SpriteComponent.class, s ->
             s.texture = s.texturePath != null && !s.texturePath.isEmpty() ? AssetManager.getTexture(s.texturePath) : null);
         r.register(MeshComponent.class, null);
+        r.register(CameraComponent.class, null);
         r.register(ColliderComponent.class, null);
         r.register(RigidbodyComponent.class, null);
         r.register(ScriptComponent.class, null);

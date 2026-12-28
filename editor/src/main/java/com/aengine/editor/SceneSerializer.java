@@ -2,7 +2,6 @@ package com.aengine.editor;
 
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
-import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.UnknownComponents;
 import com.aengine.ecs.serialization.ComponentRegistry;
 import com.aengine.ecs.serialization.SceneLoader;
@@ -27,8 +26,8 @@ import java.util.Map;
  * Serialises the live ECS state back to the scene JSON format understood by
  * {@link com.aengine.ecs.serialization.SceneLoader}.
  *
- * <p>Every entity is written but the editor's camera, and every component that
- * {@link ComponentRegistry#engine()} describes, with what was read and not understood.</p>
+ * <p>Every entity is written, with every component that
+ * {@link ComponentRegistry#engine()} describes and what was read and not understood.</p>
  *
  * <p>Entities are written as inline component blocks (not prefab references)
  * to preserve any runtime mutations (colour changes, texture assignments, etc.)
@@ -65,7 +64,6 @@ public final class SceneSerializer {
         Map<Integer, JsonObject> written = new HashMap<>();
         for (int i = 0; i < all.size(); i++) {
             int entity = all.get(i);
-            if (registry.hasComponent(entity, CameraComponent.class)) continue;   // the editor's own
             UnknownComponents unknown = registry.getComponent(entity, UnknownComponents.class);
             JsonObject entry = unknown == null ? new JsonObject() : unknown.entry.deepCopy();
             entry.add("components", ComponentRegistry.engine().write(registry, entity));

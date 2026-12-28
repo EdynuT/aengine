@@ -11,6 +11,7 @@ import com.aengine.graphics.AssetManager;
 import java.util.ArrayList;
 import java.util.List;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import static org.lwjgl.openal.AL10.*;
 
@@ -41,26 +42,33 @@ public final class AudioSystem extends System {
     /** Where what is being placed is in the world. */
     private final Matrix4f place = new Matrix4f();
 
+    private final Vector3f listener = new Vector3f(), heardFrom = new Vector3f();
+
     /** Creates the system; it keeps no state between frames. */
     public AudioSystem() {}
+
+    /**
+     * From where the scene is heard while it has no camera in use, which otherwise is where.
+     *
+     * @param position a place in the world; copied
+     */
+    public void setListener(Vector3f position) { listener.set(position); }
+
+    /** Where the scene is heard from now. */
+    Vector3f listener(Registry registry) {
+        int camera = CameraComponent.inUse(registry);
+        return camera == EntityTree.NONE ? heardFrom.set(listener) : EntityTree.world(registry, camera, place).getTranslation(heardFrom);
+    }
 
     @Override
     public void update(Registry registry, float deltaTime) {
         
         releaseOrphans(registry);
 
-        // 1. Update Listener Position (Primary Camera)
-        var cameras = registry.getEntitiesWith(CameraComponent.class, TransformComponent.class);
-        for (int i = 0; i < cameras.size(); i++) {
-            int camEntity = cameras.get(i);
-            CameraComponent cam = registry.getComponent(camEntity, CameraComponent.class);
-            if (cam.primary) {
-                EntityTree.world(registry, camEntity, place);
-                alListener3f(AL_POSITION, place.m30(), place.m31(), place.m32());
-                // (For absolute 3D audio realism, we would also inject AL_ORIENTATION here)
-                break;
-            }
-        }
+        // 1. Update Listener Position
+        listener(registry);
+        alListener3f(AL_POSITION, heardFrom.x, heardFrom.y, heardFrom.z);
+        // (For absolute 3D audio realism, we would also inject AL_ORIENTATION here)
 
         // 2. Process Sources
         var audioEntities = registry.getEntitiesWith(TransformComponent.class, AudioSourceComponent.class);

@@ -45,6 +45,7 @@ final class MenuBar {
         ae.actionItem(menuCreate, "menuItemCreateChild", "create.child");
         ae.actionItem(menuCreate, "menuItemCreateCube", "create.cube");
         ae.actionItem(menuCreate, "menuItemCreateQuad", "create.quad");
+        ae.actionItem(menuCreate, "menuItemCreateCamera", "create.camera");
 
         menuView = ae.menu(bar, "menuView", "View");
         ae.actionItem(menuView, "menuItemHierarchy", "view.hierarchy");

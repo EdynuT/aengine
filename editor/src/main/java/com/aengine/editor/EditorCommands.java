@@ -157,6 +157,16 @@ public final class EditorCommands implements EditorActions.Commands {
         Logger.info(Logger.System.CORE, "%s", edit.name());
     }
 
+    /** Creates a camera of the game that sees what the editor's view sees, and selects it. */
+    @Override
+    public void createCamera() {
+        Camera camera = host.camera();
+        if (camera == null) return;
+        int created;
+        synchronized (lock) { created = EntityFactory.createCamera(registry, camera); }
+        selectNew(created);
+    }
+
     /** Creates an empty entity inside the selected one, where that one is, and selects it. */
     @Override
     public void createChild() {
@@ -209,7 +219,6 @@ public final class EditorCommands implements EditorActions.Commands {
         picking.drop();   // what was held is gone
         EntityLifeEdit edit;
         synchronized (lock) {
-            if (registry.hasComponent(selected, com.aengine.ecs.components.CameraComponent.class)) return;
             edit = EntityLifeEdit.delete(registry, selected);
         }
         recorder.accept(edit);

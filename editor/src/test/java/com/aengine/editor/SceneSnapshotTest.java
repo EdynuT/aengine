@@ -29,6 +29,7 @@ class SceneSnapshotTest {
     @BeforeEach
     void scene() {
         camera = registry.createEntity();
+        registry.addComponent(camera, new TransformComponent());
         registry.addComponent(camera, camera());
         car = entity("Car");
         wheel = entity("Wheel");
@@ -36,7 +37,7 @@ class SceneSnapshotTest {
         EntityTree.put(registry, wheel, car);
     }
 
-    private static CameraComponent camera() { return new CameraComponent(60, 800, 600, 0.1f, 100, true); }
+    private static CameraComponent camera() { return new CameraComponent(); }
     private SceneSnapshot take() { synchronized (lock) { return SceneSnapshot.take(registry, lock); } }
     private void restore(SceneSnapshot snapshot) { synchronized (lock) { snapshot.restore(registry); } }
     private String name(int id) { return registry.getComponent(id, NameComponent.class).name; }
@@ -45,7 +46,7 @@ class SceneSnapshotTest {
     @Test
     void everyEntityComesBackUnderItsNumber() {
         SceneSnapshot snapshot = take();
-        CameraComponent own = registry.getComponent(camera, CameraComponent.class);
+        registry.getComponent(camera, CameraComponent.class).fov = 20;
         registry.destroyEntity(tree);
         entity("Bullet");
         entity("Bullet");
@@ -59,7 +60,8 @@ class SceneSnapshotTest {
             assertEquals("Wheel", name(wheel));
             assertEquals("Tree", name(tree));
             assertEquals(new Vector3f(car, 0, 0), position(car));
-            assertSame(own, registry.getComponent(camera, CameraComponent.class));
+            assertEquals(60, registry.getComponent(camera, CameraComponent.class).fov, "the game's camera goes back too");
+            registry.destroyEntity(camera);
             position(car).set(1, 1, 1);
         }
     }

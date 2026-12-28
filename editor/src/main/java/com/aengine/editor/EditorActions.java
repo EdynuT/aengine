@@ -59,6 +59,8 @@ public final class EditorActions {
        void createEmpty();
        /** The same, inside the selected entity. */
        void createChild();
+       /** Creates a camera of the game that sees what the editor's view sees. */
+       void createCamera();
        /** @return whether the scene is a 3D one */
        boolean is3D();
 
@@ -150,6 +152,8 @@ public final class EditorActions {
        actions.add("create.cube", "Cube", "cube", null, commands::createCube)
               .enabledWhen(() -> !commands.isPlaying() && commands.is3D());
        actions.add("create.quad", "Quad", "quad", null, commands::createQuad)
+              .enabledWhen(() -> !commands.isPlaying());
+       actions.add("create.camera", "Camera", "camera", null, commands::createCamera)
               .enabledWhen(() -> !commands.isPlaying());
        actions.add("create.empty", "Empty entity", null, null, commands::createEmpty)
               .enabledWhen(() -> !commands.isPlaying());

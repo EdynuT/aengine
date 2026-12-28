@@ -1,13 +1,10 @@
 package com.aengine.editor;
 
 import com.aengine.ecs.Registry;
-import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.serialization.ComponentRegistry;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * The scene as it was when Play was pressed, to put back when it stops. Each entity comes back
@@ -22,13 +19,11 @@ public final class SceneSnapshot {
 
     private final Object lock;
     private final List<Taken> entities = new ArrayList<>();
-    /** The editor's own: alive when it was taken, and not part of the scene. */
-    private final Set<Integer> leftAlone = new HashSet<>();
 
     private SceneSnapshot(Object lock) { this.lock = lock; }
 
     /**
-     * Takes every entity but the editor's camera.
+     * Takes every entity.
      *
      * @param lock the scene's lock, held by the caller
      */
@@ -40,10 +35,6 @@ public final class SceneSnapshot {
         registry.entities(all);
         for (int i = 0; i < all.size(); i++) {
             int entity = all.get(i);
-            if (registry.hasComponent(entity, CameraComponent.class)) {
-                snapshot.leftAlone.add(entity);
-                continue;
-            }
             List<Object> others = new ArrayList<>();
             registry.componentsOf(entity, others);
             others.removeIf(component -> known.isRegistered(component.getClass()));
@@ -61,7 +52,7 @@ public final class SceneSnapshot {
         Registry.FastEntityView all = new Registry.FastEntityView();
         registry.entities(all);
         for (int i = 0; i < all.size(); i++) {
-            if (!leftAlone.contains(all.get(i))) registry.destroyEntity(all.get(i));
+            registry.destroyEntity(all.get(i));
         }
         for (Taken taken : entities) {
             if (!registry.restoreEntity(taken.entity)) {

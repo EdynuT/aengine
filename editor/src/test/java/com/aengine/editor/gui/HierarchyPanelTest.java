@@ -148,7 +148,7 @@ class HierarchyPanelTest {
         assertEquals("Truck+ C\u00e2mera", shown());
         registry.removeComponent(car, NameComponent.class);
         frame();
-        assertEquals("Entity #" + car + "+ C\u00e2mera", shown());
+        assertEquals("Entity #" + (car + 1) + "+ C\u00e2mera", shown());
     }
 
     @Test

@@ -3,10 +3,12 @@ package com.aengine.ecs.serialization;
 import com.aengine.ecs.Editable;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.AudioSourceComponent;
+import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.ColliderComponent;
 import com.aengine.ecs.components.ColliderType;
 import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.NameComponent;
+import com.aengine.ecs.components.Projection;
 import com.aengine.ecs.components.RigidbodyComponent;
 import com.aengine.ecs.components.ScriptComponent;
 import com.aengine.ecs.components.SpriteComponent;
@@ -38,8 +40,8 @@ class ComponentRegistryTest {
 
     @Test
     void theEngineKnowsItsComponentsInOrder() {
-        assertEquals(List.of("NameComponent", "TransformComponent", "SpriteComponent", "MeshComponent", "ColliderComponent",
-            "RigidbodyComponent", "ScriptComponent", "AudioSourceComponent"), components.names());
+        assertEquals(List.of("NameComponent", "TransformComponent", "SpriteComponent", "MeshComponent",
+            "CameraComponent", "ColliderComponent", "RigidbodyComponent", "ScriptComponent", "AudioSourceComponent"), components.names());
         assertEquals(List.of("position", "rotation", "scale"),
             components.fields(TransformComponent.class).stream().map(ComponentField::key).toList(),
             "fields in the order they are declared");
@@ -62,6 +64,9 @@ class ComponentRegistryTest {
         script.scriptPath = "assets://data/scripts/patrol.lua";
         AudioSourceComponent audio = new AudioSourceComponent();
         audio.audioPath = "assets://baked/audio/boom.aaud"; audio.gain = 0.5f; audio.loop = true; audio.maxDistance = 80;
+        CameraComponent camera = new CameraComponent();
+        camera.projection = Projection.ORTHOGRAPHIC; camera.fov = 75; camera.height = 12; camera.near = 0.5f; camera.far = 300; camera.primary = false;
+        registry.addComponent(e, camera);
         registry.addComponent(e, new NameComponent("Crate")); registry.addComponent(e, new MeshComponent(MeshComponent.CUBE, new Vector4f(0.1f, 0.2f, 0.3f, 0.4f)));
         registry.addComponent(e, t); registry.addComponent(e, s); registry.addComponent(e, c);
         registry.addComponent(e, rb); registry.addComponent(e, script); registry.addComponent(e, audio);
@@ -78,6 +83,10 @@ class ComponentRegistryTest {
         assertEquals(0.4f, other.getComponent(back, MeshComponent.class).color.w);
         assertEquals(new Vector3f(0, 90, 0), other.getComponent(back, TransformComponent.class).rotation);
         assertEquals(0.75f, other.getComponent(back, SpriteComponent.class).color.z);
+        CameraComponent camera2 = other.getComponent(back, CameraComponent.class);
+        assertEquals(Projection.ORTHOGRAPHIC, camera2.projection);
+        assertEquals(12, camera2.height);
+        assertFalse(camera2.primary);
         ColliderComponent c2 = other.getComponent(back, ColliderComponent.class);
         assertEquals(ColliderType.OBB, c2.type);
         assertEquals(new Vector3f(3, 1, 0.5f), c2.size);

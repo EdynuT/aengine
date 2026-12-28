@@ -303,25 +303,13 @@ public final class Registry {
         return pool != null && pool.has(entity);
     }
 
-    /**
-     * Purges all dynamic entities from the world, preserving infrastructure (like the Editor Camera).
-     *
-     * <p>The rule is by component, not by name: every entity that has a
-     * {@link com.aengine.ecs.components.CameraComponent} survives, including cameras
-     * that came from the scene itself.</p>
-     */
+    /** Destroys every entity, to make room for another scene. */
     public void clearScene() {
         Logger.info(Logger.System.CORE, "Teardown of dynamic scene entities...");
         List<Integer> toDestroy = new ArrayList<>();
         
         for (int i = 0; i < activeEntities.size(); i++) {
-            int entity = activeEntities.get(i);
-            // Preserve the editor camera
-            if (!hasComponent(entity, com.aengine.ecs.components.CameraComponent.class)) {
-                toDestroy.add(entity);
-            } else {
-                removeComponent(entity, ParentComponent.class);   // or it would go with its parent
-            }
+            toDestroy.add(activeEntities.get(i));
         }
         
         for (int entity : toDestroy) {
