@@ -113,6 +113,8 @@ public final class AegisStyle {
     public final float[] textFieldBorder        = { 0.208f, 0.220f, 0.231f, 1.000f };
     /** The border while the field has focus — it stands in for the focus ring. */
     public final float[] textFieldBorderFocused = { 0.941f, 0.651f, 0.235f, 1.000f };
+    /** The outline of a field whose text is no good, such as a file that is not there. */
+    public final float[] textFieldBorderInvalid = { 0.886f, 0.341f, 0.298f, 1.000f };
     /** The text typed into the field. */
     public final float[] textFieldText          = { 0.894f, 0.898f, 0.902f, 1.000f };
     /** The hint shown while the field is empty. */

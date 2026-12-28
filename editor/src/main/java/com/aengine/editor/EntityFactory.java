@@ -8,7 +8,6 @@ import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.ecs.components.UnknownComponents;
 import com.aengine.ecs.serialization.ComponentRegistry;
-import com.aengine.utils.Logger;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -123,7 +122,7 @@ public final class EntityFactory {
         int copy = registry.createEntity();
         EntityTree.put(registry, copy, parent);   // before it has a transform, so that is copied as it is
         ComponentRegistry.engine().read(registry, copy, ComponentRegistry.engine().write(registry, entity),
-            problem -> Logger.warn(Logger.System.CORE, "Copying entity %d: %s", entity, problem));
+            problem -> { });   // told when the scene was read
         UnknownComponents unknown = registry.getComponent(entity, UnknownComponents.class);
         if (unknown != null && unknown.entry.size() > 0) {
             UnknownComponents copied = registry.getComponent(copy, UnknownComponents.class);

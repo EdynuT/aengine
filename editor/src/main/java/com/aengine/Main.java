@@ -28,7 +28,6 @@ import com.aengine.editor.EditorActions;
 import com.aengine.editor.EditorState;
 import com.aengine.editor.EntityFactory;
 import com.aengine.editor.EntityLifeEdit;
-import com.aengine.editor.InspectorEdit;
 import com.aengine.editor.MoveEntityEdit;
 import com.aengine.editor.Restart;
 import com.aengine.editor.UndoHistory;
@@ -529,59 +528,21 @@ public class Main extends Engine implements EditorActions.Commands {
     // Inspector — the selected entity's fields, shown and edited
     // =========================================================================
 
-    /** Scratch values for an inspector change: the value before, and after. */
-    private final Vector3f inspectorBefore = new Vector3f(), inspectorAfter = new Vector3f();
-    private final Vector4f colorBefore = new Vector4f(), colorAfter = new Vector4f();
-
-    /** Hands the inspector the selected entity's values, or that nothing is selected. */
+    /** Hands the inspector the selected entity, if any. */
     private void showInspector() {
         synchronized (physicsThread.getSyncLock()) {
-            int selected = EditorState.getSelectedEntity();
-            TransformComponent t = selected == -1 ? null : registry.getComponent(selected, TransformComponent.class);
-            if (t == null) {
-                shell.showInspector(-1, null, null, null, null, null);
-                return;
-            }
-            NameComponent n = registry.getComponent(selected, NameComponent.class);
-            shell.showInspector(selected, n == null ? null : n.name, t.position, t.rotation, t.scale,
-                                InspectorEdit.colorOf(registry, selected));
+            shell.inspector().show(registry, EditorState.getSelectedEntity(), isPlaying());
         }
     }
 
-    /** Applies what the user changed in the inspector this frame, as an edit Undo takes back. */
+    /** Applies what the user changed in the inspector this frame, as edits Undo takes back. */
     private void applyInspector() {
-        var inspector = shell.inspector();
-        InspectorEdit.Field field = inspector.changed();
-        if (field == null) return;
-        int entity = inspector.entity();
         synchronized (physicsThread.getSyncLock()) {
-            switch (field) {
-                case NAME -> {
-                    NameComponent n = registry.getComponent(entity, NameComponent.class);
-                    if (n == null) return;
-                    String before = n.name;
-                    n.name = inspector.name();
-                    record(new InspectorEdit(registry, entity, before, n.name));
-                }
-                case POSITION, ROTATION, SCALE -> {
-                    TransformComponent t = registry.getComponent(entity, TransformComponent.class);
-                    if (t == null) return;
-                    Vector3f target = field == InspectorEdit.Field.POSITION ? t.position
-                                    : field == InspectorEdit.Field.ROTATION ? t.rotation : t.scale;
-                    inspectorBefore.set(target);
-                    target.set(inspector.vector(field, inspectorAfter));
-                    record(new InspectorEdit(registry, entity, field, inspectorBefore, target));
-                }
-                case COLOR -> {
-                    Vector4f target = InspectorEdit.colorOf(registry, entity);
-                    if (target == null) return;
-                    colorBefore.set(target);
-                    target.set(inspector.color(colorAfter.set(target)));
-                    record(new InspectorEdit(registry, entity, colorBefore, target));
-                }
-            }
+            shell.inspector().apply(registry, recorder);
         }
     }
+
+    private final java.util.function.Consumer<UndoableEdit> recorder = this::record;
 
     // =========================================================================
     // Picking and dragging in 3D — a ray from the camera through the pointer

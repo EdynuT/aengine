@@ -124,7 +124,7 @@ public final class EditorShell {
         emptyDock("assets",  "Assets",  "labelAssetsLater",  "The project's files will be listed here.");
         emptyDock("console", "Console", "labelConsoleLater", "The log will be shown here. For now it is in the terminal.");
         screens.retirePanel("output", "the Console will show the whole log");
-        inspector = new InspectorPanel(screens, ae, layout, tree);
+        inspector = new InspectorPanel(screens, ae, layout, tree, com.aengine.ecs.serialization.ComponentRegistry.engine());
 
         // Viewport: a surface showing the scene, filling the panel. A press on it focuses it,
         // and while it has focus the camera takes the keys.
@@ -281,24 +281,7 @@ public final class EditorShell {
         hierarchy.rename(entity);
     }
 
-    /**
-     * Shows the selected entity in the inspector — call every frame, before {@link #frame} —
-     * or, with {@code entity} -1, that nothing is selected.
-     *
-     * @param entity   the selected entity, or -1
-     * @param name     its name
-     * @param position its position, or null if it has no transform
-     * @param rotation its rotation in degrees
-     * @param scale    its scale
-     * @param color    its colour, or null if it has none
-     */
-    public void showInspector(int entity, String name, org.joml.Vector3f position, org.joml.Vector3f rotation,
-                              org.joml.Vector3f scale, org.joml.Vector4f color) {
-        inspector.show(entity, name, position, rotation, scale);
-        inspector.showColor(color);
-    }
-
-    /** @return the inspector, to read after {@link #frame} what the user changed in it */
+    /** @return the inspector, to give the selected entity before {@link #frame} and have apply what the user changed after it */
     public InspectorPanel inspector() { return inspector; }
 
     /**

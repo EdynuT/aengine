@@ -62,4 +62,7 @@ public @interface Editable {
      * @return the names, or none for free text
      */
     String[] oneOf() default {};
+
+    /** Whether the numbers are angles in degrees: the Inspector shows them from -180 to 180, going round. */
+    boolean angle() default false;
 }

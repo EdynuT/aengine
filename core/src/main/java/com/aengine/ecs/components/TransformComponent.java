@@ -26,7 +26,7 @@ public final class TransformComponent {
     @Editable(label = "Position")
     public final Vector3f position = new Vector3f(0.0f, 0.0f, 0.0f);
     /** Rotation around the X, Y and Z axes, in degrees (the renderers convert to radians). */
-    @Editable(label = "Rotation")
+    @Editable(label = "Rotation", angle = true)
     public final Vector3f rotation = new Vector3f(0.0f, 0.0f, 0.0f);
     /** Size multiplier on each axis; {@code 1} is unscaled. Does not scale colliders. */
     @Editable(label = "Scale")

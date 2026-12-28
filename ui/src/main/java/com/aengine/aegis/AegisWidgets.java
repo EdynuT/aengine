@@ -405,6 +405,7 @@ public final class AegisWidgets {
     private float warpX, warpY, warpFromX;
     /** Spinners whose value goes round, as an angle does: {@link #setSpinnerWraps}. */
     private final boolean[] spinnerWraps;
+    private final boolean[] invalid;       // a text field whose text is no good
 
     /** How near the window's edge the pointer is wrapped to the other side, during a drag. */
     private static final float WARP_EDGE = 2.0f;
@@ -548,6 +549,7 @@ public final class AegisWidgets {
         this.spinnerDecimals = new int[capacity];
         this.spinnerDraggable = new boolean[capacity];
         this.spinnerWraps = new boolean[capacity];
+        this.invalid = new boolean[capacity];
         this.sliderHidesValue = new boolean[capacity];
         this.tabsOf          = new TabSet[capacity];
         this.itemsOf         = new TreeItems[capacity];
@@ -3190,7 +3192,7 @@ public final class AegisWidgets {
             int at = from == AegisLayout.NONE ? (step > 0 ? k - 1 : count - k) : Math.floorMod(index + k * step, count);
             int c = layout.firstChild(menu);
             for (int j = 0; j < at; j++) c = layout.nextSibling(c);
-            if (kind[c] == MENU_ITEM && !disabled[c]) return c;
+            if (kind[c] == MENU_ITEM && !disabled[c] && !layout.isHidden(c)) return c;
         }
         return AegisLayout.NONE;
     }
@@ -3824,6 +3826,16 @@ public final class AegisWidgets {
         fieldScroll[node] = 0.0f;
         if (hField == node) resetHistory();   // what code put there is not the user's to undo
     }
+
+    /**
+     * Marks a text field as holding something that is no good — a file that is not there — with
+     * the outline {@code field.border.invalid}. It is for the eye alone: the text stays, and can
+     * be changed as before. Say beside the field what is wrong.
+     */
+    public void setInvalid(int field, boolean invalid) { this.invalid[field] = invalid; }
+
+    /** Whether {@link #setInvalid} marked a text field. */
+    public boolean isInvalid(int field) { return invalid[field]; }
 
     /**
      * The hint a text field shows, dimmed, while it is empty. {@code null} for none.
@@ -5511,7 +5523,7 @@ public final class AegisWidgets {
         boolean focused = tree.isFocused(node);
 
         float[] fill   = tree.isHovered(node) ? style.textFieldHover : style.textFieldFill;
-        float[] border = focused ? style.textFieldBorderFocused : style.textFieldBorder;
+        float[] border = invalid[node] ? style.textFieldBorderInvalid : focused ? style.textFieldBorderFocused : style.textFieldBorder;
         aegis.addRoundedRect(x, y, w, h, style.textFieldRadius,
             fill[0], fill[1], fill[2], fill[3],
             border[0], border[1], border[2], border[3], style.textFieldBorderWidth);
@@ -6183,6 +6195,7 @@ public final class AegisWidgets {
         sliderMax[n] = 0.0f;
         sliderStep[n] = 0.0f;
         spinnerDecimals[n] = 0;
+        invalid[n]         = false;
         tabsOf[n] = null;
         itemsOf[n] = null;
         treeDraggable[n] = false;

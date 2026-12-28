@@ -3,7 +3,6 @@ package com.aengine.editor;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.serialization.ComponentRegistry;
-import com.aengine.utils.Logger;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -69,7 +68,7 @@ public final class SceneSnapshot {
                 throw new IllegalStateException("Entity " + taken.entity + " cannot be brought back: its ID is in use");
             }
             ComponentRegistry.engine().read(registry, taken.entity, taken.components,
-                problem -> Logger.warn(Logger.System.CORE, "Entity %d, put back: %s", taken.entity, problem));
+                problem -> { });   // told when the scene was read
             for (Object component : taken.others) registry.addComponent(taken.entity, component);
         }
     }

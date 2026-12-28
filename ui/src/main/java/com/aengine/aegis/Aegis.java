@@ -42,7 +42,7 @@ public final class Aegis {
      * hundred controls sits well inside it; filling it fails loudly at build time, never in
      * the frame loop.
      */
-    private static final int LAYOUT_NODES = 1024;
+    public static final int LAYOUT_NODES = 1024;
 
     private final AegisRenderer renderer;
     private final AegisDrawList drawList;

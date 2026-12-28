@@ -184,6 +184,7 @@ public final class AegisThemeCatalogue {
         colour("field.fill.hover",     "#1D2021",          s -> s.textFieldHover);
         colour("field.border",         "@global.border",   s -> s.textFieldBorder);
         colour("field.border.focused", "@global.accent",   s -> s.textFieldBorderFocused);
+        colour("field.border.invalid", "#E2574C",          s -> s.textFieldBorderInvalid);
         colour("field.text",           "@global.text",     s -> s.textFieldText);
         colour("field.placeholder",    "@global.text.dim", s -> s.textFieldPlaceholder);
         colour("field.caret",          "@global.text",     s -> s.textFieldCaret);

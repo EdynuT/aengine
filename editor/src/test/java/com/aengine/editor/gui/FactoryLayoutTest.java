@@ -46,7 +46,9 @@ class FactoryLayoutTest {
         menus   = new MenuBar(screens, ae, layout);
         toolbar = new Toolbar(screens, ae, layout);
         new StatusBar(screens, ae, layout, editor);
-        for (String name : new String[] { "hierarchy", "viewport", "assets", "console", "inspector" }) screens.columnPanel(name);
+        for (String name : new String[] { "viewport", "assets", "console" }) screens.columnPanel(name);
+        new HierarchyPanel(screens, ae, layout);
+        new InspectorPanel(screens, ae, layout, aegis.tree(), com.aengine.ecs.serialization.ComponentRegistry.engine());
         screens.retirePanel("output", "the Console will show the whole log");
         menus.showScene("scene_3d.scene", "/project");
         menus.showLayout("Factory");
@@ -82,6 +84,13 @@ class FactoryLayoutTest {
             assertTrue(x(name) >= 0.0f && right(name) <= 1280.5f && y(name) >= 0.0f && bottom(name) <= 720.5f, name + " is inside the window");
         }
         assertTrue(layout.width(node("viewport")) > 600.0f && layout.height(node("viewport")) > 300.0f, "the scene has room");
+    }
+
+    /** The rest is for the panels to come, plugins' components, and the project's own layouts. */
+    @Test
+    void theEditorUsesLessThanThreeQuartersOfTheNodes() {
+        build(FactoryLayout.read(), 1280, 720);
+        assertTrue(layout.nodeCount() < Aegis.LAYOUT_NODES * 3 / 4, layout.nodeCount() + " of " + Aegis.LAYOUT_NODES);
     }
 
     @Test
