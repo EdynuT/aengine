@@ -111,6 +111,30 @@ class ShellFilesTest {
     }
 
     @Test
+    void shortcutsAreReadWithNullForNone() throws Exception {
+        assertTrue(ShellFiles.readShortcuts().isEmpty(), "nothing was chosen yet");
+        write(user.resolve("editor.json"), "{ \"shortcuts\": { \"scene.save\": \"Ctrl+Alt+S\", \"edit.redo\": null } }");
+        var shortcuts = ShellFiles.readShortcuts();
+        assertEquals("Ctrl+Alt+S", shortcuts.get("scene.save"));
+        assertTrue(shortcuts.containsKey("edit.redo"));
+        assertNull(shortcuts.get("edit.redo"));
+        for (String text : new String[] { "{ \"shortcuts\": \"Ctrl+S\" }", "[]", "not json at all" }) {
+            write(user.resolve("editor.json"), text);
+            assertTrue(ShellFiles.readShortcuts().isEmpty(), text);
+        }
+    }
+
+    @Test
+    void aShortcutThatIsNotTextIsPassedOverAndIsLeftInTheFile() throws Exception {
+        write(user.resolve("editor.json"), "{ \"shortcuts\": { \"scene.save\": 3, \"edit.undo\": \"Ctrl+U\" } }");
+        assertEquals(java.util.Map.of("edit.undo", "Ctrl+U"), ShellFiles.readShortcuts());
+
+        ShellFiles.saveGraphicsApi(GraphicsAPI.VULKAN);
+        JsonObject top = JsonParser.parseString(Files.readString(user.resolve("editor.json"))).getAsJsonObject();
+        assertEquals(3, top.getAsJsonObject("shortcuts").get("scene.save").getAsInt());
+    }
+
+    @Test
     void anArrangementGoesToItsOwnFileAndComesFirstForItsLayout() throws Exception {
         write(install.resolve("gui/layouts/default.json"), LAYOUT.formatted("Default"));
         ShellFiles.Choice installed = ShellFiles.Choice.installed("default");

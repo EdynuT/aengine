@@ -49,7 +49,7 @@ public final class FactoryLayout {
                   ]},
                   { "type": "column", "grow": 1, "gap": 6, "alignX": "stretch", "children": [
                     { "type": "tabs", "grow": 1, "panels": ["viewport"] },
-                    { "type": "tabs", "height": 200, "resizable": true, "panels": ["console", "output"] }
+                    { "type": "tabs", "height": 200, "resizable": true, "panels": ["console"] }
                   ]},
                   { "type": "tabs", "width": 320, "resizable": true, "panels": ["inspector"] }
                 ]},

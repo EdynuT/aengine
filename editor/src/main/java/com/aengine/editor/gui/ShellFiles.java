@@ -19,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -514,6 +515,38 @@ public final class ShellFiles {
      */
     public static void saveGraphicsApi(GraphicsAPI api) {
         changeSettings(top -> top.addProperty("graphicsApi", api.name().toLowerCase(Locale.ROOT)));
+    }
+
+    /**
+     * The shortcuts the user chose, {@code "shortcuts"} in {@code editor.json}: a key for an
+     * action's name, as in {@code {"scene.save": "Ctrl+Alt+S", "edit.redo": null}}. Whether the
+     * action and the key exist is for {@link com.aengine.aegis.AegisActions#setShortcuts} to say.
+     *
+     * @return the shortcuts by action, {@code null} for an action left without one; empty when none was
+     *         chosen, and without the entries that are not text, each with a warning
+     */
+    public static Map<String, String> readShortcuts() {
+        Map<String, String> shortcuts = new LinkedHashMap<>();
+        Path file = settingsFile();
+        if (!Files.exists(file)) return shortcuts;
+        try (java.io.Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            if (!(JsonParser.parseReader(reader) instanceof JsonObject top)) return shortcuts;   // readChoices says so
+            JsonElement e = top.get("shortcuts");
+            if (e == null) return shortcuts;
+            if (!(e instanceof JsonObject chosen)) {
+                Logger.warn(Logger.System.UI, "%s: \"shortcuts\" should be an object, {\"scene.save\": \"Ctrl+S\"}; it is passed over.", file);
+                return shortcuts;
+            }
+            chosen.asMap().forEach((action, key) -> {
+                if (key.isJsonNull()) shortcuts.put(action, null);
+                else if (key instanceof JsonPrimitive p && p.isString()) shortcuts.put(action, p.getAsString());
+                else Logger.warn(Logger.System.UI, "%s: the shortcut of \"%s\" should be text, as \"Ctrl+S\", or null for none;"
+                    + " it is passed over.", file, action);
+            });
+        } catch (IOException | RuntimeException e) {
+            Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); the shortcuts in it are passed over.", file, e.getMessage());
+        }
+        return shortcuts;
     }
 
     /** Changes {@code editor.json}, keeping what {@code change} does not touch. */

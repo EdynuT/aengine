@@ -1,0 +1,165 @@
+package com.aengine.editor;
+
+import com.aengine.aegis.AegisActions;
+import com.aengine.graphics.GraphicsAPI;
+
+/**
+ * What the editor can do, each as an action with a name: the one place a command is defined,
+ * whether a menu, a button or a key asks for it. Layout files and the user's shortcuts write
+ * these names, so one that has been released is not renamed.
+ *
+ * <p>What an action does is behind {@link Commands}, for the scene, and {@link Screen}, for the
+ * interface, so this list needs no window.</p>
+ */
+public final class EditorActions {
+
+    private EditorActions() { }
+
+    /** What the editor does to the project and its scene. */
+    public interface Commands {
+        /** Saves the scene. */
+        void save();
+        /** Closes the editor. */
+        void quit();
+        /** Saves the scene, closes the editor and opens it again. */
+        void restart();
+
+        /** Takes back the last change. */
+        void undo();
+        /** Makes again the last change taken back. */
+        void redo();
+        /** @return whether there is a change to take back */
+        boolean canUndo();
+        /** @return whether there is a change to make again */
+        boolean canRedo();
+        /** Takes the selected entity out of the scene. */
+        void delete();
+        /** Leaves nothing selected. */
+        void clearSelection();
+        /** @return whether an entity is selected */
+        boolean hasSelection();
+
+        /** Puts a cube in front of the camera. */
+        void createCube();
+        /** Puts a quad in front of the camera. */
+        void createQuad();
+        /** @return whether the scene is a 3D one */
+        boolean is3D();
+
+        /** Starts the scene. */
+        void play();
+        /** Stops it and puts it back as it was. */
+        void stopPlaying();
+        /** Freezes the scene where it is, or lets it go on. */
+        void togglePause();
+        /** @return whether the scene plays, paused or not */
+        boolean isPlaying();
+        /** @return whether it plays and is paused */
+        boolean isPaused();
+    }
+
+    /** What the editor does to its own interface. */
+    public interface Screen {
+        /** @return whether the keys are the scene's: it has the focus and nothing is open over it */
+        boolean isSceneFocused();
+
+        /**
+         * @param panel a panel's name
+         * @return whether it is open
+         */
+        boolean isPanelOpen(String panel);
+
+        /**
+         * @param panel a panel's name
+         * @return whether the layout lets it be closed
+         */
+        boolean isPanelClosable(String panel);
+
+        /**
+         * Closes a panel, or opens it again.
+         *
+         * @param panel its name
+         */
+        void togglePanel(String panel);
+
+        /** Reads the theme's file again. */
+        void reloadTheme();
+        /** Puts the layout in use back as its file has it. */
+        void undoArrangement();
+        /** Goes back to the factory's theme and layout. */
+        void factoryLook();
+
+        /** @return the graphics API the next start uses */
+        GraphicsAPI nextGraphicsApi();
+
+        /**
+         * Chooses the graphics API of the next start.
+         *
+         * @param api the API
+         */
+        void useGraphicsApi(GraphicsAPI api);
+    }
+
+    /**
+     * Registers every action of the editor.
+     *
+     * @param actions  where to
+     * @param commands what they do to the scene
+     * @param screen   what they do to the interface
+     */
+    public static void register(AegisActions actions, Commands commands, Screen screen) {
+        actions.add("scene.save", "Save scene", "save", "Ctrl+S", commands::save)
+               .enabledWhen(() -> !commands.isPlaying());   // what plays is not what was edited
+        actions.add("editor.quit",    "Quit", null, null, commands::quit);
+        actions.add("editor.restart", "Restart the editor", null, null, commands::restart);
+
+        // In a text field, Ctrl+Z, Ctrl+Y and Delete are the field's, for what is typed.
+        actions.add("edit.undo", "Undo", "undo", "Ctrl+Z", commands::undo)
+               .enabledWhen(() -> !commands.isPlaying() && commands.canUndo()).yieldsToTyping();
+        actions.add("edit.redo", "Redo", "redo", "Ctrl+Y, Ctrl+Shift+Z", commands::redo)
+               .enabledWhen(() -> !commands.isPlaying() && commands.canRedo()).yieldsToTyping();
+        actions.add("edit.delete", "Delete", null, "Delete", commands::delete)
+               .enabledWhen(() -> !commands.isPlaying() && commands.hasSelection()).yieldsToTyping();
+        actions.add("edit.clearSelection", "Clear the selection", null, "Escape", commands::clearSelection)
+               .enabledWhen(() -> commands.hasSelection() && screen.isSceneFocused()).yieldsToTyping();
+
+        // What is created while the scene plays would vanish when it stops. A cube is a mesh,
+        // which only the 3D renderer draws.
+        actions.add("create.cube", "Cube", "cube", null, commands::createCube)
+               .enabledWhen(() -> !commands.isPlaying() && commands.is3D());
+        actions.add("create.quad", "Quad", "quad", null, commands::createQuad)
+               .enabledWhen(() -> !commands.isPlaying());
+
+        // Play, asked for while the scene plays, stops it, as in Unity.
+        actions.add("play.toggle", "Play", "play", "F5", () -> {
+            if (commands.isPlaying()) commands.stopPlaying(); else commands.play();
+        }).checkedWhen(commands::isPlaying);
+        actions.add("play.pause", "Pause", "pause", null, commands::togglePause)
+               .enabledWhen(commands::isPlaying).checkedWhen(commands::isPaused);
+        actions.add("play.stop", "Stop", "stop", null, commands::stopPlaying)
+               .enabledWhen(commands::isPlaying);
+
+        panel(actions, screen, "hierarchy", "Hierarchy");
+        panel(actions, screen, "assets",    "Assets");
+        panel(actions, screen, "inspector", "Inspector");
+        panel(actions, screen, "console",   "Console");
+
+        actions.add("look.reloadTheme",     "Reload the theme", null, "Ctrl+R", screen::reloadTheme);
+        actions.add("look.undoArrangement", "Undo my changes to this layout", null, null, screen::undoArrangement);
+        // The way out of a theme or layout that leaves the interface unusable: its key is always this.
+        actions.add("look.factory", "Factory theme and layout", null, "Ctrl+Shift+F12", screen::factoryLook).fixed();
+
+        graphics(actions, screen, "graphics.useOpenGL", "OpenGL", GraphicsAPI.OPENGL);
+        graphics(actions, screen, "graphics.useVulkan", "Vulkan", GraphicsAPI.VULKAN);
+    }
+
+    private static void panel(AegisActions actions, Screen screen, String panel, String text) {
+        actions.add("view." + panel, text, null, null, () -> screen.togglePanel(panel))
+               .enabledWhen(() -> screen.isPanelClosable(panel)).checkedWhen(() -> screen.isPanelOpen(panel));
+    }
+
+    private static void graphics(AegisActions actions, Screen screen, String name, String text, GraphicsAPI api) {
+        actions.add(name, text, null, null, () -> screen.useGraphicsApi(api))
+               .checkedWhen(() -> screen.nextGraphicsApi() == api);
+    }
+}

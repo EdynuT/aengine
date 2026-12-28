@@ -27,8 +27,8 @@ public final class AegisActions {
     private final Map<String, Action> actions = new LinkedHashMap<>();
     private List<Action> asked = new ArrayList<>(), running = new ArrayList<>();
 
-    /** Only {@link Aegis} makes one; its is {@link Aegis#actions()}. */
-    AegisActions() {}
+    /** An interface has its own, {@link Aegis#actions()}; this makes one apart from any, for a test. */
+    public AegisActions() {}
 
     /** Something the program can do. */
     public final class Action {

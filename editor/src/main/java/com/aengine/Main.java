@@ -9,7 +9,6 @@ import org.joml.Vector4f;
 import com.aengine.audio.AudioDevice;
 import com.aengine.core.Engine;
 import com.aengine.core.Input;
-import com.aengine.core.Keys;
 import com.aengine.core.RenderMode;
 import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.MeshComponent;
@@ -21,6 +20,7 @@ import com.aengine.ecs.systems.AudioSystem;
 import com.aengine.ecs.systems.CameraSystem;
 import com.aengine.ecs.systems.PhysicsSystem;
 import com.aengine.ecs.systems.ScriptSystem;
+import com.aengine.editor.EditorActions;
 import com.aengine.editor.EditorState;
 import com.aengine.editor.EntityFactory;
 import com.aengine.editor.EntityLifeEdit;
@@ -54,7 +54,7 @@ import com.aengine.utils.ProjectWizard;
  * mode (3D by default). Without a path it uses {@code ~/AeternumSandbox}, creating it if
  * needed. F5 switches between editing and playing.</p>
  */
-public class Main extends Engine {
+public class Main extends Engine implements EditorActions.Commands {
 
     /** Whether the scene is being edited or simulated. Separate from {@link Engine.EngineState}. */
     public enum EngineState {
@@ -154,7 +154,7 @@ public class Main extends Engine {
         // interface: panels registered, the screen built from the layouts in line, the theme
         // and the language applied. See EditorShell.
         history = new UndoHistory(physicsThread.getSyncLock());
-        shell = new com.aengine.editor.gui.EditorShell(getWindow(), history);
+        shell = new com.aengine.editor.gui.EditorShell(getWindow(), this);
         shell.showProject(activeProjectPath);
 
         scriptSystem = new ScriptSystem();
@@ -181,13 +181,13 @@ public class Main extends Engine {
         }
     }
 
-    private boolean wasF5Pressed = false;
-
     /** Whether the scene, while playing, is paused: physics, scripts and audio frozen. */
     private boolean playPaused = false;
 
-    /** Starts the scene: a snapshot of it is kept in memory, to be restored by {@link #enterEditor}. */
-    private void enterPlay() {
+    /** Starts the scene: a snapshot of it is kept in memory, to be restored by {@link #stopPlaying}. */
+    @Override
+    public void play() {
+        endDrag();
         Logger.info(Logger.System.CORE, "Entering PLAY Mode. Snapshotting ECS to RAM...");
         currentState = EngineState.PLAY;
         playPaused = false;
@@ -195,11 +195,11 @@ public class Main extends Engine {
         // Serialize straight to RAM, bypassing disk IO
         sceneMemoryBackup = SceneSerializer.serializeScene(registry, "RAM_BACKUP");
         physicsThread.setPaused(false);
-        shell.showPlayState(true, false);
     }
 
     /** Stops the scene and puts it back as it was when it started. */
-    private void enterEditor() {
+    @Override
+    public void stopPlaying() {
         Logger.info(Logger.System.CORE, "Entering EDITOR Mode. Restoring ECS from RAM...");
         currentState = EngineState.EDITOR;
         playPaused = false;
@@ -212,7 +212,6 @@ public class Main extends Engine {
         // The scene was rebuilt from the snapshot, and an entity may not have the number it
         // had: the edits recorded before name entities that may now be others.
         history.clear();
-        shell.showPlayState(false, false);
     }
 
     @Override
@@ -261,25 +260,6 @@ public class Main extends Engine {
                     registry.addComponent(cameraEntity, new CameraComponent(0.0f, currentW, currentH, -1.0f, 100.0f, false));
                 }
             }
-        }
-
-        // --- STATE MACHINE TRANSITION: F5, or the toolbar's Play, Pause and Stop ---
-        // The toolbar's choices are those of the last frame's interface, which runs after
-        // this update; F5 is read here. Play starts the scene, or stops it if it is playing;
-        // Stop stops it; Pause freezes it where it is while it plays.
-        boolean isF5Pressed = Input.isKeyPressed(Keys.F5);
-        boolean f5 = isF5Pressed && !wasF5Pressed;
-        wasF5Pressed = isF5Pressed;
-        if (currentState == EngineState.EDITOR && (f5 || shell.playAsked())) {
-            enterPlay();
-        } else if (currentState == EngineState.PLAY && (f5 || shell.stopAsked())) {
-            enterEditor();
-        }
-        if (currentState == EngineState.PLAY && shell.pauseAsked() != playPaused) {
-            playPaused = shell.pauseAsked();
-            physicsThread.setPaused(playPaused);
-            shell.showPlayState(true, playPaused);
-            Logger.info(Logger.System.CORE, playPaused ? "PLAY Mode paused." : "PLAY Mode resumed.");
         }
 
         // Cap deltaTime before any system update to prevent spiral-of-death if the main
@@ -400,13 +380,7 @@ public class Main extends Engine {
         setSceneSize(Math.round(shell.viewportWidth()  * shell.pixelScale()),
                      Math.round(shell.viewportHeight() * shell.pixelScale()));
 
-        if (shell.saveAsked()) saveCurrentScene();
-        if (shell.createAsked() != null) createEntity(shell.createAsked());
-        if (shell.deleteAsked()) deleteSelected();
-        // Esc leaves the editor while the scene has focus, as it did before; anywhere else it
-        // closes what is open, or leaves the field being typed into.
-        if (shell.quitAsked() || shell.escapeInViewport()) stop();
-        if (shell.restartAsked()) restart();
+        shell.runActions();
 
         // ── Entity Picking ────────────────────────────────────────────────────
         // A press on the scene → in 2D, unproject to world space and hit-test every sprite's
@@ -446,14 +420,19 @@ public class Main extends Engine {
                     }
                 }
             } else {
-                isDraggingEntity = false; // Mouse released, end the drag
-                // The move, start to end, is one change to undo — if it moved at all.
-                int moved = EditorState.getSelectedEntity();
-                TransformComponent t = registry.getComponent(moved, TransformComponent.class);
-                if (t != null && !t.position.equals(dragFrom)) {
-                    history.record(new MoveEntityEdit(registry, moved, dragFrom, t.position));
-                }
+                endDrag();   // the button was let go
             }
+        }
+    }
+
+    /** Lets go of the entity being dragged. The move, start to end, is one change to undo — if it moved at all. */
+    private void endDrag() {
+        if (!isDraggingEntity) return;
+        isDraggingEntity = false;
+        int moved = EditorState.getSelectedEntity();
+        TransformComponent t = moved == -1 ? null : registry.getComponent(moved, TransformComponent.class);
+        if (t != null && !t.position.equals(dragFrom)) {
+            history.record(new MoveEntityEdit(registry, moved, dragFrom, t.position));
         }
     }
 
@@ -699,11 +678,33 @@ public class Main extends Engine {
      * Closes the editor, for {@link #main} to open it again. A scene that was to be saved and
      * could not keeps it open: closing would lose the work.
      */
-    private void restart() {
-        if (currentState == EngineState.PLAY) enterEditor();   // the scene as edited, not as it plays
+    @Override
+    public void restart() {
+        if (currentState == EngineState.PLAY) stopPlaying();   // the scene as edited, not as it plays
         if (!saveCurrentScene()) return;
         reopen = true;
         stop();
+    }
+
+    @Override public void save()            { saveCurrentScene(); }
+    @Override public void quit()            { stop(); }
+    @Override public void undo()            { history.undo(); }
+    @Override public void redo()            { history.redo(); }
+    @Override public boolean canUndo()      { return history.canUndo(); }
+    @Override public boolean canRedo()      { return history.canRedo(); }
+    @Override public boolean hasSelection() { return EditorState.hasSelection(); }
+    @Override public void clearSelection()  { endDrag(); EditorState.deselect(); }
+    @Override public void createCube()      { create(true); }
+    @Override public void createQuad()      { create(false); }
+    @Override public boolean is3D()         { return RenderMode.active() == RenderMode.MODE_3D; }
+    @Override public boolean isPlaying()    { return currentState == EngineState.PLAY; }
+    @Override public boolean isPaused()     { return isPlaying() && playPaused; }
+
+    @Override
+    public void togglePause() {
+        playPaused = !playPaused;
+        physicsThread.setPaused(playPaused);
+        Logger.info(Logger.System.CORE, playPaused ? "PLAY Mode paused." : "PLAY Mode resumed.");
     }
 
     /** @return whether it was written */
@@ -713,13 +714,13 @@ public class Main extends Engine {
     }
 
     /**
-     * Creates what the Create menu asked for and selects it. In 3D a cube is put on the
+     * Creates an entity and selects it. In 3D a cube is put on the
      * ground, {@link #CREATE_DISTANCE} ahead of where the camera looks, snapped to whole units
      * so it lines up with the grid; in 2D a quad is put where the camera is.
      *
-     * @param what {@link com.aengine.editor.gui.EditorShell#CREATE_CUBE} or {@code CREATE_QUAD}
+     * @param cube whether it is a cube, in 3D only, and not a quad
      */
-    private void createEntity(String what) {
+    private void create(boolean cube) {
         Camera camera = getActiveCamera();
         if (camera == null) return;
         Vector3f eye = camera.getPosition();
@@ -731,7 +732,7 @@ public class Main extends Engine {
                 float z = Math.round(eye.z + (float) Math.sin(yaw) * CREATE_DISTANCE);
                 // The ground's top is at its Y; a 1-unit entity's centre sits half a unit above.
                 float y = GROUND_POSITION.y + 0.5f;
-                if (com.aengine.editor.gui.EditorShell.CREATE_CUBE.equals(what)) {
+                if (cube) {
                     created = EntityFactory.createCube(registry, x, y, z);
                 } else {
                     created = EntityFactory.createQuad(registry, x, y);
@@ -746,13 +747,10 @@ public class Main extends Engine {
         Logger.info(Logger.System.CORE, "Created %s", registry.getComponent(created, NameComponent.class).name);
     }
 
-    /**
-     * Deletes the selected entity, as Edit &gt; Delete or the Delete key ask; undo puts it
-     * back. Nothing happens with nothing selected, or while the scene plays.
-     */
-    private void deleteSelected() {
+    /** Deletes the selected entity; undo puts it back. */
+    @Override
+    public void delete() {
         int selected = EditorState.getSelectedEntity();
-        if (selected == -1 || currentState != EngineState.EDITOR) return;
         isDraggingEntity = false;   // what was held is gone
         EntityLifeEdit edit;
         synchronized (physicsThread.getSyncLock()) {
