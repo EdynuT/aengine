@@ -328,6 +328,9 @@ public final class EditorShell {
     /** @return the viewport's height in interface units, as last solved */
     public float viewportHeight() { return layout.height(surfaceScene); }
 
+    /** Has something drawn over the scene each frame, under menus and dialogs. */
+    public void setSceneOverlay(AegisWidgets.SurfaceOverlay overlay) { ae.setSurfaceOverlay(surfaceScene, overlay); }
+
     /** @return interface units per unit the system measures the mouse in */
     public float unitsPerMouse() { return unitsPerMouse; }
 

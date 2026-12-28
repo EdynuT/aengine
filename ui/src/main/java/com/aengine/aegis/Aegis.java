@@ -344,6 +344,23 @@ public final class Aegis {
     }
 
     /**
+     * Draws a line with round ends; see {@link AegisDrawList#addLine}.
+     *
+     * @param x0    where it begins, in interface units, origin top-left
+     * @param y0    where it begins, down
+     * @param x1    where it ends
+     * @param y1    where it ends, down
+     * @param width how thick it is
+     * @param r     red, 0..1
+     * @param g     green, 0..1
+     * @param b     blue, 0..1
+     * @param a     alpha, 0..1, straight
+     */
+    public void addLine(float x0, float y0, float x1, float y1, float width, float r, float g, float b, float a) {
+        drawList.addLine(x0, y0, x1, y1, width, r, g, b, a);
+    }
+
+    /**
      * Draws a texture, or part of one.
      *
      * @param x             left edge in pixels, origin top-left

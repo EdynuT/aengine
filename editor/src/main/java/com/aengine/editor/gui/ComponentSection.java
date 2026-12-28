@@ -72,18 +72,43 @@ final class ComponentSection {
         layout.setAlignX(content, AegisLayout.Align.STRETCH);
         layout.setGap(content, 6.0f);
         rows = new Row[fields.size()];
-        for (int i = 0; i < rows.length; i++) rows[i] = row(content, fields.get(i));
+        for (int i = 0; i < rows.length; i++) {
+            ComponentField field = fields.get(i);
+            int setter = indexOf(fields, field.setBy());
+            if (setter != -1) {
+                VectorRow row = new VectorRow(content, named(field), field, fields.get(setter));
+                rows[i] = row;
+                rows[setter] = row.setter;
+            } else if (!isSetter(fields, field)) {   // or it is with the one it sets
+                rows[i] = row(content, field);
+            }
+        }
+    }
+
+    private static int indexOf(List<ComponentField> fields, String key) {
+        for (int i = 0; i < fields.size(); i++) if (fields.get(i).key().equals(key)) return i;
+        return -1;
+    }
+
+    private static boolean isSetter(List<ComponentField> fields, ComponentField field) {
+        for (ComponentField other : fields) if (other.setBy().equals(field.key())) return true;
+        return false;
+    }
+
+    /** What the names of a field's widgets are made of: "ColliderIsTrigger". */
+    private String named(ComponentField field) {
+        String key = field.key().replaceAll("[^A-Za-z0-9]", "");
+        return name + Character.toUpperCase(key.charAt(0)) + key.substring(1);
     }
 
     private Row row(int parent, ComponentField field) {
-        String key = field.key().replaceAll("[^A-Za-z0-9]", "");
-        String of = name + Character.toUpperCase(key.charAt(0)) + key.substring(1);
+        String of = named(field);
         return switch (field.kind()) {
             case NUMBER, WHOLE_NUMBER -> new NumberRow(parent, of, field);
             case CHECK   -> new CheckRow(parent, of, field);
             case TEXT    -> new TextRow(parent, of, field);
             case CHOICE  -> new ChoiceRow(parent, of, field);
-            case VECTOR3 -> new VectorRow(parent, of, field);
+            case VECTOR3 -> new VectorRow(parent, of, field, null);
             case COLOUR  -> new ColourRow(parent, of, field);
         };
     }
@@ -130,8 +155,14 @@ final class ComponentSection {
             Object value = row.changed(component);
             if (value == null) continue;
             ComponentEdit edit = ComponentEdit.set(registry, entity, type, row.field, value == NOTHING ? null : value);
-            if (edit != null) record.accept(edit);
+            if (edit != null) record.accept(row instanceof CheckRow check && check.sets != null ? keeping(check.sets, component, edit, registry, entity) : edit);
         }
+    }
+
+    /** The edit of a field that sets another, which Undo then puts back too as the user had it. */
+    private UndoableEdit keeping(ComponentField set, Object component, ComponentEdit edit, Registry registry, int entity) {
+        Object value = set.get(component);
+        return new EditGroup(edit.name(), List.of(new ComponentEdit(registry, entity, type, set, value, value), edit));
     }
 
     /** Gives every field the value it has in a component just made. */
@@ -230,6 +261,8 @@ final class ComponentSection {
 
     private final class CheckRow extends Row {
         private final int checkbox;
+        /** The field the engine sets while this is on, or null. */
+        private ComponentField sets;
         private boolean shown;
 
         CheckRow(int parent, String of, ComponentField field) {
@@ -337,10 +370,15 @@ final class ComponentSection {
 
     private final class VectorRow extends Row {
         private final Number[] axes = new Number[3];
+        /** The checkbox that has the engine set the numbers, or null. */
+        private final CheckRow setter;
 
-        VectorRow(int parent, String of, ComponentField field) {
+        /** @param setBy the field of that checkbox, or null */
+        VectorRow(int parent, String of, ComponentField field, ComponentField setBy) {
             super(field);
             ae.label(parent, "label" + of, field.label());
+            setter = setBy == null ? null : new CheckRow(parent, named(setBy), setBy);
+            if (setter != null) setter.sets = field;
             int row = layout.row(parent);
             layout.setGap(row, 4.0f);
             for (int i = 0; i < 3; i++) {
@@ -354,7 +392,11 @@ final class ComponentSection {
         @Override
         void show(Object component, boolean other) {
             Vector3f value = (Vector3f) field.get(component);
-            for (int i = 0; i < 3; i++) axes[i].show(value.get(i), other);
+            boolean free = setter == null || !setter.field.check(component);
+            for (int i = 0; i < 3; i++) {
+                ae.setEnabled(axes[i].spinner, free);
+                axes[i].show(value.get(i), other || !free);
+            }
         }
 
         @Override

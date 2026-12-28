@@ -17,6 +17,7 @@ import com.aengine.ecs.systems.PhysicsSystem;
 import com.aengine.ecs.systems.ScriptSystem;
 import com.aengine.editor.gui.EditorShell;
 import com.aengine.editor.gui.HierarchyPanel;
+import com.aengine.editor.handles.ColliderMarks;
 import com.aengine.graphics.Camera;
 import com.aengine.graphics.Renderer2D;
 import com.aengine.graphics.Renderer3D;
@@ -53,6 +54,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
     private ViewportPicking picking;
     private SceneRenderer sceneRenderer;
     private final Ground ground = new Ground();
+    private final ColliderMarks colliders = new ColliderMarks(registry);
     /** Where the selected entity is in the world. */
     private final Matrix4f place = new Matrix4f();
     private UndoHistory history;
@@ -109,6 +111,11 @@ public final class Editor extends Engine implements EditorCommands.Host {
         commands = new EditorCommands(registry, physicsThread.getSyncLock(), history, recorder, playMode, picking, scene, this);
         shell = new EditorShell(getWindow(), commands);
         shell.showScene(scene.name(), workspace.path());
+        shell.setSceneOverlay((aegis, x, y, width, height) -> {
+            synchronized (physicsThread.getSyncLock()) {
+                colliders.draw(commands.areCollidersShown(), view.camera(), aegis, x, y, width, height);
+            }
+        });
 
         scriptSystem = new ScriptSystem();
         
@@ -246,6 +253,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
     /** Hands the inspector the selected entity, if any. */
     private void showInspector() {
         synchronized (physicsThread.getSyncLock()) {
+            if (EditorState.hasSelection()) colliders.fit(EditorState.getSelectedEntity());   // the size it shows
             shell.inspector().show(registry, EditorState.getSelectedEntity(), playMode.isPlaying());
         }
     }

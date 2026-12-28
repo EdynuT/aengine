@@ -174,6 +174,37 @@ class InspectorPanelTest {
     }
 
     @Test
+    void aFittedSizeIsShownAndNotEditedAndUndoGivesTheUsersBack() {
+        ColliderComponent collider = new ColliderComponent();
+        collider.size.set(3, 2, 1);
+        registry.addComponent(selected, collider);
+        frame();
+        frame();
+        float box = layout.y(find("checkboxColliderFitted"));
+        assertTrue(layout.y(find("labelColliderSize")) < box && box < layout.y(find("spinnerColliderSizeX")), "between the name and the numbers");
+        assertTrue(ae.isEnabled(find("spinnerColliderSizeX")));
+
+        click("checkboxColliderFitted");
+        assertTrue(collider.fitted);
+        collider.fit(new Vector3f(8, 8, 8));
+        frame();
+        assertEquals(4, spinner("spinnerColliderSizeX"));
+        assertFalse(ae.isEnabled(find("spinnerColliderSizeX")));
+
+        undo();
+        assertFalse(collider.fitted);
+        assertEquals(new Vector3f(3, 2, 1), collider.size);
+        frame();
+        assertTrue(ae.isEnabled(find("spinnerColliderSizeX")));
+
+        click("checkboxColliderFitted");
+        collider.fit(new Vector3f(8, 8, 8));
+        frame();
+        click("checkboxColliderFitted");
+        assertEquals(new Vector3f(4, 4, 4), collider.size, "turned off, it goes on from there");
+    }
+
+    @Test
     void eachKindOfFieldIsEditedAndUndone() {
         RigidbodyComponent body = new RigidbodyComponent();
         ColliderComponent collider = new ColliderComponent();

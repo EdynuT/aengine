@@ -2,6 +2,7 @@ package com.aengine.ecs.systems;
 
 import org.joml.Vector3f;
 
+import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.ColliderComponent;
 import com.aengine.ecs.components.ColliderType;
@@ -149,6 +150,61 @@ class PhysicsFallTest {
         steps(30);
         assertEquals(velocity(light).x, velocity(heavy).x, 1e-3f);
         assertTrue(velocity(light).x < 4.5f);
+    }
+
+    @Test
+    void aFittedColliderIsAsLargeAsItsObject() {
+        fitted(new Vector3f(0, -0.5f, 0), new Vector3f(), new Vector3f(20, 1, -20));
+        int middle = falling(0), nearTheEdge = falling(9.5f), past = falling(12);
+        steps(300);
+        assertEquals(1, position(middle).y, 0.02f);
+        assertEquals(1, position(nearTheEdge).y, 0.02f);
+        assertTrue(position(past).y < -10);
+    }
+
+    @Test
+    void aFittedColliderTurnsWithItsObject() {
+        fitted(new Vector3f(0, -0.5f, 0), new Vector3f(), new Vector3f(20, 1, 20));
+        int box = fitted(new Vector3f(0, 4, 0), new Vector3f(0, 0, 45), new Vector3f(1));
+        registry.addComponent(box, new RigidbodyComponent());
+        steps(300);
+        assertEquals(Math.sqrt(0.5), position(box).y, 0.02f, "it rests on its edge");
+    }
+
+    @Test
+    void aFittedColliderInsideAScaledEntityIsAsLargeAsItLooks() {
+        int parent = registry.createEntity();
+        registry.addComponent(parent, new TransformComponent(new Vector3f(0, -5, 0), new Vector3f(), new Vector3f(10, 10, 10)));
+        int floor = fitted(new Vector3f(0, 0.4f, 0), new Vector3f(), new Vector3f(2, 0.2f, 2));
+        assertTrue(EntityTree.put(registry, floor, parent));
+        registry.getComponent(floor, TransformComponent.class).position.set(0, 0.4f, 0);
+        registry.getComponent(floor, TransformComponent.class).scale.set(2, 0.2f, 2);
+        int box = falling(9);
+        steps(300);
+        assertEquals(1, position(box).y, 0.02f);
+    }
+
+    @Test
+    void aFittedBallHasItsObjectsLargestSide() {
+        ColliderComponent ball = new ColliderComponent(ColliderType.SPHERE);
+        ball.fit(new Vector3f(4, 4, 4));
+        assertEquals(0.5f, ball.getRadius(), "not fitted, it is as the user set it");
+        ball.fitted = true;
+        ball.fit(new Vector3f(1, -4, 2));
+        assertEquals(2, ball.getRadius());
+    }
+
+    private int falling(float x) {
+        int e = fitted(new Vector3f(x, 5, 0), new Vector3f(), new Vector3f(2, 2, 2));
+        registry.addComponent(e, new RigidbodyComponent());
+        return e;
+    }
+
+    private int fitted(Vector3f at, Vector3f turned, Vector3f scale) {
+        int e = registry.createEntity();
+        registry.addComponent(e, new TransformComponent(at, turned, scale));
+        registry.addComponent(e, ComponentRegistry.engine().create(ColliderComponent.class));   // as the user adds one
+        return e;
     }
 
     private RigidbodyComponent rigidbody(int e) { return registry.getComponent(e, RigidbodyComponent.class); }

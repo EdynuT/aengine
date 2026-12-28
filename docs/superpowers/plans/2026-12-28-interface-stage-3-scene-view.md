@@ -111,6 +111,8 @@
 
 ### Task 4: Drawing over a surface, in Aegis
 
+**Done early, with the colliders' lines:** `addLine` (in `AegisDrawList` and `Aegis`), `setSurfaceOverlay`, whose overlay is handed the `Aegis` and not its draw list, `HandleMath.segment` of Task 5, the icons `grid` and `camera`, and `ColliderMarks`: the selected entity's colliders, or all of them with `view.colliders`. What is left here is the theme's entries and the other icons.
+
 **Files:**
 - Modify: `ui/src/main/java/com/aengine/aegis/AegisDrawList.java`, `AegisWidgets.java`, `AegisStyle.java`, `AegisThemeCatalogue.java`; `ui/src/main/resources/icons/icons.json`
 - Test: `AegisDrawListTest`, `AegisSurfaceTest`, `AegisThemeTest`
@@ -199,9 +201,12 @@
 - Test: `SceneMarksTest`
 
 **Interfaces:**
-- Produces `SceneMarks`: an icon over each camera and each sound that has no mesh or sprite, of one size at any distance, `int under(Camera, float ndcX, float ndcY)`, and, for the selected camera, the lines of what it sees. `view.grid` does not hide them; the Game tab never has them.
+- Produces `SceneMarks`: an icon over each camera and each sound that has no mesh or sprite, of one size at any distance, `int under(Camera, float ndcX, float ndcY)`, and the beam of each camera. `view.grid` does not hide them; the Game tab never has them.
+- A camera's icon is a film camera seen from the side: two reels, a body and a lens. It is our own drawing. It always faces the view, and is turned on the screen so that its lens points where the camera looks; pointing left it is mirrored, never upside down, and seen from right behind or in front it stays upright.
+- The beam opens from the lens as wide as the camera sees: dashed edges, and a faint fill inside. In perspective it is the pyramid of its field of view and of the Game image's shape; orthographic, the box it sees, which from the flat view is a rectangle around the icon. The selected camera's is in the accent colour, the others' in grey.
+- Produces the action `view.beams` (*Camera beams*), checked when on, on from the start and kept in `editor.json`. It hides the beams and leaves the icons.
 
-- [ ] **Step 1: Write the failing tests:** `aCameraIsSelectedByItsIcon`, `theNearestIconWins`, `anIconBehindTheCameraIsNotThere`, `whatACameraSeesFollowsItsFields`, `theLinesOfACameraBesideTheViewDoNotCrossTheScreen`.
+- [ ] **Step 1: Write the failing tests:** `aCameraIsSelectedByItsIcon`, `theNearestIconWins`, `anIconBehindTheCameraIsNotThere`, `whatACameraSeesFollowsItsFields`, `theLinesOfACameraBesideTheViewDoNotCrossTheScreen`, `theLensPointsWhereTheCameraLooks`, `lookingLeftTheIconIsNotUpsideDown`, `hiddenBeamsLeaveTheIcons`.
 - [ ] **Step 2: Run them.** Expected: they do not compile.
 - [ ] **Step 3: Implement.** The lines go through `HandleMath.segment`. They stop at 20 units when `far` is further, so that they can be told apart from the scene.
 - [ ] **Step 4: Run every test.** Expected: all pass, and an idle frame with 100 icons allocates nothing.

@@ -297,6 +297,7 @@ public class PhysicsSystem {
 
             // Clear last frame's contact flag
             c.isColliding = false;
+            c.fit(t.scale);
 
             // World-space AABB centre = transform position + collider local offset
             float cx = t.position.x + c.offset.x;

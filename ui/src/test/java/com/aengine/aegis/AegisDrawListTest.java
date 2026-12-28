@@ -22,4 +22,37 @@ class AegisDrawListTest {
         assertEquals(100, list.commandClipW(last), "clipped to the panel, not the window");
         assertEquals(100, list.commandClipH(last));
     }
+
+    @Test
+    void aLineCoversItsLengthWidthAndSoftEdge() {
+        AegisDrawList list = new AegisDrawList(4);
+        list.begin(800, 600);
+        list.addLine(100, 100, 100, 200, 4, 1, 1, 1, 1);   // straight down
+        list.end();
+        assertEquals(6, list.indexCount());
+        assertEquals(96, corner(list, 0, true), 1e-3f);    // half its width, and two pixels to fade in
+        assertEquals(104, corner(list, 0, false), 1e-3f);
+        assertEquals(96, corner(list, 1, true), 1e-3f);    // its ends are round, past the points
+        assertEquals(204, corner(list, 1, false), 1e-3f);
+    }
+
+    @Test
+    void aLineOfNoLengthIsADot() {
+        AegisDrawList list = new AegisDrawList(4);
+        list.begin(800, 600);
+        list.addLine(50, 60, 50, 60, 4, 1, 1, 1, 1);
+        list.end();
+        assertEquals(46, corner(list, 0, true), 1e-3f);
+        assertEquals(64, corner(list, 1, false), 1e-3f);
+    }
+
+    /** The least or the most of the vertices' X (0) or Y (1). */
+    private static float corner(AegisDrawList list, int axis, boolean least) {
+        float found = least ? Float.MAX_VALUE : -Float.MAX_VALUE;
+        for (int i = axis; i < list.vertexWords(); i += AegisDrawList.WORDS_PER_VERTEX) {
+            float at = Float.intBitsToFloat(list.vertices()[i]);
+            found = least ? Math.min(found, at) : Math.max(found, at);
+        }
+        return found;
+    }
 }

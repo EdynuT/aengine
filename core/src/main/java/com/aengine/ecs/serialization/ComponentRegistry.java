@@ -5,6 +5,7 @@ import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.AudioSourceComponent;
 import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.ColliderComponent;
+import com.aengine.ecs.components.ColliderType;
 import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.components.RigidbodyComponent;
@@ -66,7 +67,10 @@ public final class ComponentRegistry {
             s.texture = s.texturePath != null && !s.texturePath.isEmpty() ? AssetManager.getTexture(s.texturePath) : null);
         r.register(MeshComponent.class, null);
         r.register(CameraComponent.class, null);
-        r.register(ColliderComponent.class, null);
+        r.register(ColliderComponent.class, null, c -> {
+            c.type = ColliderType.OBB;   // which turns with its object
+            c.fitted = true;
+        });
         r.register(RigidbodyComponent.class, null);
         r.register(ScriptComponent.class, null);
         // A sound whose path changed is loaded again by the audio system.
@@ -86,7 +90,18 @@ public final class ComponentRegistry {
      *                               cannot handle, two fields with one key, or a name already
      *                               registered — bugs in the engine, caught at startup
      */
-    public <T> void register(Class<T> type, Consumer<? super T> refresh) {
+    public <T> void register(Class<T> type, Consumer<? super T> refresh) { register(type, refresh, null); }
+
+    /**
+     * Registers a component that starts otherwise when the user adds it than when a file is read.
+     *
+     * @param type    the component's class
+     * @param refresh as in {@link #register(Class, Consumer)}
+     * @param asAdded what to change in one that {@link #create} makes; {@code null} for nothing. A
+     *                file that leaves a field out means what its constructor gives
+     * @param <T>     the component's type
+     */
+    public <T> void register(Class<T> type, Consumer<? super T> refresh, Consumer<? super T> asAdded) {
         Constructor<T> constructor;
         try {
             constructor = type.getConstructor();
@@ -109,7 +124,16 @@ public final class ComponentRegistry {
             }
             fields.add(field);
         }
-        Type<T> entry = new Type<>(type.getSimpleName(), type, constructor, List.copyOf(fields), refresh);
+        for (ComponentField field : fields) {
+            if (field.setBy().isEmpty()) continue;
+            boolean known = false;
+            for (ComponentField other : fields) known |= other.key().equals(field.setBy()) && other.kind() == ComponentField.Kind.CHECK;
+            if (!known || field.kind() != ComponentField.Kind.VECTOR3) {
+                throw new IllegalStateException(type.getSimpleName() + "." + field.key() + " is set by \"" + field.setBy()
+                    + "\": it must be a vector, and that an @Editable boolean beside it.");
+            }
+        }
+        Type<T> entry = new Type<>(type.getSimpleName(), type, constructor, List.copyOf(fields), refresh, asAdded);
         byName.put(entry.name, entry);
         byClass.put(type, entry);
     }
@@ -141,7 +165,7 @@ public final class ComponentRegistry {
      * @param type a registered component
      * @return the new component
      */
-    public Object create(Class<?> type) { return registered(type).create(); }
+    public Object create(Class<?> type) { return registered(type).createAsAdded(); }
 
     /**
      * Has a component take up fields that were set: loads the texture or the sound they name now.
@@ -237,13 +261,15 @@ public final class ComponentRegistry {
         final Constructor<T> constructor;
         final List<ComponentField> fields;
         final Consumer<? super T> refresh;
+        final Consumer<? super T> asAdded;
 
-        Type(String name, Class<T> type, Constructor<T> constructor, List<ComponentField> fields, Consumer<? super T> refresh) {
+        Type(String name, Class<T> type, Constructor<T> constructor, List<ComponentField> fields, Consumer<? super T> refresh, Consumer<? super T> asAdded) {
             this.name = name;
             this.type = type;
             this.constructor = constructor;
             this.fields = fields;
             this.refresh = refresh;
+            this.asAdded = asAdded;
         }
 
         T create() {
@@ -252,6 +278,12 @@ public final class ComponentRegistry {
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException("Could not make a " + name, e);
             }
+        }
+
+        T createAsAdded() {
+            T made = create();
+            if (asAdded != null) asAdded.accept(made);
+            return made;
         }
 
         void refresh(Object component) { if (refresh != null) refresh.accept(type.cast(component)); }

@@ -50,6 +50,7 @@ final class MenuBar {
         menuView = ae.menu(bar, "menuView", "View");
         ae.actionItem(menuView, "menuItemFlat", "view.flat");
         ae.actionItem(menuView, "menuItemGrid", "view.grid");
+        ae.actionItem(menuView, "menuItemColliders", "view.colliders");
         ae.separator(menuView, "separatorScene");
         ae.actionItem(menuView, "menuItemHierarchy", "view.hierarchy");
         ae.actionItem(menuView, "menuItemAssets",    "view.assets");

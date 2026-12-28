@@ -129,6 +129,7 @@ class ComponentRegistryTest {
         assertEquals(3.0f, rb.restitution, "outside 0 to 1: said, and used as it always was");
         ColliderComponent c = registry.getComponent(e, ColliderComponent.class);
         assertEquals(ColliderType.AABB, c.type);
+        assertFalse(c.fitted, "a file from before there was such a thing keeps its size");
         assertEquals(new Vector3f(0.5f, 0.5f, 0.5f), c.size);
         TransformComponent t = registry.getComponent(e, TransformComponent.class);
         assertEquals(new Vector3f(0, 0, 0), t.position, "too large for a float");

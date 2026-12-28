@@ -119,6 +119,8 @@ public final class EditorCommands implements EditorActions.Commands {
     @Override public boolean isFlat()       { return host.isFlat(); }
     @Override public boolean isGridShown()  { return gridShown; }
     @Override public void toggleGrid()      { gridShown = !gridShown; }
+    @Override public boolean areCollidersShown() { return collidersShown; }
+    @Override public void toggleColliders()      { collidersShown = !collidersShown; }
     @Override public boolean isPlaying()    { return playMode.isPlaying(); }
     @Override public boolean isPaused()     { return playMode.isPaused(); }
 
@@ -126,6 +128,8 @@ public final class EditorCommands implements EditorActions.Commands {
 
     /** Whether the editor draws its ground and its grid. */
     private boolean gridShown = true;
+    /** Whether every collider is drawn, and not only the selected entity's. */
+    private boolean collidersShown;
 
     @Override
     public void toggleFlat() {

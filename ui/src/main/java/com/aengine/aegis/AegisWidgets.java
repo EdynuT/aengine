@@ -308,6 +308,8 @@ public final class AegisWidgets {
     private final int[]     surfaceTexture;
     /** Whether a surface's texture is stored bottom row first, as a framebuffer's is. */
     private final boolean[] surfaceUpsideDown;
+    /** What is drawn over each surface, or null. */
+    private final SurfaceOverlay[] surfaceOverlay;
 
     /** Each dialog's default button — what Enter activates from a field in it — or NONE. */
     private final int[] defaultButton;
@@ -570,6 +572,7 @@ public final class AegisWidgets {
         this.toggleGroup       = new int[capacity];
         this.disabled          = new boolean[capacity];
         this.surfaceUpsideDown = new boolean[capacity];
+        this.surfaceOverlay = new SurfaceOverlay[capacity];
         this.titleMenu       = new int[capacity];
         this.menuOwner       = new int[capacity];
         this.itemSubMenu     = new int[capacity];
@@ -6207,6 +6210,7 @@ public final class AegisWidgets {
         defaultButton[n] = 0;
         surfaceTexture[n] = 0;
         surfaceUpsideDown[n] = false;
+        surfaceOverlay[n] = null;
         icon[n] = AegisIcons.NONE;
         actionOf[n] = null;
         textUse[n] = null;
@@ -6799,6 +6803,29 @@ public final class AegisWidgets {
         aegis.popClipRect();
     }
 
+    /** What draws over a surface: see {@link #setSurfaceOverlay}. */
+    public interface SurfaceOverlay {
+        /**
+         * Draws, clipped to the surface.
+         *
+         * @param aegis  what to draw with
+         * @param x      the surface's left edge, in interface units
+         * @param y      its top edge
+         * @param width  how wide it is
+         * @param height how high
+         */
+        void draw(Aegis aegis, float x, float y, float width, float height);
+    }
+
+    /**
+     * Has something drawn over what a surface shows, each frame: under menus and dialogs, and
+     * under the edge that says it has the focus.
+     *
+     * @param node    the surface
+     * @param overlay what draws, or null for nothing
+     */
+    public void setSurfaceOverlay(int node, SurfaceOverlay overlay) { surfaceOverlay[node] = overlay; }
+
     private void drawSurface(int node) {
         AegisStyle style = styleOf(node);
         float x = layout.x(node), y = layout.y(node), w = layout.width(node), h = layout.height(node);
@@ -6810,6 +6837,11 @@ public final class AegisWidgets {
         } else {
             float[] fill = style.surfaceFill;
             aegis.addRoundedRect(x, y, w, h, 0.0f, fill[0], fill[1], fill[2], fill[3]);
+        }
+        if (surfaceOverlay[node] != null) {
+            aegis.pushClipRect(x, y, w, h);
+            surfaceOverlay[node].draw(aegis, x, y, w, h);
+            aegis.popClipRect();
         }
         if (tree.isFocused(node)) {
             float[] edge = style.surfaceBorderFocused;

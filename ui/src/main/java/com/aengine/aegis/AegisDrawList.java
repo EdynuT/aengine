@@ -350,6 +350,45 @@ public final class AegisDrawList {
         indices[indexCount++] = base + 0;
     }
 
+    /**
+     * Submits a line with round ends and soft edges: a rounded rectangle turned to lie between two
+     * points. One with no length is a dot.
+     *
+     * @param x0    where it begins, in pixels, origin top-left
+     * @param y0    where it begins, down
+     * @param x1    where it ends
+     * @param y1    where it ends, down
+     * @param width how thick it is, in pixels
+     * @param r     red, 0..1
+     * @param g     green, 0..1
+     * @param b     blue, 0..1
+     * @param a     alpha, 0..1, straight
+     */
+    public void addLine(float x0, float y0, float x1, float y1, float width, float r, float g, float b, float a) {
+        if (vertexCount / VERTICES_PER_QUAD >= maxQuads) return;
+        if (currentTexture != 0) {
+            flushCommand();
+            currentTexture = 0;
+        }
+        float dx = x1 - x0, dy = y1 - y0, length = (float) Math.sqrt(dx * dx + dy * dy);
+        if (length < 1e-4f) { dx = 1.0f; dy = 0.0f; } else { dx /= length; dy /= length; }
+        float halfH = width * 0.5f, halfW = length * 0.5f + halfH;
+        float outerW = halfW + AA_PADDING, outerH = halfH + AA_PADDING;
+        float centreX = (x0 + x1) * 0.5f, centreY = (y0 + y1) * 0.5f;
+        int color = packColor(r, g, b, a), base = vertexCount;
+        for (int i = 0; i < VERTICES_PER_QUAD; i++) {
+            float lx = i == 0 || i == 3 ? -outerW : outerW, ly = i < 2 ? -outerH : outerH;
+            pushVertex(centreX + lx * dx - ly * dy, centreY + lx * dy + ly * dx, lx, ly,
+                       halfW, halfH, halfH, color, 0, 0, MODE_SHAPE, 0, 0.0f);
+        }
+        indices[indexCount++] = base;
+        indices[indexCount++] = base + 1;
+        indices[indexCount++] = base + 2;
+        indices[indexCount++] = base + 2;
+        indices[indexCount++] = base + 3;
+        indices[indexCount++] = base;
+    }
+
     private void pushVertex(float px, float py, float lx, float ly,
                             float halfW, float halfH, float radius,
                             int color, float u, float v, float mode,

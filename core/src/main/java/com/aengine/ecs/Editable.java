@@ -63,6 +63,14 @@ public @interface Editable {
      */
     String[] oneOf() default {};
 
+    /**
+     * The key of a {@code boolean} beside it that, while on, has the engine set this vector: the
+     * Inspector then shows its numbers and does not let them be changed, with the checkbox over them.
+     *
+     * @return the key, or empty if only the user sets it
+     */
+    String setBy() default "";
+
     /** Whether the numbers are angles in degrees: the Inspector shows them from -180 to 180, going round. */
     boolean angle() default false;
 }

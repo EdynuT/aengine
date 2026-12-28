@@ -44,6 +44,7 @@ public final class ComponentField {
     private final float min;
     private final float max;
     private final boolean angle;
+    private final String setBy;
     private final Object[] choices;
 
     ComponentField(Field field) {
@@ -68,6 +69,7 @@ public final class ComponentField {
         this.min   = editable.min();
         this.max   = editable.max();
         this.angle = editable.angle();
+        this.setBy = editable.setBy();
     }
 
     private static Kind kindOf(Class<?> type, String where) {
@@ -99,6 +101,9 @@ public final class ComponentField {
 
     /** @return whether its numbers are angles in degrees */
     public boolean isAngle() { return angle; }
+
+    /** @return the key of the field that, while on, has the engine set this one, or empty: {@link Editable#setBy} */
+    public String setBy() { return setBy; }
 
     /** @return for a {@link Kind#CHOICE}, its constants in order; otherwise none */
     public Object[] choices() {

@@ -76,6 +76,28 @@ class AegisSurfaceTest {
     }
 
     @Test
+    void whatIsDrawnOverASurfaceIsToldWhereItIs() {
+        int surface = ae.surface(shell.root, "surfaceScene");
+        layout.setSize(surface, 400.0f, 300.0f);
+        shell.frame();
+        float[] told = new float[4];
+        ae.setSurfaceOverlay(surface, (aegis, x, y, width, height) -> {
+            told[0] = x; told[1] = y; told[2] = width; told[3] = height;
+            aegis.addLine(x - 50, y, x + width + 50, y + height, 2, 1, 1, 1, 1);
+        });
+        shell.draw();
+        assertEquals(layout.x(surface), told[0]);
+        assertEquals(layout.y(surface), told[1]);
+        assertEquals(layout.width(surface), told[2]);
+        assertEquals(layout.height(surface), told[3]);
+
+        told[2] = 0;
+        ae.setSurfaceOverlay(surface, null);
+        shell.draw();
+        assertEquals(0, told[2], "none any more");
+    }
+
+    @Test
     void panelsAndTheScreenAreDrawnButAreNotWidgets() throws Exception {
         AegisScreens screens = shell.aegis.screens();
         int viewport = screens.columnPanel("viewport");

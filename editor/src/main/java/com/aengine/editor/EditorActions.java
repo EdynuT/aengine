@@ -69,6 +69,10 @@ public final class EditorActions {
        boolean isGridShown();
        /** Draws it, or no longer does. */
        void toggleGrid();
+       /** @return whether every collider is drawn over the scene, and not only the selected entity's */
+       boolean areCollidersShown();
+       /** Draws them, or no longer does. */
+       void toggleColliders();
 
        /** Starts the scene. */
        void play();
@@ -176,6 +180,7 @@ public final class EditorActions {
 
        actions.add("view.flat", "2D", null, null, commands::toggleFlat).checkedWhen(commands::isFlat);
        actions.add("view.grid", "Grid", "grid", null, commands::toggleGrid).checkedWhen(commands::isGridShown);
+       actions.add("view.colliders", "All colliders", null, null, commands::toggleColliders).checkedWhen(commands::areCollidersShown);
 
        panel(actions, screen, "hierarchy", "Hierarchy");
        panel(actions, screen, "assets",    "Assets");

@@ -16,10 +16,17 @@ public class ColliderComponent {
 
     /**
      * Extents/Size: For AABB/OBB represents half the size (half-extents). For SPHERE, x is the radius.
-     * The default of 0.5 on every axis is a 1x1x1 box. Not multiplied by the transform's scale.
+     * The default of 0.5 on every axis is a 1x1x1 box. Not multiplied by the transform's scale. While {@link #fitted}, it is set from the object.
      */
-    @Editable(label = "Size", min = 0)
+    @Editable(label = "Size", min = 0, setBy = "fitted")
     public final Vector3f size = new Vector3f(0.5f, 0.5f, 0.5f);
+
+    /**
+     * Whether {@link #size} follows the object: its mesh or sprite, with its scale. Off in one read
+     * from a file that does not say, and on in one the user adds.
+     */
+    @Editable(label = "Fitted to the object")
+    public boolean fitted = false;
 
     /** Local Offset: Allows shifting the hitbox relative to the entity's Transform center. */
     @Editable(label = "Offset")
@@ -65,6 +72,19 @@ public class ColliderComponent {
     public ColliderComponent(ColliderType type, float sx, float sy, float sz) {
         this.type = type;
         this.size.set(sx, sy, sz);
+    }
+
+    /**
+     * If it is {@link #fitted}, takes the size of its object; if not, does nothing. Every mesh and
+     * sprite there is comes from a unit cube or square, so that is its scale. A sphere takes the
+     * largest side.
+     *
+     * @param scale the object's scale in the world
+     */
+    public void fit(Vector3f scale) {
+        if (!fitted) return;
+        size.set(scale).absolute().mul(0.5f);
+        if (type == ColliderType.SPHERE) size.set(Math.max(size.x, Math.max(size.y, size.z)));
     }
 
     /**
