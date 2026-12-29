@@ -600,6 +600,24 @@ public final class ShellFiles {
         });
     }
 
+    /** @return whether what the cameras see is drawn over the scene, {@code "beams"} in {@code editor.json}; true if it does not say */
+    public static boolean readBeams() {
+        Path file = settingsFile();
+        if (!Files.exists(file)) return true;
+        try (java.io.Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            if (!(JsonParser.parseReader(reader) instanceof JsonObject top)) return true;   // readChoices says so
+            JsonElement e = top.get("beams");
+            if (e instanceof JsonPrimitive p && p.isBoolean()) return p.getAsBoolean();
+            if (e != null) Logger.warn(Logger.System.UI, "%s: \"beams\" should be true or false; it is passed over.", file);
+        } catch (IOException | RuntimeException e) {
+            Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); \"beams\" in it is passed over.", file, e.getMessage());
+        }
+        return true;
+    }
+
+    /** Keeps that, for {@link #readBeams}. */
+    public static void saveBeams(boolean shown) { changeSettings(top -> top.addProperty("beams", shown)); }
+
     /** Changes {@code editor.json}, keeping what {@code change} does not touch. */
     private static void changeSettings(Consumer<JsonObject> change) {
         Path file = settingsFile();

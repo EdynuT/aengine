@@ -11,6 +11,7 @@ import com.aengine.ecs.components.TransformComponent;
 import com.aengine.ecs.systems.AudioSystem;
 import com.aengine.ecs.systems.PhysicsSystem;
 import com.aengine.editor.handles.Handles;
+import com.aengine.editor.handles.SceneMarks;
 import com.aengine.editor.handles.Snapping;
 import com.aengine.editor.handles.Tool;
 import com.aengine.graphics.Camera;
@@ -40,7 +41,8 @@ class EditorCommandsTest {
         @Override public void keepSnapping(boolean on) { kept = on; }
         private Vector3f centre;
         private float radius;
-        private Boolean kept;
+        @Override public void keepBeams(boolean shown) { beams = shown; }
+        private Boolean kept, beams;
     }
 
     @TempDir Path folder;
@@ -50,7 +52,8 @@ class EditorCommandsTest {
     private final PlayMode play = new PlayMode(registry, new PhysicsThread(registry, new PhysicsSystem()), new AudioSystem());
     private final Window window = new Window();
     private final Snapping snapping = new Snapping();
-    private final ViewportPicking picking = new ViewportPicking(registry, lock, history::record, snapping);
+    private final SceneMarks marks = new SceneMarks(registry);
+    private final ViewportPicking picking = new ViewportPicking(registry, lock, history::record, snapping, marks);
     private final Handles handles = new Handles(registry, lock, history::record, snapping);
     private EditorCommands commands;
 
@@ -58,7 +61,7 @@ class EditorCommandsTest {
     void anEmptyScene() {
         FileSystem.mountProject(folder.toString());
         commands = new EditorCommands(registry, lock, history, history::record, play,
-            picking, handles, snapping, new SceneFile(registry, history, false), window);
+            picking, handles, snapping, marks, new SceneFile(registry, history, false), window);
     }
 
     @AfterEach
@@ -261,6 +264,14 @@ class EditorCommandsTest {
         EditorState.select(cubes[0]);
         commands.focusSelection();
         assertEquals(0.05f, window.radius, "nothing is smaller than a tenth across");
+    }
+
+    @Test
+    void whetherTheBeamsAreShownIsKeptForTheNextStart() {
+        assertTrue(commands.areBeamsShown(), "from the start");
+        commands.toggleBeams();
+        assertFalse(commands.areBeamsShown());
+        assertEquals(false, window.beams);
     }
 
     @Test

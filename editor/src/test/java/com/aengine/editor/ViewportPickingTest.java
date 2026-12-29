@@ -8,6 +8,7 @@ import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.RigidbodyComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
+import com.aengine.editor.handles.SceneMarks;
 import com.aengine.editor.handles.Snapping;
 import com.aengine.graphics.Camera;
 import org.joml.Vector3f;
@@ -22,7 +23,7 @@ class ViewportPickingTest {
     private final Registry registry = new Registry();
     private final List<UndoableEdit> edits = new ArrayList<>();
     private final Snapping snapping = new Snapping();
-    private final ViewportPicking picking = new ViewportPicking(registry, new Object(), edits::add, snapping);
+    private final ViewportPicking picking = new ViewportPicking(registry, new Object(), edits::add, snapping, new SceneMarks(registry));
     /** Ten units to each side: a tenth of the viewport's half is one unit. */
     private final Camera flat = Camera.orthographic(-10, 10, -10, 10);
     /** The same, seeing far ahead and behind, as the editor's flat view does. */

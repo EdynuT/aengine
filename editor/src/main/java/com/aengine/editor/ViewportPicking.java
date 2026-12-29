@@ -7,6 +7,7 @@ import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.editor.handles.Handles;
+import com.aengine.editor.handles.SceneMarks;
 import com.aengine.editor.handles.Snapping;
 import com.aengine.graphics.Camera;
 import com.aengine.graphics.Picking;
@@ -32,6 +33,7 @@ public final class ViewportPicking {
     private final Object lock;
     private final Consumer<UndoableEdit> recorder;
     private final Snapping snapping;
+    private final SceneMarks marks;
 
     private boolean dragging;
     /** What is held, and its transform when the drag began, to record the move for undo. */
@@ -66,12 +68,14 @@ public final class ViewportPicking {
      * @param lock     held while an entity is moved: the physics writes to them too
      * @param recorder takes each finished move, to be undone
      * @param snapping the steps a move goes by
+     * @param marks    the icons of what has no shape, pressed before what is behind them
      */
-    public ViewportPicking(Registry registry, Object lock, Consumer<UndoableEdit> recorder, Snapping snapping) {
+    public ViewportPicking(Registry registry, Object lock, Consumer<UndoableEdit> recorder, Snapping snapping, SceneMarks marks) {
         this.registry = registry;
         this.lock = lock;
         this.recorder = recorder;
         this.snapping = snapping;
+        this.marks = marks;
     }
 
     /** @return whether an entity is held by the pointer */
@@ -86,7 +90,9 @@ public final class ViewportPicking {
         if (camera == null) return;
         release();
         Picking.ray(camera.getViewProjection(), ndcX, ndcY, rayOrigin, rayDirection);
-        int hit = camera.isOrthographic() ? pickFlat() : pick3D();
+        int hit = marks.under(camera, ndcX, ndcY);   // drawn over everything
+        if (hit != -1) nearest = worldPosition(hit).sub(rayOrigin).dot(rayDirection);
+        else           hit = camera.isOrthographic() ? pickFlat() : pick3D();
         EditorState.select(hit);   // -1 deselects
         if (hit == -1 || !hold) return;
 

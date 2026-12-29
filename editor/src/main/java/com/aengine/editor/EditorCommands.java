@@ -7,6 +7,7 @@ import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.editor.handles.Handles;
+import com.aengine.editor.handles.SceneMarks;
 import com.aengine.editor.handles.Snapping;
 import com.aengine.editor.handles.Tool;
 import com.aengine.graphics.Camera;
@@ -33,6 +34,8 @@ public final class EditorCommands implements EditorActions.Commands {
         void frame(Vector3f centre, float radius);
         /** Keeps, for the next start, whether drags go by steps. */
         void keepSnapping(boolean on);
+        /** Keeps, for the next start, whether what the cameras see is drawn. */
+        void keepBeams(boolean shown);
         /** Lets the user write an entity's name in the Hierarchy. */
         void renameEntity(int entity);
     }
@@ -48,6 +51,7 @@ public final class EditorCommands implements EditorActions.Commands {
     private final ViewportPicking picking;
     private final Handles handles;
     private final Snapping snapping;
+    private final SceneMarks marks;
     private final SceneFile scene;
     private final Host host;
 
@@ -60,11 +64,12 @@ public final class EditorCommands implements EditorActions.Commands {
      * @param picking  what holds an entity by the pointer: let go before the selection changes
      * @param handles  the same, by a handle
      * @param snapping the steps both go by
+     * @param marks    the icons and beams over the scene
      * @param scene    the scene's file
      * @param host     the editor's window and interface
      */
     public EditorCommands(Registry registry, Object lock, UndoHistory history, Consumer<UndoableEdit> recorder,
-                          PlayMode playMode, ViewportPicking picking, Handles handles, Snapping snapping, SceneFile scene, Host host) {
+                          PlayMode playMode, ViewportPicking picking, Handles handles, Snapping snapping, SceneMarks marks, SceneFile scene, Host host) {
         this.registry = registry;
         this.lock = lock;
         this.history = history;
@@ -73,6 +78,7 @@ public final class EditorCommands implements EditorActions.Commands {
         this.picking = picking;
         this.handles = handles;
         this.snapping = snapping;
+        this.marks = marks;
         this.scene = scene;
         this.host = host;
     }
@@ -105,6 +111,14 @@ public final class EditorCommands implements EditorActions.Commands {
     public void useTool(Tool tool) {
         letGo();
         handles.setTool(tool);
+    }
+
+    @Override public boolean areBeamsShown() { return marks.areBeamsShown(); }
+
+    @Override
+    public void toggleBeams() {
+        marks.setBeamsShown(!marks.areBeamsShown());
+        host.keepBeams(marks.areBeamsShown());
     }
 
     @Override public boolean isSnapping() { return snapping.isOn(); }

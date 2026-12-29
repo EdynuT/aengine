@@ -69,7 +69,9 @@ public final class FakeEditor implements EditorActions.Commands, EditorActions.S
     @Override public boolean areAxesLocal()                { return localAxes; }
     @Override public void toggleLocalAxes()                { localAxes = !localAxes; }
     @Override public void focusSelection()                 { done.add("focus"); }
-    public boolean snapping, localAxes;
+    @Override public boolean areBeamsShown()               { return beams; }
+    @Override public void toggleBeams()                    { beams = !beams; }
+    public boolean snapping, localAxes, beams = true;
     public Tool tool = Tool.MOVE;
     public boolean holding, lookingAround;
     @Override public boolean hasCamera()                   { return camera; }

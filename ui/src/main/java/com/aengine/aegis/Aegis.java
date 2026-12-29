@@ -221,8 +221,21 @@ public final class Aegis {
      */
     public AegisIcons icons() { return icons; }
 
-    /** Draws an icon of the current set; nothing without one. For widgets. */
-    void addIcon(int icon, float x, float y, float[] rgba) {
+    /** Draws a filled shape of four corners, in order around it; see {@link AegisDrawList#addQuad}. */
+    public void addQuad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3,
+                        float r, float g, float b, float a) {
+        drawList.addQuad(x0, y0, x1, y1, x2, y2, x3, y3, r, g, b, a);
+    }
+
+    /**
+     * Draws an icon of the current set; nothing without one.
+     *
+     * @param icon an index {@link AegisIcons#find} gave
+     * @param x    the left edge of the square it sits in, {@link AegisIcons#size} on a side
+     * @param y    its top edge
+     * @param rgba the colour
+     */
+    public void addIcon(int icon, float x, float y, float[] rgba) {
         if (icons != null) icons.draw(drawList, icon, x, y, rgba);
     }
 

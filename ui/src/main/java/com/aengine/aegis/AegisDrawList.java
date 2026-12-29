@@ -389,6 +389,40 @@ public final class AegisDrawList {
         indices[indexCount++] = base;
     }
 
+    /**
+     * Submits a filled shape of four corners, in order around it. Its edges are not softened: draw
+     * lines along them where that shows. Two corners in the same place make a triangle.
+     *
+     * @param x0 a corner, in pixels, origin top-left
+     * @param y0 the same, down
+     * @param r  red, 0..1
+     * @param g  green, 0..1
+     * @param b  blue, 0..1
+     * @param a  alpha, 0..1, straight
+     */
+    public void addQuad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3,
+                        float r, float g, float b, float a) {
+        if (vertexCount / VERTICES_PER_QUAD >= maxQuads) return;
+        if (currentTexture != 0) {
+            flushCommand();
+            currentTexture = 0;
+        }
+        int color = packColor(r, g, b, a), base = vertexCount;
+        // Every place in it is said to be deep inside a shape, far from the edge that is softened.
+        pushVertex(x0, y0, -1, -1, INSIDE, INSIDE, 0, color, 0, 0, MODE_SHAPE, 0, 0.0f);
+        pushVertex(x1, y1,  1, -1, INSIDE, INSIDE, 0, color, 0, 0, MODE_SHAPE, 0, 0.0f);
+        pushVertex(x2, y2,  1,  1, INSIDE, INSIDE, 0, color, 0, 0, MODE_SHAPE, 0, 0.0f);
+        pushVertex(x3, y3, -1,  1, INSIDE, INSIDE, 0, color, 0, 0, MODE_SHAPE, 0, 0.0f);
+        indices[indexCount++] = base;
+        indices[indexCount++] = base + 1;
+        indices[indexCount++] = base + 2;
+        indices[indexCount++] = base + 2;
+        indices[indexCount++] = base + 3;
+        indices[indexCount++] = base;
+    }
+
+    private static final float INSIDE = 1000.0f;
+
     private void pushVertex(float px, float py, float lx, float ly,
                             float halfW, float halfH, float radius,
                             int color, float u, float v, float mode,

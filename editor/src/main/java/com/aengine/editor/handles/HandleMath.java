@@ -54,6 +54,51 @@ public final class HandleMath {
         return true;
     }
 
+    /** The most corners a face of four has once it is cut by the five sides of what is seen. */
+    static final int MOST_CORNERS = 9;
+
+    private static final Vector4f[] CUT = corners(), CUT_NEXT = corners();
+
+    private static Vector4f[] corners() {
+        Vector4f[] all = new Vector4f[MOST_CORNERS + 1];
+        for (int i = 0; i < all.length; i++) all[i] = new Vector4f();
+        return all;
+    }
+
+    /**
+     * Where a flat face of the world is seen, cut as {@link #segment} cuts a line.
+     *
+     * @param corners its corners, in order around it
+     * @param count   how many of them there are, 4 at most
+     * @param dest    filled with the X and Y of each corner it has on the screen, from -1 to 1;
+     *                room for {@link #MOST_CORNERS}
+     * @return how many those are; 0 when none of it is seen
+     */
+    static int face(Matrix4f viewProjection, Vector3f[] corners, int count, float[] dest) {
+        Vector4f[] now = CUT, next = CUT_NEXT;
+        for (int i = 0; i < count; i++) viewProjection.transform(now[i].set(corners[i], 1.0f));
+        for (int plane = 0; plane < 5 && count > 0; plane++) {
+            int kept = 0;
+            for (int i = 0; i < count; i++) {
+                Vector4f a = now[i], b = now[(i + 1) % count];
+                float in = inside(a, plane), then = inside(b, plane);
+                if (in >= 0.0f && kept < MOST_CORNERS) next[kept++].set(a);
+                if (in < 0.0f != then < 0.0f && kept < MOST_CORNERS) a.lerp(b, in / (in - then), next[kept++]);
+            }
+            Vector4f[] other = now;
+            now = next;
+            next = other;
+            count = kept;
+        }
+        if (count < 3) return 0;
+        for (int i = 0; i < count; i++) {
+            float w = Math.max(now[i].w, 1e-6f);
+            dest[i * 2] = now[i].x / w;
+            dest[i * 2 + 1] = now[i].y / w;
+        }
+        return count;
+    }
+
     /** How far inside a side of what is seen a point is: the near one, left, right, bottom and top. */
     private static float inside(Vector4f clip, int plane) {
         return switch (plane) {

@@ -201,4 +201,17 @@ class ShellFilesTest {
             assertFalse(snapping.isOn());
         }
     }
+
+    @Test
+    void theBeamsAreShownUnlessTheFileSaysNo() throws Exception {
+        assertTrue(ShellFiles.readBeams(), "there is no file yet");
+        write(user.resolve("editor.json"), "{ \"locale\": \"pt-BR\" }");
+        ShellFiles.saveBeams(false);
+        assertFalse(ShellFiles.readBeams());
+        assertTrue(Files.readString(user.resolve("editor.json")).contains("pt-BR"), "the rest is kept");
+        for (String wrong : new String[] { "{ \"beams\": 0 }", "[]", "{" }) {
+            write(user.resolve("editor.json"), wrong);
+            assertTrue(ShellFiles.readBeams(), wrong);
+        }
+    }
 }

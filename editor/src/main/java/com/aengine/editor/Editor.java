@@ -25,6 +25,7 @@ import com.aengine.editor.gui.HierarchyPanel;
 import com.aengine.editor.gui.ShellFiles;
 import com.aengine.editor.handles.ColliderMarks;
 import com.aengine.editor.handles.Handles;
+import com.aengine.editor.handles.SceneMarks;
 import com.aengine.editor.handles.Snapping;
 import com.aengine.editor.handles.Tool;
 import com.aengine.graphics.Camera;
@@ -72,6 +73,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
     private ViewportPicking picking;
     private Handles handles;
     private final Snapping snapping = new Snapping();
+    private final SceneMarks marks = new SceneMarks(registry);
     private SceneRenderer sceneRenderer;
     private final Grid grid = new Grid();
     private final ColliderMarks colliders = new ColliderMarks(registry);
@@ -123,18 +125,21 @@ public final class Editor extends Engine implements EditorCommands.Host {
         // interface: panels registered, the screen built from the layouts in line, the theme
         // and the language applied. See EditorShell.
         history = new UndoHistory(physicsThread.getSyncLock());
-        picking = new ViewportPicking(registry, physicsThread.getSyncLock(), recorder, snapping);
+        picking = new ViewportPicking(registry, physicsThread.getSyncLock(), recorder, snapping, marks);
         handles = new Handles(registry, physicsThread.getSyncLock(), recorder, snapping);
         ShellFiles.readSnapping(snapping);
+        marks.setBeamsShown(ShellFiles.readBeams());
         scene = new SceneFile(registry, history, workspace.isFlat());
         viewFile = new ViewFile(workspace.path(), scene.name());
         viewFile.restore(view);
-        commands = new EditorCommands(registry, physicsThread.getSyncLock(), history, recorder, playMode, picking, handles, snapping, scene, this);
+        commands = new EditorCommands(registry, physicsThread.getSyncLock(), history, recorder, playMode, picking, handles, snapping, marks, scene, this);
         shell = new EditorShell(getWindow(), commands);
         shell.showScene(scene.name(), workspace.path());
         shell.setSceneOverlay((aegis, x, y, width, height) -> {
             synchronized (physicsThread.getSyncLock()) {
                 colliders.draw(commands.areCollidersShown(), view.camera(), aegis, x, y, width, height);
+                marks.setAspect(shell.game().width() / shell.game().height());
+                marks.draw(view.camera(), aegis, x, y, width, height);
                 handles.draw(view.camera(), aegis, x, y, width, height);
             }
             if (playMode.isPlaying()) framePlaying(aegis, x, y, width, height);
@@ -371,6 +376,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
 
     @Override public Camera camera() { return view.camera(); }
     @Override public void frame(Vector3f centre, float radius) { view.frame(centre, radius); }
+    @Override public void keepBeams(boolean shown) { ShellFiles.saveBeams(shown); }
     @Override public void keepSnapping(boolean on) { ShellFiles.saveSnapping(on); }
     @Override public boolean isLookingAround() { return view.isLookingAround(); }
     @Override public void askToQuit() { shell.askToQuit(); }

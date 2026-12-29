@@ -93,6 +93,10 @@ public final class EditorActions {
        Tool tool();
        /** Uses another. */
        void useTool(Tool tool);
+       /** @return whether what each camera of the scene sees is drawn over it */
+       boolean areBeamsShown();
+       /** Draws it, or no longer does. */
+       void toggleBeams();
        /** @return whether drags go by steps */
        boolean isSnapping();
        /** Has them do so, or no longer. */
@@ -232,6 +236,7 @@ public final class EditorActions {
        actions.add("view.grid", "Grid", "grid", null, commands::toggleGrid).checkedWhen(commands::isGridShown);
        actions.add("view.colliders", "All colliders", null, null, commands::toggleColliders).checkedWhen(commands::areCollidersShown);
 
+       actions.add("view.beams", "Camera beams", null, null, commands::toggleBeams).checkedWhen(commands::areBeamsShown);
        actions.add("view.snap", "Snap to steps", "snap", null, commands::toggleSnapping).checkedWhen(commands::isSnapping);
        actions.add("view.localAxes", "The entity's own axes", "axesLocal", "X", commands::toggleLocalAxes)
               .checkedWhen(commands::areAxesLocal).yieldsToTyping();

@@ -46,6 +46,20 @@ class AegisDrawListTest {
         assertEquals(64, corner(list, 1, false), 1e-3f);
     }
 
+    @Test
+    void aQuadIsItsFourCorners() {
+        AegisDrawList list = new AegisDrawList(1);
+        list.begin(800, 600);
+        list.addQuad(10, 20, 60, 30, 50, 90, 15, 70, 1, 1, 1, 1);
+        list.addQuad(0, 0, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1);   // past the room there is
+        list.end();
+        assertEquals(6, list.indexCount());
+        assertEquals(10, corner(list, 0, true));
+        assertEquals(60, corner(list, 0, false));
+        assertEquals(20, corner(list, 1, true));
+        assertEquals(90, corner(list, 1, false));
+    }
+
     /** The least or the most of the vertices' X (0) or Y (1). */
     private static float corner(AegisDrawList list, int axis, boolean least) {
         float found = least ? Float.MAX_VALUE : -Float.MAX_VALUE;
