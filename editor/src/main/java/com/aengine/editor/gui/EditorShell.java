@@ -69,12 +69,11 @@ public final class EditorShell {
     private final GamePanel game;
     private final EditorActions.Commands commands;
     private final EditorActions.Screen screen = new Screen();
+    private final ShellKeys keys;
     // This frame's outcome.
     private boolean viewportPressed;
     private float pressNdcX, pressNdcY;
     private float viewportWheel;
-    /** Whether the last key pressed was a shortcut: its letter, which comes after it, is not typed too. */
-    private boolean keyTaken;
     private boolean rightWasDown;
     /** Whether the pointer is held for a number being dragged. */
     private boolean holdsPointer;
@@ -89,6 +88,7 @@ public final class EditorShell {
         this.window   = window;
         this.commands = commands;
         aegis = new Aegis(MAX_QUADS);
+        keys = new ShellKeys(aegis, commands, screen);
         aegis.bakeFor(window.getContentScale());   // text and icons baked once, for this screen's scale
         // At 17, IBM Plex's letters are 13 pixels to the em. Latin-1 is 224 glyphs, 90 rows of the
         // atlas or fewer; 128 leaves room.
@@ -228,8 +228,6 @@ public final class EditorShell {
         rightWasDown = rightDown;
         ae.secondaryButton(rightDown);   // a click with it opens context menus
 
-        // The game reads the keys itself; and while something is held, they are nobody's.
-        boolean notTyped = EditorActions.gameTakesKeys(commands, screen) || commands.isHolding();
         for (int i = 0; i < Input.eventCount(); i++) {
             Input.EventType type = Input.eventType(i);
             if (type == Input.EventType.SCROLL) {
@@ -239,16 +237,9 @@ public final class EditorShell {
                 continue;
             }
             switch (type) {
-                case CHAR -> { if (!notTyped && !keyTaken) ae.character(Input.eventCode(i)); }
-                case KEY_PRESS -> {
-                    int key = Input.eventCode(i), mods = Input.eventMods(i);
-                    // The editor's own keys come first, so the way out of an unusable interface
-                    // works whatever the theme and the layout have done to it.
-                    boolean typing = ae.isTyping() || ae.isAnyOverlayOpen();
-                    keyTaken = !EditorActions.key(aegis.actions(), commands, screen, key, mods, typing);
-                    if (!keyTaken) ae.key(key, mods, false);
-                }
-                case KEY_REPEAT -> { if (!notTyped) ae.key(Input.eventCode(i), Input.eventMods(i), true); }
+                case CHAR       -> keys.character(Input.eventCode(i));
+                case KEY_PRESS  -> keys.press(Input.eventCode(i), Input.eventMods(i));
+                case KEY_REPEAT -> keys.repeat(Input.eventCode(i), Input.eventMods(i));
                 default -> { }   // releases and mouse buttons: the tree already has them
             }
         }

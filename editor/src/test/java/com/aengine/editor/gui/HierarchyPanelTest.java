@@ -13,6 +13,7 @@ import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.editor.EditorActions;
 import com.aengine.editor.FakeEditor;
+import com.aengine.editor.handles.Tool;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -306,5 +307,43 @@ class HierarchyPanelTest {
         long before = threads.getCurrentThreadAllocatedBytes();
         for (int i = 0; i < 500; i++) panel.show(registry, car);
         assertEquals(0, (threads.getCurrentThreadAllocatedBytes() - before) / 500);
+    }
+
+    /** A key pressed and the letter it types, as a window gives them. */
+    private void type(ShellKeys keys, int key, char letter) {
+        keys.press(key, 0);
+        keys.character(letter);
+        frame();
+    }
+
+    @Test
+    void aShortcutsLetterDoesNotMoveTheSelection() {
+        entity("East", EntityTree.NONE);
+        entity("Xylophone", EntityTree.NONE);
+        ShellKeys keys = new ShellKeys(aegis, editor, editor);
+        selected = car;
+        frame();
+        aegis.tree().focus(tree);
+        type(keys, Keys.E, 'e');
+        assertEquals(Tool.ROTATE, editor.tool());
+        assertEquals(car, selected, "E is the tool's, and not the first letter of East");
+        type(keys, Keys.X, 'x');
+        assertTrue(editor.localAxes);
+        assertEquals(car, selected);
+
+        type(keys, Keys.C, 'c');
+        assertEquals(camera, selected, "C is no shortcut, so it finds a name");
+
+        aegis.tree().focus(filter);
+        type(keys, Keys.E, 'e');
+        assertEquals("e", ae.text(filter).toString(), "in a field it is a letter as any other");
+        assertEquals(Tool.ROTATE, editor.tool());
+
+        editor.holding = true;
+        type(keys, Keys.A, 'a');
+        editor.holding = false;
+        editor.playing = editor.gameFocused = true;
+        type(keys, Keys.A, 'a');
+        assertEquals("e", ae.text(filter).toString(), "while something is held it is nobody's, and then the game's");
     }
 }
