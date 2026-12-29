@@ -1383,6 +1383,7 @@ with a line saying what will come.
 |---|---|
 | `scene` | `save` Ctrl+S, `solidGround` |
 | `edit` | `undo` Ctrl+Z, `redo` Ctrl+Y or Ctrl+Shift+Z, `delete` Delete, `duplicate` Ctrl+D, `rename` F2, `takeOut`, `clearSelection` Esc |
+| `tool` | `select` Q, `move` W, `rotate` E, `scale` R |
 | `create` | `cube`, `quad`, `camera`, `empty`, `child` |
 | `play` | `toggle` F5, `pause`, `stop` |
 | `view` | `grid`, `colliders`, `hierarchy`, `game`, `assets`, `inspector`, `console` |
@@ -1418,7 +1419,15 @@ Pitch stops at ±89.9°, because at 90° the view would flip. Each scene's posit
 - **The mesh is tested by its box**, which is exact for the cube.
 - An object inside another is dragged in the world, and the position is converted to its parent's
   space.
-- **There are no handles yet** to move, turn and scale, nor snapping to a grid.
+- **Four tools:** Select, Move, Rotate and Scale. An object is dragged by its body with Move only.
+- **Handles**, 90 interface units long at any distance, over everything. Move has an arrow for each
+  axis of the world and a square for each two; Rotate a ring for each; Scale an arm for each of the
+  object's own axes, and a square in the middle for all three. The pointer finds one within 8 units.
+  An axis within 10 degrees of the line of sight has no arrow; a ring within 15 degrees of edge-on is
+  dragged as a line, one handle's length to the radian. In 2D there are X, Y and the ring of Z.
+- **A drag** is worked out from where it began, and is one change to undo. Esc gives it up, and no
+  other key does anything meanwhile. While the scene plays, what is held has no speed.
+- **There is no snapping yet.**
 
 ### 14.6 What is drawn over the scene
 
@@ -1580,7 +1589,7 @@ interface up without a window or a GPU, which lets widgets and layouts be tested
   solver, sleeping, collision events, collision layers, raycasts.
 - **Sound:** streaming, Doppler, the listener's orientation.
 - **Engine:** animation, particles, networking.
-- **Editor:** handles, snapping, the Assets and Console panels, a settings screen, plugins,
+- **Editor:** snapping, the Assets and Console panels, a settings screen, plugins,
   exporting a game.
 
 ### 16.3 Known defects and mismatches
@@ -1603,7 +1612,7 @@ interface up without a window or a GPU, which lets widgets and layouts be tested
 |---|---|---|
 | 1 | Actions, keys, appearance | Done |
 | 2 | Components, Inspector, Hierarchy | Done |
-| 3 | Scene view | Under way: there are the Game tab, grid and colliders; handles and snapping are missing |
+| 3 | Scene view | Under way: there are the Game tab, grid, colliders and handles; snapping is missing |
 | 4 | Assets and Console | To do |
 | 5 | Panels of one's own in JSON | To do |
 | 6 | Settings | To do |

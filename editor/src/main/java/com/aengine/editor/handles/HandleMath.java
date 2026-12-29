@@ -217,6 +217,22 @@ public final class HandleMath {
         return true;
     }
 
+    /**
+     * Turns an entity that is inside no other around an axis of the world by adding to that one
+     * number, where that is exact: always for Y, for X when Y is 0, and for Z when X and Y are.
+     *
+     * @param axis    0 for X, 1 for Y, 2 for Z
+     * @param degrees how far
+     * @param dest    set to the angles, if it is exact, and otherwise left alone
+     * @return whether it is exact; if not, use {@link #turned}
+     */
+    public static boolean turnedInTheWorld(Vector3f start, int axis, float degrees, Vector3f dest) {
+        if (axis != 1 && start.y != 0.0f || axis == 2 && start.x != 0.0f) return false;
+        float to = start.get(axis) + degrees;
+        dest.set(start).setComponent(axis, to);
+        return true;
+    }
+
     /** The angle that means the same, give or take whole turns, nearest to another. */
     private static double nearest(double angle, double to) { return angle + 360.0 * Math.rint((to - angle) / 360.0); }
 

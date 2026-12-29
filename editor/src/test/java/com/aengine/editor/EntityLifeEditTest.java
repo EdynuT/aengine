@@ -68,7 +68,7 @@ class EntityLifeEditTest {
         history.record(EntityLifeEdit.created(registry, cube));
         TransformComponent t = registry.getComponent(cube, TransformComponent.class);
         t.position.set(5, 0, 0);
-        history.record(new MoveEntityEdit(registry, cube, new Vector3f(), t.position));
+        history.record(new TransformEdit(registry, cube, new TransformComponent(), t));
         history.record(EntityLifeEdit.delete(registry, cube));
 
         // Something else is created meanwhile, and undone: it took the freed ID.

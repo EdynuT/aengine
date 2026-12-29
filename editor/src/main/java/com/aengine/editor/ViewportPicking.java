@@ -6,6 +6,7 @@ import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
+import com.aengine.editor.handles.Handles;
 import com.aengine.graphics.Camera;
 import com.aengine.graphics.Picking;
 import org.joml.Matrix4f;
@@ -31,10 +32,14 @@ public final class ViewportPicking {
     private final Consumer<UndoableEdit> recorder;
 
     private boolean dragging;
-    /** Where the entity being dragged was when the drag began, to record the move for undo. */
-    private final Vector3f dragFrom = new Vector3f();
-    /** Where the pointer was last frame, while dragging in the flat view. */
-    private float lastX, lastY;
+    /** What is held, and its transform when the drag began, to record the move for undo. */
+    private int entity;
+    private TransformComponent target;
+    private final TransformComponent before = new TransformComponent();
+    /** Where the pointer and the view were at the press: until either moves, or the wheel, nothing does. */
+    private float pressX, pressY;
+    private final Matrix4f pressView = new Matrix4f();
+    private boolean moved;
 
     private final Vector3f rayOrigin = new Vector3f(), rayDirection = new Vector3f();
     /**
@@ -45,6 +50,8 @@ public final class ViewportPicking {
     /** How far along the ray what it met is. */
     private float nearest;
     private final Vector3f holdOffset = new Vector3f();
+    /** Held in the flat view: the entity's Z. */
+    private float holdZ;
 
     /** The order sprites are drawn in, and so picked in. */
     private final EntityOrder drawOrder = new EntityOrder();
@@ -66,24 +73,77 @@ public final class ViewportPicking {
     /** @return whether an entity is held by the pointer */
     public boolean isDragging() { return dragging; }
 
-    /** Selects what is under the pointer, or nothing, and starts dragging it. */
-    public void press(Camera camera, float ndcX, float ndcY) {
+    /**
+     * Selects what is under the pointer, or nothing.
+     *
+     * @param hold whether to start dragging it too
+     */
+    public void press(Camera camera, float ndcX, float ndcY, boolean hold) {
         if (camera == null) return;
-        lastX = ndcX;
-        lastY = ndcY;
-        if (camera.isOrthographic()) pickFlat(camera, ndcX, ndcY);
-        else                         pick3D(camera, ndcX, ndcY);
+        release();
+        Picking.ray(camera.getViewProjection(), ndcX, ndcY, rayOrigin, rayDirection);
+        int hit = camera.isOrthographic() ? pickFlat() : pick3D();
+        EditorState.select(hit);   // -1 deselects
+        if (hit == -1 || !hold) return;
+
+        entity = hit;
+        target = registry.getComponent(hit, TransformComponent.class);
+        TransformEdit.set(before, target);
+        pressX = ndcX;
+        pressY = ndcY;
+        pressView.set(camera.getViewProjection());
+        moved = false;
+        if (camera.isOrthographic()) {
+            worldPosition(hit).sub(rayOrigin, holdOffset);   // the ray only says X and Y: it keeps its Z
+            holdZ = dragPlace.z;
+        } else {
+            // Held at the distance it was grabbed at: the point grabbed, and the entity's centre
+            // from it, which the drag keeps.
+            holdDistance = Math.max(nearest, HOLD_MIN_DISTANCE);
+            holdOffset.set(rayDirection).mul(nearest).add(rayOrigin);   // the point grabbed
+            holdOffset.negate().add(worldPosition(hit));                // centre minus that point
+        }
+        dragging = true;
     }
 
-    /** One frame of dragging: the entity follows the pointer. */
+    /**
+     * One frame of dragging: the entity follows the pointer. Call it each frame, the pointer moving
+     * or not: while the scene plays, the physics would take the entity away.
+     */
     public void drag(Camera camera, float ndcX, float ndcY) {
-        if (camera == null || !dragging || !EditorState.hasSelection()) return;
-        if (camera.isOrthographic()) dragFlat(camera, ndcX, ndcY);
-        else                         drag3D(camera, ndcX, ndcY);
+        if (camera == null || !dragging) return;
+        synchronized (lock) {
+            if (!isThere()) { drop(); return; }
+            moved |= ndcX != pressX || ndcY != pressY || !pressView.equals(camera.getViewProjection());
+            if (moved) follow(camera, ndcX, ndcY);
+            else       target.position.set(before.position);
+            Handles.rest(registry, entity);
+        }
+    }
+
+    /** Whether what is held is still in the scene. A number is used again: the transform says whose it is. */
+    private boolean isThere() { return registry.getComponent(entity, TransformComponent.class) == target; }
+
+    /**
+     * In 3D the point grabbed stays on the pointer's ray at {@link #holdDistance} from the camera,
+     * so the entity moves on a sphere around it, and {@link #wheel} changes the sphere's size. Flat,
+     * it stays under the pointer.
+     */
+    private void follow(Camera camera, float ndcX, float ndcY) {
+        Picking.ray(camera.getViewProjection(), ndcX, ndcY, rayOrigin, rayDirection);
+        if (camera.isOrthographic()) {
+            rayOrigin.add(holdOffset, dragPlace);
+            dragPlace.z = holdZ;
+        } else {
+            dragPlace.set(rayDirection).mul(holdDistance).add(rayOrigin).add(holdOffset);
+        }
+        EntityTree.toParentSpace(registry, entity, dragPlace);   // its parent may see the place otherwise
+        target.position.set(dragPlace);
     }
 
     /** Takes the entity held in 3D away from the camera, or brings it closer. */
     public void wheel(float notches) {
+        if (notches != 0.0f) moved = true;
         holdDistance = Math.clamp(holdDistance * (float) Math.pow(HOLD_WHEEL_FACTOR, notches),
                                   HOLD_MIN_DISTANCE, HOLD_MAX_DISTANCE);
     }
@@ -91,30 +151,41 @@ public final class ViewportPicking {
     /** Lets go of the entity being dragged. The move, start to end, is one change to undo — if it moved at all. */
     public void release() {
         if (!dragging) return;
-        dragging = false;
-        int moved = EditorState.getSelectedEntity();
-        TransformComponent t = moved == -1 ? null : registry.getComponent(moved, TransformComponent.class);
-        if (t != null && !t.position.equals(dragFrom)) {
-            recorder.accept(new MoveEntityEdit(registry, moved, dragFrom, t.position));
+        synchronized (lock) {
+            if (isThere()) {
+                Handles.rest(registry, entity);
+                if (!TransformEdit.same(before, target)) recorder.accept(new TransformEdit(registry, entity, before, target));
+            }
+            drop();
+        }
+    }
+
+    /** Gives the drag up: the entity is where it was, with nothing to undo. */
+    public void cancel() {
+        if (!dragging) return;
+        synchronized (lock) {
+            if (isThere()) {
+                TransformEdit.set(target, before);
+                Handles.rest(registry, entity);
+            }
+            drop();
         }
     }
 
     /** Lets go of the entity being dragged with nothing to undo, for when it is deleted. */
-    public void drop() { dragging = false; }
+    public void drop() {
+        dragging = false;
+        target = null;
+    }
 
-    /** Selects the sprite on top under the pointer, or else the mesh nearest in Z, as they are drawn. */
-    private void pickFlat(Camera camera, float ndcX, float ndcY) {
-        Picking.ray(camera.getViewProjection(), ndcX, ndcY, rayOrigin, rayDirection);
-        int hit = -1;
+    /** The sprite on top under the pointer, or else the mesh nearest in Z, as they are drawn; or -1. */
+    private int pickFlat() {
         drawOrder.update(registry);
-        for (int i = drawOrder.size() - 1; i >= 0 && hit == -1; i--) {   // the last drawn is on top
+        for (int i = drawOrder.size() - 1; i >= 0; i--) {   // the last drawn is on top
             int eid = drawOrder.get(i);
-            if (isSprite(eid) && Picking.isInQuad(EntityTree.world(registry, eid, place), rayOrigin.x, rayOrigin.y)) hit = eid;
+            if (isSprite(eid) && Picking.isInQuad(EntityTree.world(registry, eid, place), rayOrigin.x, rayOrigin.y)) return eid;
         }
-        if (hit == -1) hit = nearestMesh();
-        EditorState.select(hit);   // -1 deselects
-        dragging = hit != -1;
-        if (hit != -1) dragFrom.set(registry.getComponent(hit, TransformComponent.class).position);
+        return nearestMesh();
     }
 
     private boolean isSprite(int entity) {
@@ -140,9 +211,8 @@ public final class ViewportPicking {
         return hit;
     }
 
-    /** Selects the mesh or sprite nearest the camera under the pointer, or nothing, and starts dragging it. */
-    private void pick3D(Camera camera, float ndcX, float ndcY) {
-        Picking.ray(camera.getViewProjection(), ndcX, ndcY, rayOrigin, rayDirection);
+    /** The mesh or sprite nearest the camera under the pointer, or -1. */
+    private int pick3D() {
         int hit = nearestMesh();
         drawOrder.update(registry);
         for (int i = 0; i < drawOrder.size(); i++) {
@@ -154,62 +224,11 @@ public final class ViewportPicking {
                 hit = eid;
             }
         }
-        EditorState.select(hit);   // -1 deselects
-        dragging = false;
-        if (hit == -1) return;
-
-        // Held at the distance it was grabbed at: the point grabbed, and the entity's centre
-        // from it, which the drag keeps.
-        dragFrom.set(registry.getComponent(hit, TransformComponent.class).position);
-        holdDistance = Math.max(nearest, HOLD_MIN_DISTANCE);
-        holdOffset.set(rayDirection).mul(nearest).add(rayOrigin);   // the point grabbed
-        holdOffset.negate().add(worldPosition(hit));                // centre minus that point
-        dragging = true;
-    }
-
-    /** The entity moves by as much of the world as the pointer went over since the last frame. */
-    private void dragFlat(Camera camera, float ndcX, float ndcY) {
-        float ndcDx = ndcX - lastX;
-        float ndcDy = ndcY - lastY;
-        lastX = ndcX;
-        lastY = ndcY;
-        if (ndcDx == 0.0f && ndcDy == 0.0f) return;
-
-        Matrix4f invVP = new Matrix4f(camera.getViewProjection()).invert();
-        float worldDx = invVP.m00() * ndcDx + invVP.m10() * ndcDy;
-        float worldDy = invVP.m01() * ndcDx + invVP.m11() * ndcDy;
-
-        TransformComponent t = registry.getComponent(EditorState.getSelectedEntity(), TransformComponent.class);
-        if (t != null) {
-            synchronized (lock) {
-                dragTo(t, worldPosition(EditorState.getSelectedEntity()).add(worldDx, worldDy, 0));
-            }
-        }
-    }
-
-    /**
-     * The grabbed point stays on the pointer's ray at {@link #holdDistance} from the camera, so
-     * the entity moves on a sphere around it, and {@link #wheel} changes the sphere's size.
-     */
-    private void drag3D(Camera camera, float ndcX, float ndcY) {
-        Picking.ray(camera.getViewProjection(), ndcX, ndcY, rayOrigin, rayDirection);
-
-        TransformComponent t = registry.getComponent(EditorState.getSelectedEntity(), TransformComponent.class);
-        if (t != null) {
-            synchronized (lock) {
-                dragTo(t, dragPlace.set(rayDirection).mul(holdDistance).add(rayOrigin).add(holdOffset));
-            }
-        }
+        return hit;
     }
 
     /** Where an entity is in the world, in {@link #dragPlace}. */
     private Vector3f worldPosition(int entity) {
         return EntityTree.world(registry, entity, place).getTranslation(dragPlace);
-    }
-
-    /** Moves the selected entity to a place in the world, which its parent may see otherwise. */
-    private void dragTo(TransformComponent t, Vector3f world) {
-        EntityTree.toParentSpace(registry, EditorState.getSelectedEntity(), world);
-        t.position.set(world);
     }
 }

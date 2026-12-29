@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.aengine.aegis.AegisActions;
 import com.aengine.core.Keys;
+import com.aengine.editor.handles.Tool;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.nio.file.Files;
@@ -129,27 +130,64 @@ class EditorActionsTest {
     @Test
     void lettersAreTheGamesWhileItPlaysInFocus() {
         int[] used = new int[1];
-        actions.add("test.letter", "Letter", null, "W", () -> used[0]++);
+        actions.add("test.letter", "Letter", null, "J", () -> used[0]++);
         editor.camera = true;
-        pressWithFocus(Keys.W);
+        pressWithFocus(Keys.J);
         assertEquals(1, used[0], "while editing it is a shortcut");
         pressWithFocus(Keys.F5);
-        pressWithFocus(Keys.W);
+        pressWithFocus(Keys.J);
         assertEquals(1, used[0]);
         editor.gameFocused = false;
-        pressWithFocus(Keys.W);
+        pressWithFocus(Keys.J);
         assertEquals(2, used[0], "in another panel it is a shortcut again");
         editor.gameFocused = true;
         pressWithFocus(Keys.F5);
         assertFalse(editor.playing, "F5 still stops it");
-        pressWithFocus(Keys.W);
+        pressWithFocus(Keys.J);
         assertEquals(3, used[0], "nothing plays");
     }
 
     /** As the shell gives a key: the game's comes first when it has the focus. */
     private void pressWithFocus(int key) {
-        actions.key(key, 0, EditorActions.gameTakesKeys(editor, editor));
+        EditorActions.key(actions, editor, editor, key, 0, false);
         actions.runAsked();
+    }
+
+    @Test
+    void theToolsAreOnTheKeysOfUnity() {
+        int[] keys = { Keys.Q, Keys.W, Keys.E, Keys.R };
+        String[] names = { "tool.select", "tool.move", "tool.rotate", "tool.scale" };
+        for (int i = 0; i < 4; i++) {
+            press(keys[i], 0);
+            assertEquals(Tool.values()[i], editor.tool);
+            for (int j = 0; j < 4; j++) assertEquals(i == j, actions.find(names[j]).isChecked(), names[j]);
+        }
+    }
+
+    @Test
+    void lettersDoNotChangeToolWhileFlying() {
+        editor.lookingAround = true;
+        pressWithFocus(Keys.E);
+        assertEquals(Tool.MOVE, editor.tool);
+        editor.lookingAround = false;
+        assertTrue(EditorActions.key(actions, editor, editor, Keys.E, 0, true), "typed in a field, it is the field's");
+        actions.runAsked();
+        assertEquals(Tool.MOVE, editor.tool);
+        pressWithFocus(Keys.E);
+        assertEquals(Tool.ROTATE, editor.tool);
+    }
+
+    @Test
+    void onlyEscapeIsAKeyWhileHolding() {
+        editor.holding = editor.selected = editor.sceneFocused = true;
+        for (int key : new int[] { Keys.W, Keys.DELETE, Keys.F5, Keys.TAB }) {
+            assertFalse(EditorActions.key(actions, editor, editor, key, 0, false), "nor is it the widgets'");
+        }
+        assertFalse(EditorActions.key(actions, editor, editor, Keys.S, Keys.MOD_CONTROL, false));
+        actions.runAsked();
+        assertEquals(List.of(), editor.done);
+        pressWithFocus(Keys.ESCAPE);
+        assertEquals(List.of("giveUp"), editor.done, "and the selection stays");
     }
 
     private void ask(String action) {

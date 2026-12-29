@@ -21,6 +21,8 @@ import com.aengine.editor.gui.EditorShell;
 import com.aengine.editor.gui.GamePanel;
 import com.aengine.editor.gui.HierarchyPanel;
 import com.aengine.editor.handles.ColliderMarks;
+import com.aengine.editor.handles.Handles;
+import com.aengine.editor.handles.Tool;
 import com.aengine.graphics.Camera;
 import com.aengine.graphics.FrameBufferAPI;
 import com.aengine.graphics.RenderContext;
@@ -64,6 +66,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
     private final Camera gameCamera = Camera.perspective(60.0f, 1.0f, 0.1f, 1000.0f);
 
     private ViewportPicking picking;
+    private Handles handles;
     private SceneRenderer sceneRenderer;
     private final Grid grid = new Grid();
     private final ColliderMarks colliders = new ColliderMarks(registry);
@@ -116,15 +119,17 @@ public final class Editor extends Engine implements EditorCommands.Host {
         // and the language applied. See EditorShell.
         history = new UndoHistory(physicsThread.getSyncLock());
         picking = new ViewportPicking(registry, physicsThread.getSyncLock(), recorder);
+        handles = new Handles(registry, physicsThread.getSyncLock(), recorder);
         scene = new SceneFile(registry, history, workspace.isFlat());
         viewFile = new ViewFile(workspace.path(), scene.name());
         viewFile.restore(view);
-        commands = new EditorCommands(registry, physicsThread.getSyncLock(), history, recorder, playMode, picking, scene, this);
+        commands = new EditorCommands(registry, physicsThread.getSyncLock(), history, recorder, playMode, picking, handles, scene, this);
         shell = new EditorShell(getWindow(), commands);
         shell.showScene(scene.name(), workspace.path());
         shell.setSceneOverlay((aegis, x, y, width, height) -> {
             synchronized (physicsThread.getSyncLock()) {
                 colliders.draw(commands.areCollidersShown(), view.camera(), aegis, x, y, width, height);
+                handles.draw(view.camera(), aegis, x, y, width, height);
             }
             if (playMode.isPlaying()) framePlaying(aegis, x, y, width, height);
         });
@@ -272,11 +277,24 @@ public final class Editor extends Engine implements EditorCommands.Host {
 
         shell.runActions();
 
-        // A press on the scene selects what is under it, and holds it until the button is let go.
-        if (shell.viewportPressed()) picking.press(camera(), shell.pressNdcX(), shell.pressNdcY());
-        if (picking.isDragging()) {
-            if (Input.isMouseButtonPressed(0)) picking.drag(camera(), shell.pointerNdcX(), shell.pointerNdcY());
-            else                               picking.release();   // the button was let go
+        pointAtScene();
+    }
+
+    /**
+     * A press on the scene takes the handle under it, or else selects what is there, and holds it
+     * until the button is let go. A window that loses the focus lets go of its buttons too.
+     */
+    private void pointAtScene() {
+        Camera camera = camera();
+        if (shell.viewportPressed() && !handles.press(camera, shell.pressNdcX(), shell.pressNdcY())) {
+            picking.press(camera, shell.pressNdcX(), shell.pressNdcY(), handles.tool() == Tool.MOVE);
+        }
+        if (!Input.isMouseButtonPressed(0) || !shell.viewportShown()) commands.letGo();
+        picking.drag(camera, shell.pointerNdcX(), shell.pointerNdcY());
+        handles.drag(camera, shell.pointerNdcX(), shell.pointerNdcY());
+        boolean over = shell.viewportHovered() && !picking.isDragging() && !view.isLookingAround();
+        synchronized (physicsThread.getSyncLock()) {
+            handles.hover(camera, over ? shell.pointerNdcX() : Float.NaN, shell.pointerNdcY());
         }
     }
 
@@ -287,7 +305,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
     private void applyHierarchy() {
         HierarchyPanel hierarchy = shell.hierarchy();
         if (hierarchy.chosen() != HierarchyPanel.NONE) {
-            picking.release();
+            commands.letGo();
             EditorState.select(hierarchy.chosen());
         }
         synchronized (physicsThread.getSyncLock()) {
@@ -345,6 +363,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
     // =========================================================================
 
     @Override public Camera camera() { return view.camera(); }
+    @Override public boolean isLookingAround() { return view.isLookingAround(); }
     @Override public void askToQuit() { shell.askToQuit(); }
     @Override public void renameEntity(int entity) { shell.renameEntity(entity); }
 

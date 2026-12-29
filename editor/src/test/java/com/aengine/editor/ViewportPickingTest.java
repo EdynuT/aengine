@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.MeshComponent;
+import com.aengine.ecs.components.RigidbodyComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.graphics.Camera;
@@ -44,10 +45,10 @@ class ViewportPickingTest {
     void thePressSelectsTheSpriteOnTopAndNothingWhereThereIsNone() {
         sprite(0, 0);
         int top = sprite(0, 0);
-        picking.press(flat, 0, 0);
+        picking.press(flat, 0, 0, true);
         assertEquals(top, EditorState.getSelectedEntity());
         assertTrue(picking.isDragging());
-        picking.press(flat, 0.9f, 0.9f);
+        picking.press(flat, 0.9f, 0.9f, true);
         assertFalse(EditorState.hasSelection());
         assertFalse(picking.isDragging());
     }
@@ -55,7 +56,7 @@ class ViewportPickingTest {
     @Test
     void aSpriteFollowsThePointerAndTheWholeMoveIsOneEdit() {
         int e = sprite(0, 0);
-        picking.press(flat, 0, 0);
+        picking.press(flat, 0, 0, true);
         picking.drag(flat, 0.1f, 0);
         picking.drag(flat, 0.3f, -0.2f);
         picking.release();
@@ -69,7 +70,7 @@ class ViewportPickingTest {
     @Test
     void aPressThatMovesNothingIsNotAnEdit() {
         sprite(0, 0);
-        picking.press(flat, 0, 0);
+        picking.press(flat, 0, 0, true);
         picking.release();
         picking.release();
         assertTrue(edits.isEmpty());
@@ -78,7 +79,7 @@ class ViewportPickingTest {
     @Test
     void whatIsDroppedLeavesNothingToUndo() {
         sprite(0, 0);
-        picking.press(flat, 0, 0);
+        picking.press(flat, 0, 0, true);
         picking.drag(flat, 0.1f, 0);
         picking.drop();
         picking.release();
@@ -91,7 +92,7 @@ class ViewportPickingTest {
         registry.addComponent(parent, new TransformComponent(new Vector3f(), new Vector3f(), new Vector3f(2, 2, 2)));
         int child = sprite(0, 0);
         ParentEdit.put(registry, child, parent);
-        picking.press(flat, 0, 0);
+        picking.press(flat, 0, 0, true);
         picking.drag(flat, 0.4f, 0);
         assertEquals(4.0f, EntityTree.world(registry, child, new org.joml.Matrix4f()).m30(), 1e-4f);
     }
@@ -104,7 +105,7 @@ class ViewportPickingTest {
         int far = mesh(new Vector3f(ahead).mul(20).add(eye)), near = mesh(new Vector3f(ahead).mul(10).add(eye));
         Vector3f start = new Vector3f(position(near));
 
-        picking.press(camera, 0, 0);
+        picking.press(camera, 0, 0, true);
         assertEquals(near, EditorState.getSelectedEntity());
         picking.drag(camera, 0, 0);
         assertEquals(0, start.distance(position(near)), 1e-3f, "the pointer did not move, nor does what it holds");
@@ -118,12 +119,12 @@ class ViewportPickingTest {
     void aMeshIsPickedInTheFlatView() {
         int far = mesh(new Vector3f(0, 0, -500)), near = mesh(new Vector3f(0, 0, 3));
         deep.setPosition(0, 0, 0);
-        picking.press(deep, 0, 0);
+        picking.press(deep, 0, 0, true);
         assertEquals(near, EditorState.getSelectedEntity());
         picking.drag(deep, 0.1f, 0);
         assertEquals(0, new Vector3f(1, 0, 3).distance(position(near)), 1e-4f, "it keeps its Z");
         picking.release();
-        picking.press(deep, 0, 0);
+        picking.press(deep, 0, 0, true);
         assertEquals(far, EditorState.getSelectedEntity());
     }
 
@@ -131,7 +132,7 @@ class ViewportPickingTest {
     void aSpriteIsPickedBeforeAMeshNearerInZ() {
         int sprite = sprite(0, 0);
         mesh(new Vector3f(0, 0, 3));
-        picking.press(deep, 0, 0);
+        picking.press(deep, 0, 0, true);
         assertEquals(sprite, EditorState.getSelectedEntity());
     }
 
@@ -139,7 +140,7 @@ class ViewportPickingTest {
     void ofTwoSpritesTheLaterInTheHierarchyIsPickedWhateverTheirZ() {
         int first = sprite(0, 0), later = sprite(0, 0);
         position(first).z = 5;
-        picking.press(deep, 0, 0);
+        picking.press(deep, 0, 0, true);
         assertEquals(later, EditorState.getSelectedEntity());
     }
 
@@ -149,13 +150,13 @@ class ViewportPickingTest {
         camera.setYaw(-90);
         camera.setPosition(0, 0, 10);
         int sprite = sprite(0, 0), behind = mesh(new Vector3f(0, 0, -5));
-        picking.press(camera, 0, 0);
+        picking.press(camera, 0, 0, true);
         assertEquals(sprite, EditorState.getSelectedEntity());
         position(behind).z = 5;
-        picking.press(camera, 0, 0);
+        picking.press(camera, 0, 0, true);
         assertEquals(behind, EditorState.getSelectedEntity(), "in 3D the nearest is");
         camera.setPosition(0, 0, -20);   // both are behind it now
-        picking.press(camera, 0, 0);
+        picking.press(camera, 0, 0, true);
         assertFalse(EditorState.hasSelection());
     }
 
@@ -164,5 +165,52 @@ class ViewportPickingTest {
         registry.addComponent(e, new TransformComponent(at));
         registry.addComponent(e, new MeshComponent());
         return e;
+    }
+
+    @Test
+    void aPressThatDoesNotHoldOnlySelects() {
+        int e = sprite(0, 0);
+        picking.press(flat, 0, 0, false);
+        assertEquals(e, EditorState.getSelectedEntity());
+        assertFalse(picking.isDragging());
+    }
+
+    @Test
+    void aClickOnAMeshIn3DMovesItByNothingAtAll() {
+        Camera camera = Camera.perspective(60, 1, 0.1f, 100);
+        camera.setYaw(-90);
+        camera.setPosition(0.1f, 0.2f, 10);
+        int e = mesh(new Vector3f(0.3f, 0.7f, 0.1f));
+        picking.press(camera, 0.03f, 0.05f, true);
+        for (int i = 0; i < 3; i++) picking.drag(camera, 0.03f, 0.05f);
+        assertTrue(picking.isDragging());
+        picking.release();
+        assertEquals(new Vector3f(0.3f, 0.7f, 0.1f), position(e));
+        assertTrue(edits.isEmpty());
+    }
+
+    @Test
+    void escapePutsWhatIsHeldBack() {
+        int e = sprite(0, 0);
+        picking.press(flat, 0, 0, true);
+        picking.drag(flat, 0.3f, 0);
+        picking.cancel();
+        assertEquals(new Vector3f(), position(e));
+        assertFalse(picking.isDragging());
+        assertTrue(edits.isEmpty());
+    }
+
+    @Test
+    void whatIsHeldWhilePlayingStaysUnderThePointerWithNoSpeed() {
+        int e = sprite(0, 0);
+        RigidbodyComponent body = new RigidbodyComponent();
+        registry.addComponent(e, body);
+        picking.press(flat, 0, 0, true);
+        picking.drag(flat, 0.3f, 0);
+        position(e).y -= 2;        // it fell
+        body.velocity.y = -5;
+        picking.drag(flat, 0.3f, 0);
+        assertEquals(0, new Vector3f(3, 0, 0).distance(position(e)), 1e-4f, "the pointer did not move");
+        assertEquals(new Vector3f(), body.velocity);
     }
 }

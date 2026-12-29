@@ -6,7 +6,7 @@ import com.aengine.aegis.AegisScreens;
 import com.aengine.aegis.AegisWidgets;
 
 /**
- * The toolbar: saving, the history and creating on the left; Play, Pause and Stop in the middle, as
+ * The toolbar: saving, the history, the tools and creating on the left; Play, Pause and Stop in the middle, as
  * Unity's and Godot's. Each is an action, shown by its icon, with its text and key in a tooltip.
  */
 final class Toolbar {
@@ -25,6 +25,11 @@ final class Toolbar {
         button(ae, panel, "buttonUndo", "edit.undo");
         button(ae, panel, "buttonRedo", "edit.redo");
         ae.separator(panel, "separatorHistory");
+        ae.actionToggle(panel, "toggleSelect", "tool.select");
+        ae.actionToggle(panel, "toggleMove",   "tool.move");
+        ae.actionToggle(panel, "toggleRotate", "tool.rotate");
+        ae.actionToggle(panel, "toggleScale",  "tool.scale");
+        ae.separator(panel, "separatorTools");
         button(ae, panel, "buttonCreateCube", "create.cube");
         button(ae, panel, "buttonCreateQuad", "create.quad");
         ae.separator(panel, "separatorCreate");

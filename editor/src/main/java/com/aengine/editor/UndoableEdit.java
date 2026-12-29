@@ -11,7 +11,7 @@ package com.aengine.editor;
  */
 public interface UndoableEdit {
 
-    /** What it is, in a word or two, for the log — "Move entity". */
+    /** What it is, in a word or two, for the log — "Move". */
     String name();
 
     /** Puts things back as they were before the change. */

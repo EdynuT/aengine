@@ -123,6 +123,7 @@ it was asked, and a test in `Main`. It becomes the first line above.
 | `edit.delete` | Deletes the selected entity, with what is inside it | Delete |
 | `edit.takeOut` | Takes the selected entity out of the one it is inside | |
 | `edit.clearSelection` | Selects nothing | Esc |
+| `tool.select`, `tool.move`, `tool.rotate`, `tool.scale` | Chooses what the pointer does to the selected entity in the scene | Q; W; E; R, except while the right button is held |
 | `create.empty`, `create.child` | Creates an empty entity: in the scene, or inside the selected one | |
 | `create.cube`, `create.quad` | Creates an entity | |
 | `scene.solidGround` | Gives the scene a ground that bodies stop on, endless and at the grid, or takes it away. A new scene has one, and a camera | |

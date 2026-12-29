@@ -84,7 +84,7 @@ class SceneSnapshotTest {
     @Test
     void theHistoryStillUndoesWhatWasDoneBeforePlay() {
         UndoHistory history = new UndoHistory(lock);
-        history.record(new MoveEntityEdit(registry, car, position(car), new Vector3f(5, 5, 5)));
+        history.record(new TransformEdit(registry, car, new TransformComponent(position(car)), new TransformComponent(new Vector3f(5, 5, 5))));
         position(car).set(5, 5, 5);
         history.record(EntityLifeEdit.delete(registry, tree));
 

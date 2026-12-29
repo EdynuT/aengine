@@ -10,6 +10,8 @@ import com.aengine.ecs.components.Projection;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.ecs.systems.AudioSystem;
 import com.aengine.ecs.systems.PhysicsSystem;
+import com.aengine.editor.handles.Handles;
+import com.aengine.editor.handles.Tool;
 import com.aengine.graphics.Camera;
 import com.aengine.physics.PhysicsThread;
 import com.aengine.utils.FileSystem;
@@ -32,6 +34,7 @@ class EditorCommandsTest {
         @Override public void stop() { stopped = true; }
         @Override public void askToQuit() { asked = true; }
         @Override public void renameEntity(int entity) {}
+        @Override public boolean isLookingAround() { return false; }
     }
 
     @TempDir Path folder;
@@ -40,13 +43,15 @@ class EditorCommandsTest {
     private final UndoHistory history = new UndoHistory(lock);
     private final PlayMode play = new PlayMode(registry, new PhysicsThread(registry, new PhysicsSystem()), new AudioSystem());
     private final Window window = new Window();
+    private final ViewportPicking picking = new ViewportPicking(registry, lock, history::record);
+    private final Handles handles = new Handles(registry, lock, history::record);
     private EditorCommands commands;
 
     @BeforeEach
     void anEmptyScene() {
         FileSystem.mountProject(folder.toString());
         commands = new EditorCommands(registry, lock, history, history::record, play,
-            new ViewportPicking(registry, lock, history::record), new SceneFile(registry, history, false), window);
+            picking, handles, new SceneFile(registry, history, false), window);
     }
 
     @AfterEach
@@ -186,5 +191,41 @@ class EditorCommandsTest {
         assertEquals(y, position(cube).y);
         assertTrue(window.stopped);
         assertTrue(commands.isReopening());
+    }
+
+    /** Asked for with the mouse, or a release that was lost. */
+    @Test
+    void playUndoDeleteAndAnotherToolLetGo() {
+        window.camera.setPosition(0, 0, 10);
+        window.camera.setYaw(-90);
+        commands.createCube();
+        int cube = EditorState.getSelectedEntity();
+        position(cube).zero();
+        Runnable[] asked = { commands::play, commands::undo, () -> commands.useTool(Tool.MOVE), commands::clearSelection, commands::delete };
+        for (int i = 0; i < asked.length; i++) {
+            picking.press(window.camera, 0, 0, true);
+            assertTrue(commands.isHolding(), "case " + i);
+            picking.drag(window.camera, 0.1f, 0);
+            asked[i].run();
+            assertFalse(commands.isHolding(), "case " + i);
+            if (commands.isPlaying()) commands.stopPlaying();
+            if (registry.isAlive(cube)) position(cube).zero();
+        }
+    }
+
+    @Test
+    void escapeGivesUpWhatIsHeldAndIsNotAnEdit() {
+        window.camera.setPosition(0, 0, 10);
+        window.camera.setYaw(-90);
+        commands.createCube();
+        int cube = EditorState.getSelectedEntity();
+        position(cube).zero();
+        picking.press(window.camera, 0, 0, true);
+        picking.drag(window.camera, 0.2f, 0);
+        assertTrue(position(cube).x > 0.5f);
+        commands.giveUpHolding();
+        assertEquals(new Vector3f(), position(cube));
+        commands.undo();
+        assertEquals(0, registry.getEntityCount(), "the last change is still that it was created");
     }
 }

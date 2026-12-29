@@ -265,6 +265,19 @@ class HandleMathTest {
     }
 
     @Test
+    void aTurnInTheWorldChangesOneNumberWhenThatIsExact() {
+        Vector3f[] starts = { v(10, 0, 30), v(10, 20, 30), v(0, 0, 30) };
+        for (int axis = 0; axis < 3; axis++) {
+            Vector3f to = new Vector3f();
+            assertTrue(HandleMath.turnedInTheWorld(starts[axis], axis, 25, to));
+            assertEquals(new Vector3f(starts[axis]).setComponent(axis, starts[axis].get(axis) + 25), to);
+            same(new Matrix3f().rotate(rad(25), AXES[axis]).mul(matrix(starts[axis])), matrix(to), "axis " + axis);
+        }
+        assertFalse(HandleMath.turnedInTheWorld(v(0, 1, 0), 0, 25, new Vector3f()));
+        assertFalse(HandleMath.turnedInTheWorld(v(1, 0, 0), 2, 25, new Vector3f()));
+    }
+
+    @Test
     void nothingIsAllocated() {
         Vector3f start = v(10, 20, 30), now = v(10, 20, 30), eye = v(0, 1, 10), ahead = v(0, -0.5f, -1), origin = v(0, 0, 0);
         Runnable all = () -> {

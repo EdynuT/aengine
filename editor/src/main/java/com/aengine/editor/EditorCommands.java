@@ -4,6 +4,8 @@ import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.TransformComponent;
+import com.aengine.editor.handles.Handles;
+import com.aengine.editor.handles.Tool;
 import com.aengine.graphics.Camera;
 import com.aengine.utils.Logger;
 import org.joml.Vector3f;
@@ -21,6 +23,8 @@ public final class EditorCommands implements EditorActions.Commands {
         void stop();
         /** Asks whether to save before closing. */
         void askToQuit();
+        /** @return whether the right button is held to look around */
+        boolean isLookingAround();
         /** Lets the user write an entity's name in the Hierarchy. */
         void renameEntity(int entity);
     }
@@ -34,6 +38,7 @@ public final class EditorCommands implements EditorActions.Commands {
     private final Consumer<UndoableEdit> recorder;
     private final PlayMode playMode;
     private final ViewportPicking picking;
+    private final Handles handles;
     private final SceneFile scene;
     private final Host host;
 
@@ -44,17 +49,19 @@ public final class EditorCommands implements EditorActions.Commands {
      * @param recorder takes each edit made here, to be undone
      * @param playMode what plays the scene
      * @param picking  what holds an entity by the pointer: let go before the selection changes
+     * @param handles  the same, by a handle
      * @param scene    the scene's file
      * @param host     the editor's window and interface
      */
     public EditorCommands(Registry registry, Object lock, UndoHistory history, Consumer<UndoableEdit> recorder,
-                          PlayMode playMode, ViewportPicking picking, SceneFile scene, Host host) {
+                          PlayMode playMode, ViewportPicking picking, Handles handles, SceneFile scene, Host host) {
         this.registry = registry;
         this.lock = lock;
         this.history = history;
         this.recorder = recorder;
         this.playMode = playMode;
         this.picking = picking;
+        this.handles = handles;
         this.scene = scene;
         this.host = host;
     }
@@ -62,13 +69,46 @@ public final class EditorCommands implements EditorActions.Commands {
     /** @return whether the editor closed to open again */
     public boolean isReopening() { return reopen; }
 
+    /** Lets go of what the pointer holds, before the scene or the selection changes under it. */
+    public void letGo() {
+        picking.release();
+        handles.release();
+    }
+
+    private void drop() {
+        picking.drop();
+        handles.drop();
+    }
+
+    @Override public boolean isHolding() { return picking.isDragging() || handles.isDragging(); }
+
+    @Override
+    public void giveUpHolding() {
+        picking.cancel();
+        handles.cancel();
+    }
+
+    @Override public Tool tool() { return handles.tool(); }
+
+    @Override
+    public void useTool(Tool tool) {
+        letGo();
+        handles.setTool(tool);
+    }
+
+    @Override public boolean isLookingAround() { return host.isLookingAround(); }
+
     @Override
     public void play() {
-        picking.release();
+        letGo();
         playMode.play();
     }
 
-    @Override public void stopPlaying() { playMode.stop(); }
+    @Override
+    public void stopPlaying() {
+        drop();   // the scene is put back as it was
+        playMode.stop();
+    }
 
     @Override
     public boolean hasCamera() {
@@ -95,7 +135,7 @@ public final class EditorCommands implements EditorActions.Commands {
         host.stop();
     }
 
-    @Override public void save()            { scene.save(); }
+    @Override public void save()            { letGo(); scene.save(); }
     @Override
     public void saveAndQuit() {
         if (isPlaying()) stopPlaying();   // the scene as edited, not as it plays
@@ -107,12 +147,12 @@ public final class EditorCommands implements EditorActions.Commands {
         else host.askToQuit();
     }
     @Override public void quitNow()         { host.stop(); }
-    @Override public void undo()            { history.undo(); }
-    @Override public void redo()            { history.redo(); }
+    @Override public void undo()            { letGo(); history.undo(); }
+    @Override public void redo()            { letGo(); history.redo(); }
     @Override public boolean canUndo()      { return history.canUndo(); }
     @Override public boolean canRedo()      { return history.canRedo(); }
     @Override public boolean hasSelection() { return EditorState.hasSelection(); }
-    @Override public void clearSelection()  { picking.release(); EditorState.deselect(); }
+    @Override public void clearSelection()  { letGo(); EditorState.deselect(); }
     @Override public void createCube()      { create(Kind.CUBE); }
     @Override public void createQuad()      { create(Kind.QUAD); }
     @Override public void createEmpty()     { create(Kind.EMPTY); }
@@ -176,7 +216,7 @@ public final class EditorCommands implements EditorActions.Commands {
     }
 
     private void selectNew(int created) {
-        picking.release();
+        letGo();
         EditorState.select(created);
         EntityLifeEdit edit = EntityLifeEdit.created(registry, created);
         recorder.accept(edit);
@@ -225,7 +265,7 @@ public final class EditorCommands implements EditorActions.Commands {
     /** Takes the selected entity out of the one it is in, to beside it; it stays where it stands. */
     @Override
     public void takeOut() {
-        picking.release();
+        letGo();
         int selected = EditorState.getSelectedEntity();
         ParentEdit edit;
         synchronized (lock) {
@@ -242,7 +282,7 @@ public final class EditorCommands implements EditorActions.Commands {
     @Override
     public void delete() {
         int selected = EditorState.getSelectedEntity();
-        picking.drop();   // what was held is gone
+        drop();   // what was held is gone
         EntityLifeEdit edit;
         synchronized (lock) {
             edit = EntityLifeEdit.delete(registry, selected);

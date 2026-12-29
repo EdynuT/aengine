@@ -1,6 +1,8 @@
 package com.aengine.editor;
 
 import com.aengine.aegis.AegisActions;
+import com.aengine.core.Keys;
+import com.aengine.editor.handles.Tool;
 import com.aengine.graphics.GraphicsAPI;
 
 /**
@@ -86,6 +88,17 @@ public final class EditorActions {
        boolean isPaused();
        /** @return whether the scene has a camera for the game to be seen through */
        boolean hasCamera();
+
+       /** @return what the pointer does to the selected entity in the scene */
+       Tool tool();
+       /** Uses another. */
+       void useTool(Tool tool);
+       /** @return whether the pointer holds an entity, or a handle of one */
+       boolean isHolding();
+       /** Puts back what is held, and lets go of it. */
+       void giveUpHolding();
+       /** @return whether the right button is held to look around, and letters fly the camera */
+       boolean isLookingAround();
     }
 
     /** What the editor does to its own interface. */
@@ -179,6 +192,11 @@ public final class EditorActions {
        actions.add("scene.solidGround", "Solid ground", null, null, commands::toggleSolidGround)
               .enabledWhen(() -> !commands.isPlaying()).checkedWhen(commands::isGroundSolid);
 
+       tool(actions, commands, "tool.select", "Select", "toolSelect", "Q", Tool.SELECT);
+       tool(actions, commands, "tool.move",   "Move",   "toolMove",   "W", Tool.MOVE);
+       tool(actions, commands, "tool.rotate", "Rotate", "toolRotate", "E", Tool.ROTATE);
+       tool(actions, commands, "tool.scale",  "Scale",  "toolScale",  "R", Tool.SCALE);
+
        // What is created while the scene plays would vanish when it stops.
        actions.add("create.cube", "Cube", "cube", null, commands::createCube)
               .enabledWhen(() -> !commands.isPlaying());
@@ -224,6 +242,23 @@ public final class EditorActions {
        return commands.isPlaying() && screen.isGameFocused();
     }
 
+    /**
+     * Gives a key to the first that has a use for it. While something is held it is only Esc's, which
+     * gives the drag up: Ctrl held for the drag must not become Ctrl+S. While the camera flies,
+     * or the game has the focus, letters are theirs.
+     *
+     * @param typing whether a text field or an open menu has a use for keys now
+     * @return whether it is left for the widgets
+     */
+    public static boolean key(AegisActions actions, Commands commands, Screen screen, int key, int mods, boolean typing) {
+       if (commands.isHolding()) {
+           if (key == Keys.ESCAPE) commands.giveUpHolding();
+           return false;
+       }
+       boolean toGame = gameTakesKeys(commands, screen);
+       return !actions.key(key, mods, typing || toGame || commands.isLookingAround()) && !toGame;
+    }
+
     /** Playing starts in the Game's tab, if the scene has a camera to see it through, and Stop goes back to the tab before it. */
     private static final class Playing {
        private final Commands commands;
@@ -248,6 +283,11 @@ public final class EditorActions {
            if (covered != null && screen.isPanelShown("game")) screen.showPanel(covered);
            covered = null;
        }
+    }
+
+    private static void tool(AegisActions actions, Commands commands, String name, String text, String icon, String key, Tool tool) {
+       actions.add(name, text, icon, key, () -> commands.useTool(tool))
+              .checkedWhen(() -> commands.tool() == tool).yieldsToTyping();
     }
 
     private static void panel(AegisActions actions, Screen screen, String panel, String text) {

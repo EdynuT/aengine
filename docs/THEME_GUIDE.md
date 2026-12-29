@@ -641,8 +641,9 @@ a rule reaches nothing.
 | Dock tabs' context menu | Close | `menu` | `menuDock.menuItemClose` | |
 | Menu bar | The scene's file, the layout in use and its name | `label` | `menu.labelScene`, `menu.labelLayout`, `menu.labelLayoutName` | `"menu.labelScene.text.dim": "@global.text"` |
 | Toolbar | Save, Undo, Redo, Create cube, Create quad, Stop | `button` | `toolbar.buttonSave`, `…buttonUndo`, `…buttonRedo`, `…buttonCreateCube`, `…buttonCreateQuad`, `…buttonStop` | `"toolbar.buttonStop.text": "#E57373"` |
+| Toolbar | Select, Move, Rotate, Scale | `toggle` | `toolbar.toggleSelect`, `…toggleMove`, `…toggleRotate`, `…toggleScale` | |
 | Toolbar | Play, Pause | `toggle` | `toolbar.togglePlay`, `toolbar.togglePause` | `"toolbar.togglePlay.fill.selected": "#2E7D32"` |
-| Toolbar | Two separators | `separator` | `toolbar.separatorSave`, `toolbar.separatorHistory` | |
+| Toolbar | The separators | `separator` | `toolbar.separatorSave`, `toolbar.separatorHistory`, `toolbar.separatorTools` | |
 | Assets, Console | The line that says what is to come | `label` | `assets.labelAssetsLater`, `console.labelConsoleLater` | |
 | Hierarchy | Create an entity | `button` | `hierarchy.buttonCreate`; its menu is `menuCreateEntity` | |
 | Hierarchy | The filter | `field` | `hierarchy.fieldFilter` | |

@@ -226,7 +226,8 @@ public final class EditorShell {
         rightWasDown = rightDown;
         ae.secondaryButton(rightDown);   // a click with it opens context menus
 
-        boolean toGame = EditorActions.gameTakesKeys(commands, screen);   // which reads them itself
+        // The game reads the keys itself; and while something is held, they are nobody's.
+        boolean notTyped = EditorActions.gameTakesKeys(commands, screen) || commands.isHolding();
         for (int i = 0; i < Input.eventCount(); i++) {
             Input.EventType type = Input.eventType(i);
             if (type == Input.EventType.SCROLL) {
@@ -236,15 +237,15 @@ public final class EditorShell {
                 continue;
             }
             switch (type) {
-                case CHAR -> { if (!toGame) ae.character(Input.eventCode(i)); }
+                case CHAR -> { if (!notTyped) ae.character(Input.eventCode(i)); }
                 case KEY_PRESS -> {
                     int key = Input.eventCode(i), mods = Input.eventMods(i);
                     // The editor's own keys come first, so the way out of an unusable interface
                     // works whatever the theme and the layout have done to it.
-                    if (aegis.actions().key(key, mods, toGame || ae.isTyping() || ae.isAnyOverlayOpen())) continue;
-                    if (!toGame) ae.key(key, mods, false);
+                    boolean typing = ae.isTyping() || ae.isAnyOverlayOpen();
+                    if (EditorActions.key(aegis.actions(), commands, screen, key, mods, typing)) ae.key(key, mods, false);
                 }
-                case KEY_REPEAT -> { if (!toGame) ae.key(Input.eventCode(i), Input.eventMods(i), true); }
+                case KEY_REPEAT -> { if (!notTyped) ae.key(Input.eventCode(i), Input.eventMods(i), true); }
                 default -> { }   // releases and mouse buttons: the tree already has them
             }
         }
@@ -335,6 +336,9 @@ public final class EditorShell {
 
     /** @return whether the viewport has focus: while it does, the camera takes the keys */
     public boolean viewportFocused() { return tree.focused() == surfaceScene; }
+
+    /** @return whether the pointer is over the scene, and not over what is open above it */
+    public boolean viewportHovered() { return tree.hovered() == surfaceScene; }
 
     /** @return whether the left button went down on the scene this frame */
     public boolean viewportPressed() { return viewportPressed; }

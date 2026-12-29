@@ -1,5 +1,6 @@
 package com.aengine.editor;
 
+import com.aengine.editor.handles.Tool;
 import com.aengine.graphics.GraphicsAPI;
 import java.util.ArrayList;
 import java.util.List;
@@ -58,6 +59,13 @@ public final class FakeEditor implements EditorActions.Commands, EditorActions.S
         return covered;
     }
     @Override public boolean isGameFocused()               { return gameFocused; }
+    @Override public Tool tool()                           { return tool; }
+    @Override public void useTool(Tool tool)               { this.tool = tool; }
+    @Override public boolean isHolding()                   { return holding; }
+    @Override public void giveUpHolding()                  { done.add("giveUp"); holding = false; }
+    @Override public boolean isLookingAround()             { return lookingAround; }
+    public Tool tool = Tool.MOVE;
+    public boolean holding, lookingAround;
     @Override public boolean hasCamera()                   { return camera; }
     @Override public boolean isPanelClosable(String panel) { return true; }
     @Override public void togglePanel(String panel)        { done.add(panel); }

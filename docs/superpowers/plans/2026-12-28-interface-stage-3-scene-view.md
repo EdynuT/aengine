@@ -156,6 +156,8 @@
 
 ### Task 6: Move, Rotate and Scale
 
+**As it was made:** a ring seen from its edge is there, and dragged as a line: looked at level, only the ring of Z would be left otherwise. `HandleShapes` has where the handles are on the screen, for drawing and for the pointer alike; `Handles.resize` tells them the view's size. `HandleMath.turnedInTheWorld` adds to one number where that is exact. What is held is let go of, given up or dropped in `EditorCommands`, whichever way it is held, and `EditorActions.key` says whose a key is. Letting go when the window loses the focus is GLFW's, which releases the buttons then. `ctrlHeldSinceBeforeThePressCounts` waits for snapping, in Task 7. Not seen on Vulkan: the virtual screen has none.
+
 **Files:**
 - Create: `editor/.../handles/Tool.java`, `handles/Handles.java`, `editor/.../TransformEdit.java`
 - Modify: `ViewportPicking.java`, `Editor.java`, `EditorCommands.java`, `EditorActions.java`, `gui/EditorShell.java`, `gui/Toolbar.java`
@@ -175,10 +177,10 @@
 | Rotate | A ring for each axis, its far half dimmer | The Z ring |
 | Scale | An arm for each axis, ending in a square; a square in the middle for all three | X, Y and the middle |
 
-- [ ] **Step 1: Write the failing tests:** `eachHandleChangesOnlyItsAxes`, `aMoveStaysUnderThePointer` (perspective and flat, and inside a turned, unevenly scaled parent), `aTurnStaysUnderThePointer` (the same, but parents of even scale), `aPressWithoutAMoveChangesNothing`, to the bit, `oneDragIsOneEdit`, `escapePutsItBackAndLeavesNoEdit`, `aHandleIsTakenBeforeAnEntityBehindIt`, `anEntityBehindTheCameraHasNoHandles`, `anAxisPointingAtTheCameraIsNotThere`, `aParentScaledToNothingGivesFiniteNumbers`, `theWindowLosingFocusLetsGo`, `anEntityDeletedWhileHeldIsLetGo`, `onlyEscapeIsAKeyWhileHolding`, `playUndoDeleteAndAnotherTabLetGo` (asked for with the mouse, should a release be lost), `ctrlHeldSinceBeforeThePressCounts`, `lettersDoNotChangeToolWhileFlying`, `whilePlayingAHandleMovesTheEntityAndRecordsNothing`, `aBodyHeldWhilePlayingGathersNoSpeed`, `ofTwoHandlesUnderThePointerTheNearerInDepthWins`.
-- [ ] **Step 2: Run them.** Expected: they do not compile.
-- [ ] **Step 3: Implement.** A handle is hit within 8 units of the pointer: the middle square first, then the nearest on the screen, and of two within a unit of each other, the nearer to the camera. They are drawn from the farthest to the nearest. While the scene plays, what is held is placed every frame, the pointer moving or not, and its `velocity` and `netForce` are cleared, once more as it is let go. That takes the lock once a frame, as drawing already does. The handle under the pointer or held has the accent's colour.
-- [ ] **Step 4: Run every test, then see it** on both graphics APIs, in 3D and flat, at 100 and 150 % scale: the same size on each, and above every object.
+- [x] **Step 1: Write the failing tests:** `eachHandleChangesOnlyItsAxes`, `aMoveStaysUnderThePointer` (perspective and flat, and inside a turned, unevenly scaled parent), `aTurnStaysUnderThePointer` (the same, but parents of even scale), `aPressWithoutAMoveChangesNothing`, to the bit, `oneDragIsOneEdit`, `escapePutsItBackAndLeavesNoEdit`, `aHandleIsTakenBeforeAnEntityBehindIt`, `anEntityBehindTheCameraHasNoHandles`, `anAxisPointingAtTheCameraIsNotThere`, `aParentScaledToNothingGivesFiniteNumbers`, `theWindowLosingFocusLetsGo`, `anEntityDeletedWhileHeldIsLetGo`, `onlyEscapeIsAKeyWhileHolding`, `playUndoDeleteAndAnotherTabLetGo` (asked for with the mouse, should a release be lost), `ctrlHeldSinceBeforeThePressCounts`, `lettersDoNotChangeToolWhileFlying`, `whilePlayingAHandleMovesTheEntityAndRecordsNothing`, `aBodyHeldWhilePlayingGathersNoSpeed`, `ofTwoHandlesUnderThePointerTheNearerInDepthWins`.
+- [x] **Step 2: Run them.** Expected: they do not compile.
+- [x] **Step 3: Implement.** A handle is hit within 8 units of the pointer: the middle square first, then the nearest on the screen, and of two within a unit of each other, the nearer to the camera. They are drawn from the farthest to the nearest. While the scene plays, what is held is placed every frame, the pointer moving or not, and its `velocity` and `netForce` are cleared, once more as it is let go. That takes the lock once a frame, as drawing already does. The handle under the pointer or held has the accent's colour.
+- [x] **Step 4: Run every test, then see it** on both graphics APIs, in 3D and flat, at 100 and 150 % scale: the same size on each, and above every object.
 
 ### Task 7: Snapping, axes, and going to the selected entity
 
