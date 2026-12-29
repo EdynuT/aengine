@@ -1416,6 +1416,8 @@ Pitch stops at ±89.9°, because at 90° the view would flip. Each scene's posit
 - **3D:** the nearest of meshes and sprites. The point that was grabbed stays on the pointer's ray
   at a constant distance, so the object moves on a sphere around the camera. The wheel multiplies
   the distance by 1.1, between 1 and 500.
+- **A camera or a sound with no mesh or sprite** is selected by its icon, within 15 units of its middle.
+  Icons come before what is behind them, and the nearest before the others.
 - **The mesh is tested by its box**, which is exact for the cube.
 - An object inside another is dragged in the world, and the position is converted to its parent's
   space.
@@ -1443,6 +1445,9 @@ Pitch stops at ±89.9°, because at 90° the view would flip. Each scene's posit
 | Play | A frame of 3 units |
 | 3D grid | 1,024×1,024 at the ground's level, pulled 0.2% towards the camera, so that the ground does not cover it in patches |
 | 2D grid | Lines every 1 and 10 units, one pixel wide; they go when under 8 pixels apart |
+| Camera | A film camera from its side, 30 units across, its lens where the camera is and pointing where it looks. Pointing left it is mirrored |
+| What a camera sees | Dashes of 6 and gaps of 5, and a fill of 5%. Drawn to 20 units when `far` is further, in the Game image's shape. The selected camera's in the accent; `view.beams` hides them all |
+| Sound | Its icon on a disc |
 
 Collider lines are clipped before the division by W. Without that, what is behind the camera would
 appear on the opposite side.

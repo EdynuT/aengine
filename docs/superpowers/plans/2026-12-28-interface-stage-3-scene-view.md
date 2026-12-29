@@ -214,21 +214,27 @@
 - The beam opens from the lens as wide as the camera sees: dashed edges, and a faint fill inside. In perspective it is the pyramid of its field of view and of the Game image's shape; orthographic, the box it sees, which from the flat view is a rectangle around the icon. The selected camera's is in the accent colour, the others' in grey.
 - Produces the action `view.beams` (*Camera beams*), checked when on, on from the start and kept in `editor.json`. It hides the beams and leaves the icons.
 
-- [ ] **Step 1: Write the failing tests:** `aCameraIsSelectedByItsIcon`, `theNearestIconWins`, `anIconBehindTheCameraIsNotThere`, `whatACameraSeesFollowsItsFields`, `theLinesOfACameraBesideTheViewDoNotCrossTheScreen`, `theLensPointsWhereTheCameraLooks`, `lookingLeftTheIconIsNotUpsideDown`, `hiddenBeamsLeaveTheIcons`.
-- [ ] **Step 2: Run them.** Expected: they do not compile.
-- [ ] **Step 3: Implement.** The lines go through `HandleMath.segment`. They stop at 20 units when `far` is further, so that they can be told apart from the scene.
-- [ ] **Step 4: Run every test.** Expected: all pass, and an idle frame with 100 icons allocates nothing.
+- [x] **Step 1: Write the failing tests:** `aCameraIsSelectedByItsIcon`, `theNearestIconWins`, `anIconBehindTheCameraIsNotThere`, `whatACameraSeesFollowsItsFields`, `theLinesOfACameraBesideTheViewDoNotCrossTheScreen`, `theLensPointsWhereTheCameraLooks`, `lookingLeftTheIconIsNotUpsideDown`, `hiddenBeamsLeaveTheIcons`.
+- [x] **Step 2: Run them.** Expected: they do not compile.
+- [x] **Step 3: Implement.** The lines go through `HandleMath.segment`. They stop at 20 units when `far` is further, so that they can be told apart from the scene.
+- [x] **Step 4: Run every test.** Expected: all pass, and an idle frame with 100 icons allocates nothing.
+
+**As it was made:** Aegis gained `addQuad`, a filled shape of four corners, for the fill and the camera's drawing, and its `addIcon` became public. A sound keeps the icon of the set, on a dark disc. The box of an orthographic camera also has its far end filled, since from the flat view its sides are seen edge-on. Icons are pressed before meshes, and the handles before both. All the beams together stop at 2,000 dashes a frame.
 
 ### Task 9: The language and the documents
 
 **Files:**
 - Modify: `editor/src/dist/lang/pt-BR.json`; `docs/EDITOR_INTERFACE.md`, `docs/LAYOUT_GUIDE.md`, `docs/THEME_GUIDE.md`, `docs/UI_FRAMEWORK_ARCHITECTURE.md`, `docs/KNOWN_ISSUES.md`, `docs/FUTURE_PLANS.md`
 
-- [ ] **Step 1:** Every text of this stage in Portuguese; `-PlocaleCheck` finds none missing.
-- [ ] **Step 2:** The stage marked as built, its actions and keys in the table, what was open about 2D and 3D answered, `snap` in `editor.json`, the panel `game`, the new theme entries and icons. What was left out above goes to `FUTURE_PLANS`.
+- [x] **Step 1:** Every text of this stage in Portuguese; `-PlocaleCheck` finds none missing.
+- [x] **Step 2:** The stage marked as built, its actions and keys in the table, what was open about 2D and 3D answered, `snap` in `editor.json`, the panel `game`, the new theme entries and icons. What was left out above goes to `FUTURE_PLANS`.
+
+**As it was made:** nothing new for `KNOWN_ISSUES`. What was left out is entry 17 of `FUTURE_PLANS`.
 
 ### Task 10: The owner tests, then commits
 
-- [ ] **Step 1: Whole check:** `./gradlew test`; `./gradlew :core:compareBackends`; both APIs with 0 validation messages; the AppImage opens, edits and restarts into the other API; a project made with v0.17 opens, is saved, and opens again the same.
-- [ ] **Step 2: The owner tries it.**
-- [ ] **Step 3: Commit, once told to,** one commit for each of Tasks 1 to 9. Each builds and passes alone, and leaves an editor that works.
+- [x] **Step 1: Whole check:** `./gradlew test`; `./gradlew :core:compareBackends`; both APIs with 0 validation messages; the AppImage opens, edits and restarts into the other API; a project made with v0.17 opens, is saved, and opens again the same.
+- [x] **Step 2: The owner tries it.**
+- [x] **Step 3: Commit, once told to,** one commit for each of Tasks 1 to 9. Each builds and passes alone, and leaves an editor that works.
+
+**What the check found:** a letter that is a shortcut was also typed into the Hierarchy when it had the focus, so E chose Rotate and moved the selection to the next entity whose name begins with E. The letter of a key that was a shortcut is no longer typed. Vulkan was seen in a KWin with no screen: handles, icons, beams, a drag and its undo, in 3D and in 2D, with no validation message about them.

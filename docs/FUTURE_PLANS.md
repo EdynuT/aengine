@@ -25,6 +25,7 @@ open.
 | 14 | Networking | Idea |
 | 15 | Materials: textures and reflections on geometry | Idea; order of work sketched |
 | 16 | An empty entity as one body, and bodies that turn when hit | What it does decided; how to turn bodies open |
+| 17 | More for the scene view | Ideas, left out of stage 3 of the interface |
 
 ---
 
@@ -538,3 +539,18 @@ a body hit away from its middle turns: a box over an edge topples, a table pushe
   the solver) or to take a library such as Jolt or Bullet, stable from the start, but with native code
   for each system, and today's scenes would behave differently.
 - An empty used only as a folder of loose boxes would fall as one piece. Whether that needs a way out.
+
+---
+
+## 17. More for the scene view
+
+**What:** what stage 3 of the [interface](EDITOR_INTERFACE.md) left out. None of it is needed to place
+things in a level, and each can be added to what the stage made:
+
+- **Several entities selected,** by Ctrl and by a rectangle, with the handles at their middle. The
+  selection is one entity in `EditorState` today, and the Inspector shows one.
+- **Handles that resize a collider,** on its faces, rather than typing its size.
+- **The Game tab at a chosen size or shape,** as 16:9 or 1920 by 1080. Today it is the tab's, and so
+  is the shape of what a camera is shown to see.
+- **Snapping to a surface or to another entity,** besides the steps.
+- **The steps on a screen:** they are written by hand in `editor.json` until the settings of stage 6.

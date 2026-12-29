@@ -1,7 +1,8 @@
 # The editor's interface
 
-> **Status:** approved. Stages 1 and 2 are built: the actions, the keys, the look, the screen, and
-> the Hierarchy and the Inspector with every component. The other stages are not.
+> **Status:** approved. Stages 1 to 3 are built: the actions, the keys, the look, the screen, the
+> Hierarchy and the Inspector with every component, and the scene view with its handles and the Game
+> tab. The other stages are not.
 
 Before this plan the editor had the frame of a game engine and little inside it. The Assets, Console and Output
 panels are empty, the Move, Rotate and Scale buttons do nothing, the Inspector shows a name, a
@@ -141,6 +142,8 @@ What drags in the scene go by when snapping is on, in `editor.json` as well. The
 | `view.snap` | Has drags go by steps; holding Ctrl does the opposite | |
 | `view.localAxes` | Has the handles go by the entity's own axes | X |
 | `view.focus` | Goes to where the selected entity is seen whole, with what is inside it | F |
+| `view.grid`, `view.colliders` | Shows the grid; the outline of every collider, and not only the selected one's | |
+| `view.beams` | Shows what each camera of the scene sees. Kept in `editor.json` as `"beams"` | |
 | `view.game`, `view.hierarchy`, `view.assets`, `view.inspector`, `view.console` | Shows or hides a dock | |
 | `look.reloadTheme` | Applies the theme's file again | Ctrl+R |
 | `look.undoArrangement` | Puts the docks back as the layout has them | |
@@ -183,8 +186,9 @@ losing what the serializer does not know.
 An entity can be inside another and move with it, as in all three engines: its transform is relative
 to its parent, and the scene file writes it inside its parent.
 
-Snapping, the axes and the grid button come with stage 3: until then the toolbar does not show them,
-rather than show buttons that do nothing.
+The scene view, as stage 3 made it, is described in sections 14.4 to 14.6 of
+[TECHNICAL_SPECIFICATION.md](TECHNICAL_SPECIFICATION.md). What it left for later is in entry 17 of
+[FUTURE_PLANS.md](FUTURE_PLANS.md).
 
 ## Components and the scene file
 

@@ -2257,7 +2257,7 @@ undo and redo run under the physics thread's lock. *Edit > Undo* (Ctrl+Z) and *R
 Ctrl+Shift+Z) walk it, enabled only while there is something to walk and the scene is not
 playing; while something that takes typing has focus — `ae.isTyping()` — the keys are its own,
 for what is typed in it. Dragging an entity in the viewport is the first edit: the whole drag,
-one *Move entity*. Stopping the scene clears the history, since it is rebuilt from the
+one *Move*. Stopping the scene clears the history, since it is rebuilt from the
 snapshot and an entity may come back under another number; once entities have ids that last,
 the history can outlive a play.
 
