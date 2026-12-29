@@ -3,6 +3,7 @@ package com.aengine.ecs.serialization;
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.NameComponent;
+import com.aengine.ecs.components.TransformComponent;
 import com.aengine.utils.FileSystem;
 import com.aengine.utils.Logger;
 import com.google.gson.JsonArray;
@@ -11,6 +12,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import org.joml.Matrix4f;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -106,6 +108,10 @@ public class SceneLoader {
      *
      * <p>{@code "solidGround": true} gives the scene its ground: see {@link Registry#isGroundSolid}.</p>
      *
+     * <p>{@code "rotationOrder": "YXZ"} says its rotations are as {@link TransformComponent#modelMatrix}
+     * applies them. A scene without it is from when X came first: its angles are changed, in
+     * {@code root} too, to those that turn its entities as they were.</p>
+     *
      * <p>An entity may hold others, written the same two ways, in a {@code "children"} list: they
      * are inside it (see {@link EntityTree}), and their transforms are measured from it. A prefab
      * may hold them too.</p>
@@ -114,6 +120,10 @@ public class SceneLoader {
      * @param root           the scene's root JSON object
      */
     public static void load(Registry activeRegistry, JsonObject root) {
+        if (!root.has(ROTATION_ORDER)) {
+            if (root.get("entities") instanceof JsonArray entities) reorderRotations(entities);
+            root.addProperty(ROTATION_ORDER, YXZ);   // so it is not done again
+        }
         String sceneName = root.get("name") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "Unnamed_Scene";
         Logger.info(Logger.System.CORE, "Mounting Scene Workspace: [%s]", sceneName);
         if (root.get("entities") instanceof JsonArray entities) {
@@ -122,6 +132,41 @@ public class SceneLoader {
         }
         if (root.get(SOLID_GROUND) instanceof JsonPrimitive p && p.isBoolean()) activeRegistry.setGroundSolid(p.getAsBoolean());
         Logger.info(Logger.System.CORE, "Scene [%s] loaded successfully into active ECS.", sceneName);
+    }
+
+    /** The scene's {@code "rotationOrder"}, and the only one there is; see {@link #load(Registry, JsonObject)}. */
+    public static final String ROTATION_ORDER = "rotationOrder", YXZ = "YXZ";
+
+    /** Changes the angles of these entities, and of those inside them, from X, Y, Z to the engine's order. */
+    private static void reorderRotations(JsonArray entities) {
+        for (JsonElement element : entities) {
+            if (!(element instanceof JsonObject entry)) continue;
+            if (entry.get("transform") instanceof JsonObject transform) reorderRotation(transform);
+            if (entry.get("components") instanceof JsonObject own && own.get("TransformComponent") instanceof JsonObject transform) {
+                reorderRotation(transform);
+            }
+            if (entry.get("children") instanceof JsonArray children) reorderRotations(children);
+        }
+    }
+
+    private static void reorderRotation(JsonObject transform) {
+        if (!(transform.get("rotation") instanceof JsonArray angles) || angles.size() != 3) return;
+        float[] turn = new float[3];
+        int turned = 0;
+        for (int i = 0; i < 3; i++) {
+            if (!(angles.get(i) instanceof JsonPrimitive p) || !p.isNumber()) return;   // reported when it is read
+            turn[i] = p.getAsFloat();
+            if (!Float.isFinite(turn[i])) return;
+            if (turn[i] != 0) turned++;
+        }
+        if (turned < 2) return;   // about one axis there is no order
+
+        TransformComponent t = new TransformComponent();
+        EntityTree.takeApart(new Matrix4f().rotateXYZ((float) Math.toRadians(turn[0]), (float) Math.toRadians(turn[1]),
+            (float) Math.toRadians(turn[2])), t);
+        JsonArray changed = new JsonArray();
+        for (int i = 0; i < 3; i++) changed.add(t.rotation.get(i));
+        transform.add("rotation", changed);
     }
 
     /**

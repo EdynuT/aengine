@@ -182,6 +182,7 @@ class SceneRoundTripTest {
             name.addProperty("name", "Entity #" + (i + 1));
             expected.getAsJsonArray("entities").get(i).getAsJsonObject().getAsJsonObject("components").add("NameComponent", name);
         }
+        expected.addProperty("rotationOrder", "YXZ");   // the one it is written in now
         // What a body and a collider have gained since, as a new one has it.
         for (var entity : expected.getAsJsonArray("entities")) {
             JsonObject body = entity.getAsJsonObject().getAsJsonObject("components").getAsJsonObject("RigidbodyComponent");

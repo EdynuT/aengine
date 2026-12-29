@@ -108,8 +108,8 @@ public final class EntityTree {
             if (t == null) continue;
             dest.scaleLocal(t.scale.x, t.scale.y, t.scale.z)
                 .rotateLocalZ((float) Math.toRadians(t.rotation.z))
-                .rotateLocalY((float) Math.toRadians(t.rotation.y))
                 .rotateLocalX((float) Math.toRadians(t.rotation.x))
+                .rotateLocalY((float) Math.toRadians(t.rotation.y))
                 .translateLocal(t.position.x, t.position.y, t.position.z);
         }
         return dest;
@@ -127,8 +127,8 @@ public final class EntityTree {
         TransformComponent t = registry.getComponent(parent, TransformComponent.class);
         if (t == null) return;
         worldPoint.sub(t.position)
-            .rotateX((float) Math.toRadians(-t.rotation.x))
             .rotateY((float) Math.toRadians(-t.rotation.y))
+            .rotateX((float) Math.toRadians(-t.rotation.x))
             .rotateZ((float) Math.toRadians(-t.rotation.z))
             .div(length(t.scale.x), length(t.scale.y), length(t.scale.z));
     }
@@ -169,8 +169,8 @@ public final class EntityTree {
         TransformComponent t = registry.getComponent(entity, TransformComponent.class);
         if (t == null) return;
         place.translateLocal(-t.position.x, -t.position.y, -t.position.z)
-            .rotateLocalX((float) Math.toRadians(-t.rotation.x))
             .rotateLocalY((float) Math.toRadians(-t.rotation.y))
+            .rotateLocalX((float) Math.toRadians(-t.rotation.x))
             .rotateLocalZ((float) Math.toRadians(-t.rotation.z))
             .scaleLocal(1 / length(t.scale.x), 1 / length(t.scale.y), 1 / length(t.scale.z));
     }
@@ -181,7 +181,7 @@ public final class EntityTree {
     }
 
     /**
-     * Writes a matrix as a position, a rotation (X, then Y, then Z) and a scale. The angles are
+     * Writes a matrix as a position, a rotation and a scale. The angles are
      * some that turn as it does, not always those it was made of. One flat on two axes or on all
      * says no rotation, and the transform keeps the one it has.
      */
@@ -200,26 +200,26 @@ public final class EntityTree {
         // Flat on one axis, as a sprite may be: the other two say where it points.
         if (noX) {
             xx = yy * zz - yz * zy;
+            xy = yz * zx - yx * zz;
+            xz = yx * zy - yy * zx;
         } else if (noY) {
-            yx = zy * xz - zz * xy;
             yy = zz * xx - zx * xz;
-            yz = zx * xy - zy * xx;
         } else if (noZ) {
             zx = xy * yz - xz * yy;
             zy = xz * yx - xx * yz;
             zz = xx * yy - xy * yx;
         }
 
-        float cosY = (float) Math.sqrt(xx * xx + yx * yx);
-        double turnX, turnZ;
-        if (cosY > NO_LENGTH) {
-            turnX = Math.atan2(-zy, zz);
-            turnZ = Math.atan2(-yx, xx);
+        float cosX = (float) Math.sqrt(xy * xy + yy * yy);
+        double turnY, turnZ;
+        if (cosX > NO_LENGTH) {
+            turnY = Math.atan2(zx, zz);
+            turnZ = Math.atan2(xy, yy);
         } else {
-            turnX = Math.atan2(yz, yy);   // at 90 degrees of Y, X and Z turn about the same line
+            turnY = Math.atan2(-xz, xx);   // at 90 degrees of X, Y and Z turn about the same line
             turnZ = 0;
         }
-        t.rotation.set((float) Math.toDegrees(turnX) + 0f, (float) Math.toDegrees(Math.atan2(zx, cosY)) + 0f,
+        t.rotation.set((float) Math.toDegrees(Math.atan2(-zy, cosX)) + 0f, (float) Math.toDegrees(turnY) + 0f,
             (float) Math.toDegrees(turnZ) + 0f);   // + 0: no "-0.0" for the file and the Inspector
     }
 }

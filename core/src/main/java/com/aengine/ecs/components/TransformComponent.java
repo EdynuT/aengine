@@ -62,11 +62,13 @@ public final class TransformComponent {
 
     /**
      * The model matrix of a position, rotation and scale, in the engine's one convention:
-     * translate, then rotate about X, then Y, then Z (degrees), then scale. What is drawn and
-     * what is picked both use it, so they cannot disagree.
+     * translate, then rotate (degrees), then scale. Y turns about the vertical, whatever the other
+     * two are; X tilts what Y turned, up or down; Z rolls it. So a camera that turns aside keeps its
+     * tilt, and one tilted never rolls. What is drawn and what is picked both use it, so they cannot
+     * disagree.
      *
      * @param position where
-     * @param rotation rotation in degrees, about X then Y then Z
+     * @param rotation rotation in degrees: X tilts, Y turns, Z rolls
      * @param scale    size on each axis
      * @param dest     set to the matrix
      * @return {@code dest}
@@ -74,8 +76,8 @@ public final class TransformComponent {
     public static Matrix4f modelMatrix(Vector3f position, Vector3f rotation, Vector3f scale, Matrix4f dest) {
         return dest.identity()
             .translate(position)
-            .rotateX((float) Math.toRadians(rotation.x))
             .rotateY((float) Math.toRadians(rotation.y))
+            .rotateX((float) Math.toRadians(rotation.x))
             .rotateZ((float) Math.toRadians(rotation.z))
             .scale(scale);
     }

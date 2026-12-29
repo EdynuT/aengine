@@ -167,7 +167,7 @@ public class Renderer3D {
      * @param mesh     a built-in mesh's name, as {@link MeshComponent#mesh}; an unknown name
      *                 draws nothing
      * @param position centre in world units
-     * @param rotation rotation in degrees, applied X then Y then Z
+     * @param rotation rotation in degrees, as {@link com.aengine.ecs.components.TransformComponent#modelMatrix} applies it
      * @param scale    size on each axis; the built-in cube is 1x1x1 unscaled
      * @param color    RGBA from 0 to 1, before lighting
      */
@@ -201,7 +201,7 @@ public class Renderer3D {
      *
      * @param mesh     a built-in mesh's name; an unknown name draws nothing
      * @param position centre in world units
-     * @param rotation rotation in degrees, applied X then Y then Z
+     * @param rotation rotation in degrees, as {@link com.aengine.ecs.components.TransformComponent#modelMatrix} applies it
      * @param scale    the mesh's own scale, which the outline grows from
      * @param color    the outline's colour, unlit
      * @param width    how far the outline reaches past the mesh, in world units
@@ -242,7 +242,7 @@ public class Renderer3D {
         return dest.set(model).setColumn(0, GROWN[0]).setColumn(1, GROWN[1]).setColumn(2, GROWN[2]);
     }
 
-    /** Sets {@link #TRANSFORM} to the model matrix: translate, rotate X then Y then Z, scale. */
+    /** Sets {@link #TRANSFORM} to the model matrix: translate, rotate, scale. */
     private static void modelMatrix(Vector3f position, Vector3f rotation, Vector3f scale) {
         com.aengine.ecs.components.TransformComponent.modelMatrix(position, rotation, scale, TRANSFORM);
     }
@@ -262,7 +262,7 @@ public class Renderer3D {
      * Draws the built-in cube, as {@link #drawMesh} with {@link MeshComponent#CUBE}.
      *
      * @param position centre in world units
-     * @param rotation rotation in degrees, applied X then Y then Z
+     * @param rotation rotation in degrees, as {@link com.aengine.ecs.components.TransformComponent#modelMatrix} applies it
      * @param scale    size on each axis; the unscaled cube is 1x1x1
      * @param color    RGBA from 0 to 1, before lighting
      */

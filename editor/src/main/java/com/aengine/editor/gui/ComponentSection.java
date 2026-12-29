@@ -381,7 +381,9 @@ final class ComponentSection {
             if (setter != null) setter.sets = field;
             int row = layout.row(parent);
             layout.setGap(row, 4.0f);
-            for (int i = 0; i < 3; i++) {
+            // Angles show Y before X: a view is turned to a side first, and then up or down.
+            for (int at = 0; at < 3; at++) {
+                int i = field.isAngle() && at < 2 ? 1 - at : at;
                 axes[i] = number(row, "spinner" + of + AXES[i], field);
                 ae.setTooltip(axes[i].spinner, AXES[i]);
                 layout.setWidth(axes[i].spinner, 40.0f);   // the least; growing shares out the rest

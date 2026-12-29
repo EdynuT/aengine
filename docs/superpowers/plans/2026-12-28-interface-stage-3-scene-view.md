@@ -16,7 +16,7 @@
 - Every change made with a handle is undone and redone whole, in one step: from the press to the release.
 - Every write to the scene holds the physics thread's lock (`physicsThread.getSyncLock()`).
 - A frame in which nothing changed allocates nothing, with an entity selected and both views shown.
-- Rotation is in degrees, X then Y then Z (`TransformComponent.modelMatrix`). An entity's transform is relative to its parent; handles stand and move in the world.
+- Rotation is in degrees: Y turns about the vertical, X tilts, Z rolls, in that order from the world in (`TransformComponent.modelMatrix`); it was X, Y, Z until the Game tab showed a camera rolling as it turned. Scenes from before are read as they looked (`rotationOrder`). An entity's transform is relative to its parent; handles stand and move in the world.
 - A button or an item appears only when it does something.
 - English in the code, `pt-BR.json` complete. Both graphics APIs draw the same.
 - Actions are named `group.name` and have no parameters.
@@ -45,7 +45,7 @@
 ## Review Focus
 
 - **W, E and R while the right button is held** fly the camera and must not change tool; while a name is typed they are letters; in the Game tab, while playing, they are the game's (Tasks 6 and 3).
-- **An entity turned past 90 degrees on Y, or by several turns:** the numbers in the Inspector go on from the last ones, with no jump to other angles that mean the same, at exactly 90 too, where X and Z turn alike (Task 5).
+- **An entity turned past 90 degrees on X, or by several turns:** the numbers in the Inspector go on from the last ones, with no jump to other angles that mean the same, at exactly 90 too, where Y and Z turn alike (Task 5).
 - **An entity inside a parent that is turned and unevenly scaled, or scaled to 0:** a move stays under the pointer, a turn goes the way the pointer does, and nothing becomes NaN (Tasks 5 and 6).
 - **An axis pointing at the camera, a ring seen edge-on, an entity behind the camera:** no jump to infinity, and what cannot be dragged is not shown. **A line with one end behind the camera** is cut where it passes it, and does not cross the screen (Tasks 5 and 8).
 - **A drag cut short:** Esc, the window losing focus, or a script deleting the entity while a handle is held (Task 6).

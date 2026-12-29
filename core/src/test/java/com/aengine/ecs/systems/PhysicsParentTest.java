@@ -200,6 +200,6 @@ class PhysicsParentTest {
             Vector3f p = transform(id).position;
             sum = 31 * (31 * (31 * sum + Float.floatToIntBits(p.x)) + Float.floatToIntBits(p.y)) + Float.floatToIntBits(p.z);
         }
-        assertEquals(2492886219932950300L, sum);
+        assertEquals(6239683225235290622L, sum);
     }
 }

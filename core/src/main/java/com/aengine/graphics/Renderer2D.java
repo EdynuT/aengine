@@ -266,7 +266,7 @@ public class Renderer2D {
      * Specialized ECS integration path. Evaluates packed component data arrays sequentially
      * without creating auxiliary wrapper objects during batch submission. Supports full 3D rotations.
      *
-     * @param transform position, rotation (degrees, applied X then Y then Z) and scale of the quad
+     * @param transform position, rotation (degrees) and scale of the quad
      * @param sprite    texture and colour; a {@code null} texture draws the colour alone
      */
     public static void drawEntityQuad(com.aengine.ecs.components.TransformComponent transform, com.aengine.ecs.components.SpriteComponent sprite) {
