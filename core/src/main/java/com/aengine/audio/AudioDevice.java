@@ -36,11 +36,9 @@ public final class AudioDevice {
      * makes it current on the calling thread.
      *
      * <p>A call while the device is already open does nothing, and a call after
-     * {@link #cleanup()} opens it again. If the device reports no OpenAL 1.0 support, the
-     * problem is logged and initialisation carries on.</p>
-     *
-     * @throws IllegalStateException if there is no audio device or the context cannot be
-     *         created; nothing stays open in that case
+     * {@link #cleanup()} opens it again. If there is no audio device, or it cannot be used, the
+     * problem is logged, nothing stays open and everything goes on in silence: see
+     * {@link #isOpen()}.</p>
      */
     public static void init() {
         if (device != NULL) return;
@@ -49,8 +47,8 @@ public final class AudioDevice {
         // Solicita o dispositivo de áudio padrão do Sistema Operativo
         device = alcOpenDevice((ByteBuffer) null);
         if (device == NULL) {
-            Logger.error(Logger.System.CORE, "Failed to open the default OpenAL device.");
-            throw new IllegalStateException("OpenAL Device Failure");
+            Logger.warn(Logger.System.CORE, "No audio device could be opened: there will be no sound.");
+            return;
         }
 
         // Cria as capacidades do dispositivo
@@ -61,8 +59,8 @@ public final class AudioDevice {
         if (context == NULL) {
             alcCloseDevice(device);
             device = NULL;
-            Logger.error(Logger.System.CORE, "Failed to create OpenAL context.");
-            throw new IllegalStateException("OpenAL Context Failure");
+            Logger.warn(Logger.System.CORE, "The audio device could not be used: there will be no sound.");
+            return;
         }
 
         alcMakeContextCurrent(context);
@@ -77,6 +75,9 @@ public final class AudioDevice {
         
         Logger.info(Logger.System.CORE, "OpenAL Context bound successfully.");
     }
+
+    /** @return whether there is an audio device to play sounds on */
+    public static boolean isOpen() { return context != NULL; }
 
     /**
      * Releases the OpenAL context and closes the audio device. Sources and buffers created

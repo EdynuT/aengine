@@ -1,5 +1,6 @@
 package com.aengine.ecs.systems;
 
+import com.aengine.audio.AudioDevice;
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.System;
@@ -29,8 +30,8 @@ import static org.lwjgl.openal.AL10.*;
  *       whether the source is playing.</li>
  * </ol>
  *
- * <p>Requires {@link com.aengine.audio.AudioDevice#init()} to have run, and must be
- * updated on the thread that owns the OpenAL context.</p>
+ * <p>Must be updated on the thread that called {@link AudioDevice#init()}. While no audio
+ * device is open it does nothing: no sound plays.</p>
  */
 public final class AudioSystem extends System {
 
@@ -62,7 +63,8 @@ public final class AudioSystem extends System {
 
     @Override
     public void update(Registry registry, float deltaTime) {
-        
+        if (!AudioDevice.isOpen()) return;
+
         releaseOrphans(registry);
 
         // 1. Update Listener Position

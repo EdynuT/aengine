@@ -1,5 +1,7 @@
 package com.aengine.core;
 
+import java.util.Arrays;
+
 import static org.lwjgl.glfw.GLFW.*;
 
 /**
@@ -75,6 +77,8 @@ public class Input {
 
     private static final boolean[] keys         = new boolean[GLFW_KEY_LAST + 1];
     private static final boolean[] mouseButtons = new boolean[GLFW_MOUSE_BUTTON_LAST + 1];
+    /** The buttons that went down this frame, even if they came up in it too. */
+    private static final boolean[] mousePressed = new boolean[GLFW_MOUSE_BUTTON_LAST + 1];
     
     private static double mouseX, mouseY;
     private static double lastMouseX, lastMouseY;
@@ -137,13 +141,7 @@ public class Input {
             pushEvent(EventType.CHAR, codepoint, 0, 0.0f, 0.0f);
         });
 
-        glfwSetMouseButtonCallback(windowHandle, (window, button, action, mods) -> {
-            if (button >= 0 && button <= GLFW_MOUSE_BUTTON_LAST)
-                mouseButtons[button] = (action != GLFW_RELEASE);
-
-            pushEvent(action == GLFW_PRESS ? EventType.MOUSE_PRESS : EventType.MOUSE_RELEASE,
-                      button, mods, 0.0f, 0.0f);
-        });
+        glfwSetMouseButtonCallback(windowHandle, (window, button, action, mods) -> mouseButton(button, action, mods));
 
         glfwSetScrollCallback(windowHandle, (window, xoffset, yoffset) ->
             pushEvent(EventType.SCROLL, 0, 0, (float) xoffset, (float) yoffset));
@@ -152,6 +150,17 @@ public class Input {
             mouseX = xpos;
             mouseY = ypos;
         });
+    }
+
+    /** A mouse button went down or came up. */
+    static void mouseButton(int button, int action, int mods) {
+        if (button >= 0 && button <= GLFW_MOUSE_BUTTON_LAST) {
+            mouseButtons[button] = (action != GLFW_RELEASE);
+            if (action == GLFW_PRESS) mousePressed[button] = true;
+        }
+
+        pushEvent(action == GLFW_PRESS ? EventType.MOUSE_PRESS : EventType.MOUSE_RELEASE,
+                  button, mods, 0.0f, 0.0f);
     }
 
     /** Appends to this frame's queue, or counts the event as dropped if the queue is full. */
@@ -196,9 +205,15 @@ public class Input {
      * no locking.
      */
     public static void poll() {
-        eventCount = 0;
+        beginFrame();
         glfwPollEvents();
         if (ownKeyRepeat) repeatHeldKey();
+    }
+
+    /** Forgets the last frame's events. */
+    static void beginFrame() {
+        eventCount = 0;
+        Arrays.fill(mousePressed, false);
     }
 
     /**
@@ -358,13 +373,14 @@ public class Input {
     }
 
     /**
-     * Tells whether a mouse button is held down right now.
+     * Tells whether a mouse button is held down, or went down this frame. A click shorter than
+     * a frame, as a tap on a touchpad is, is seen for one frame.
      *
      * @param button a button from {@link Keys} ({@code MOUSE_LEFT} and so on); out-of-range
      *               values return {@code false}
-     * @return {@code true} while the button is down
+     * @return {@code true} while the button is down, and in the frame it went down in
      */
     public static boolean isMouseButtonPressed(int button) {
-        return button >= 0 && button <= GLFW_MOUSE_BUTTON_LAST && mouseButtons[button];
+        return button >= 0 && button <= GLFW_MOUSE_BUTTON_LAST && (mouseButtons[button] || mousePressed[button]);
     }
 }
