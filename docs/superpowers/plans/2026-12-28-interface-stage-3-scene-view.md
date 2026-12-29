@@ -125,10 +125,10 @@
 - Produces the theme entries `axis.x` `#E5534B`, `axis.y` `#6BBF59`, `axis.z` `#4C8DF0` and `axis.hover` `@global.accent`.
 - Produces the icons `grid` U+E0EC, `snap` U+E2B5, `axesGlobal` U+E0EB, `axesLocal` U+E2FE and `camera` U+E1A5. `toolSelect`, `toolMove`, `toolRotate` and `toolScale` are there already.
 
-- [ ] **Step 1: Write the failing tests:** `aLineCoversItsLengthWidthAndSoftEdge`, `aLineOfNoLengthIsADot`, `whatIsDrawnOverASurfaceIsClippedToIt`, `aMenuIsDrawnAboveTheOverlay`, `anOverlayDrawnAgainAllocatesNothing`.
-- [ ] **Step 2: Run them.** Expected: they do not compile.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run every test of `ui`.** Expected: all pass.
+- [x] **Step 1: Write the failing tests:** `aLineCoversItsLengthWidthAndSoftEdge`, `aLineOfNoLengthIsADot`, `whatIsDrawnOverASurfaceIsClippedToIt`, `aMenuIsDrawnAboveTheOverlay`, `anOverlayDrawnAgainAllocatesNothing`.
+- [x] **Step 2: Run them.** Expected: they do not compile.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run every test of `ui`.** Expected: all pass.
 
 ### Task 5: The mathematics of the handles
 

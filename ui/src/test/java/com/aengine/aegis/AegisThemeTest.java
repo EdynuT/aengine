@@ -32,6 +32,15 @@ class AegisThemeTest {
         }
     }
 
+    @Test
+    void theAxesHaveTheirColoursAndTheOneHeldHasTheAccents() throws Exception {
+        AegisStyle factory = AegisTheme.factory().globalStyle();
+        assertArrayEquals(new float[] { 0xE5 / 255f, 0x53 / 255f, 0x4B / 255f, 1 }, factory.axisX, 1e-3f);
+        assertArrayEquals(new float[] { 0x6B / 255f, 0xBF / 255f, 0x59 / 255f, 1 }, factory.axisY, 1e-3f);
+        assertArrayEquals(new float[] { 0x4C / 255f, 0x8D / 255f, 0xF0 / 255f, 1 }, factory.axisZ, 1e-3f);
+        assertArrayEquals(factory.focusRing, factory.axisHover, 1e-3f);
+    }
+
     /** Text needs a contrast of 4.5 with what is behind it: WCAG 2.2, level AA. */
     @Test
     void theFactoryThemeIsReadable() {

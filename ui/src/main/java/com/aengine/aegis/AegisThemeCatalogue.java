@@ -339,6 +339,13 @@ public final class AegisThemeCatalogue {
         colour("surface.fill",           "@global.background", s -> s.surfaceFill);    // shown while it has nothing to show
         colour("surface.border.focused", "@global.accent",     s -> s.surfaceBorderFocused);
         size  ("surface.border.width",   "1", (s, v) -> s.surfaceBorderWidth = v);
+
+        // ── Axes: the handles the editor draws over the scene. Global values only: they
+        //    are not widgets.
+        colour("axis.x",     "#E5534B",        s -> s.axisX);
+        colour("axis.y",     "#6BBF59",        s -> s.axisY);
+        colour("axis.z",     "#4C8DF0",        s -> s.axisZ);
+        colour("axis.hover", "@global.accent", s -> s.axisHover);   // under the pointer, or held
     }
 
     private AegisThemeCatalogue() { }

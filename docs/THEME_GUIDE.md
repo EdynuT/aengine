@@ -271,6 +271,7 @@ rule naming them reaches nothing, and the log says so:
 | `overlay.*`, `tooltip.*` | Popups, menus and tooltips float above every panel |
 | `scrollbar.*` | Drawn by the scrolling area, not by a widget |
 | `panel.*`, `bar.fill`, `window.fill` | Panels, bars and the window are not widgets |
+| `axis.*` | The handles are drawn over the scene, and are not widgets |
 | `icon.gap`, `disabled.opacity`, `dialog.default.border` | Shared by every widget that shows them |
 | `tabs.*` of the **docks** | The tab bars of the layout's docks belong to no panel (they are made by the layout). A tabbed pane made **inside** a panel can be dressed by rules: `inspector.tabs.fill`. |
 
@@ -559,6 +560,10 @@ These are set in `global` only (§6, *What rules cannot reach yet*).
 | `scrollbar.width` | size | `4` | Its thickness |
 | `icon.gap` | size | `6` | Space between an icon and its text |
 | `disabled.opacity` | number | `0.4` | How visible a disabled widget is: `0` invisible, `1` not faded |
+| `axis.x` | colour | `#E5534B` | The handles over the scene, along X |
+| `axis.y` | colour | `#6BBF59` | Along Y |
+| `axis.z` | colour | `#4C8DF0` | Along Z |
+| `axis.hover` | colour | `@global.accent` | The handle under the pointer, or held |
 
 ---
 

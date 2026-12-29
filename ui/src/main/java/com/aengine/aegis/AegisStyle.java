@@ -398,4 +398,14 @@ public final class AegisStyle {
     public final float[] surfaceBorderFocused = { 0.941f, 0.651f, 0.235f, 1.000f };
     /** How thick that edge is. */
     public float         surfaceBorderWidth   = 1.0f;
+
+    // Axes: the handles drawn over the scene. Global values only.
+    /** What moves, turns or scales along X. */
+    public final float[] axisX     = { 0.898f, 0.325f, 0.294f, 1.000f };
+    /** Along Y. */
+    public final float[] axisY     = { 0.420f, 0.749f, 0.349f, 1.000f };
+    /** Along Z. */
+    public final float[] axisZ     = { 0.298f, 0.553f, 0.941f, 1.000f };
+    /** The handle under the pointer, or held. */
+    public final float[] axisHover = { 0.941f, 0.651f, 0.235f, 1.000f };
 }

@@ -199,6 +199,11 @@
 
     "surface.fill": "@global.background",
     "surface.border.focused": "@global.accent",
-    "surface.border.width": 1
+    "surface.border.width": 1,
+
+    "axis.x": "#E5534B",
+    "axis.y": "#6BBF59",
+    "axis.z": "#4C8DF0",
+    "axis.hover": "@global.accent"
   }
 }
