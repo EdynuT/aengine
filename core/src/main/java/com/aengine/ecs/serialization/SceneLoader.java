@@ -194,7 +194,7 @@ public class SceneLoader {
             problems.accept("has neither \"prefab\" nor \"components\"; it is skipped");
             return;
         }
-        if (prefab != null && reading.contains(PrefabLoader.fileOf(prefab))) {
+        if (prefab != null && reading.contains(FileSystem.find(prefab))) {
             problems.accept(prefab + " is inside itself; it is skipped");
             return;
         }

@@ -57,11 +57,11 @@ public class AssetManager {
      * 3D. Requires {@link com.aengine.audio.AudioDevice#init()} to have run.</p>
      *
      * @param vfsPath virtual path of the {@code .aaud} file
-     * @return the new OpenAL buffer ID, or {@code -1} if the file is missing or invalid
-     *         (the reason is logged). The caller owns the buffer.
+     * @return the new OpenAL buffer ID, or {@code -1} if the file is missing, invalid or
+     *         outside the project (the reason is logged). The caller owns the buffer.
      */
     public static int loadAudioBuffer(String vfsPath) {
-        java.io.File file = com.aengine.utils.FileSystem.resolve(vfsPath);
+        java.io.File file = com.aengine.utils.FileSystem.find(vfsPath);
         if (file == null || !file.exists()) {
             Logger.error(Logger.System.ASSET, "Audio asset not found: %s", vfsPath);
             return -1;

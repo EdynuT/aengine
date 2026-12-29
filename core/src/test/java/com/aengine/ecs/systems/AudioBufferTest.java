@@ -105,4 +105,20 @@ class AudioBufferTest {
         audio.update(registry, 0.016f);
         isFreed(buffer);
     }
+
+    @Test
+    void aPathOutOfTheProjectOnlyPlaysNothing() {
+        for (String path : new String[] {"/home/someone/music.ogg", "../music.aaud", "not a path\0"}) {
+            sound.audioPath = path;
+            sound.requiresHardwareInit = true;
+            audio.update(registry, 0.016f);
+            assertEquals(-1, sound.bufferId, path);
+            assertFalse(sound.isPlaying, path);
+            assertFalse(sound.requiresHardwareInit, "it is not tried again every frame");
+        }
+        sound.audioPath = "a.aaud";
+        sound.requiresHardwareInit = true;
+        audio.update(registry, 0.016f);
+        assertTrue(sound.isPlaying, "the right path plays afterwards");
+    }
 }

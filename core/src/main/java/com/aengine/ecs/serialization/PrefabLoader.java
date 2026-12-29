@@ -54,15 +54,6 @@ public class PrefabLoader {
         return instantiate(activeRegistry, virtualPath, EntityTree.NONE, new ArrayDeque<>());
     }
 
-    /** @return the prefab's file, or null for a path out of the project; that is logged */
-    static File fileOf(String virtualPath) {
-        try {
-            return FileSystem.resolve(virtualPath);
-        } catch (SecurityException outside) {
-            return null;
-        }
-    }
-
     /**
      * The same, inside another entity.
      *
@@ -70,7 +61,7 @@ public class PrefabLoader {
      * @param reading the prefab files being read, to which this one is added while it is
      */
     static int instantiate(Registry activeRegistry, String virtualPath, int parent, Deque<File> reading) {
-        File file = fileOf(virtualPath);
+        File file = FileSystem.find(virtualPath);
         if (file == null || !file.exists()) {
             Logger.error(Logger.System.CORE, "Prefab allocation failed. File not found: %s", file == null ? virtualPath : file.getAbsolutePath());
             return SceneLoader.NOT_READ;
