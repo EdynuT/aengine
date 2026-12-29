@@ -62,4 +62,16 @@ public final class Primitives {
         }
         return new MeshData(vertices, indices);
     }
+
+    /**
+     * A 1x1 square lying level, centred on the origin, facing up: it has no thickness.
+     *
+     * @return the square's vertices and indices
+     */
+    public static MeshData plane() {
+        float[] vertices = {
+            -0.5f, 0, 0.5f, 0, 1, 0,    0.5f, 0, 0.5f, 0, 1, 0,    0.5f, 0, -0.5f, 0, 1, 0,    -0.5f, 0, -0.5f, 0, 1, 0,
+        };
+        return new MeshData(vertices, new int[] { 0, 1, 2, 2, 3, 0 });
+    }
 }

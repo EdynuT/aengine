@@ -4,6 +4,7 @@ import com.aengine.core.Window;
 import com.aengine.ecs.Registry;
 import com.aengine.graphics.vulkan.VulkanDevice;
 import com.aengine.graphics.vulkan.VulkanPixels;
+import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.lwjgl.BufferUtils;
 
@@ -12,7 +13,9 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.lwjgl.glfw.GLFW.glfwPollEvents;
 import static org.lwjgl.opengl.GL11.*;
@@ -24,7 +27,7 @@ import static org.lwjgl.opengl.GL11.*;
 public final class RenderScenes {
 
     /** The scenes both backends must draw alike, by the names of their files. */
-    static final List<String> COMPARED = List.of("cubes", "outline", "nested", "cameras", "flat", "views", "overlay", "resized", "shown", "grid",
+    static final List<String> COMPARED = List.of("cubes", "outline", "nested", "cameras", "flat", "views", "ground", "overlay", "resized", "shown", "grid",
         "sprites", "blended", "mipmaps", "clipped", "reloaded", "leftover");
 
     static final int WIDTH = 960, HEIGHT = 540;
@@ -71,6 +74,7 @@ public final class RenderScenes {
             TestScenes.grid(camera);
         });
         views(target);
+        ground(target);
         overlay(target);
         resized();
         shown(camera, target);
@@ -107,6 +111,23 @@ public final class RenderScenes {
         write("views", target);
         scene.cleanup();
         game.cleanup();
+    }
+
+    /** Solid ground alone, from low over it: one colour to the horizon, wherever the camera is turned. */
+    private static void ground(FrameBufferAPI target) throws IOException {
+        Registry registry = new Registry();
+        registry.setGroundSolid(true);
+        SceneRenderer renderer = new SceneRenderer();
+        for (int yaw = 0; yaw <= 40; yaw += 5) {
+            Camera camera = Camera.perspective(60, (float) WIDTH / HEIGHT, 0.1f, 1000);
+            camera.setWorld(new Matrix4f().translate(0, 1, 8).rotateY((float) Math.toRadians(yaw)));
+            frame(target, () -> TestScenes.world(renderer, registry, camera));
+            ByteBuffer pixels = pixels(target);
+            Set<Integer> colours = new HashSet<>();
+            for (int pixel = 0; pixel < WIDTH * HEIGHT; pixel++) colours.add(pixels.getInt(pixel * 4));
+            if (colours.size() != 2) throw new IllegalStateException("The sky and the ground have " + colours.size() + " colours at a yaw of " + yaw + ".");
+        }
+        write("ground", target);
     }
 
     /** Two uploads to one mesh in one pass, see-through and overlapping, coloured by vertex. */

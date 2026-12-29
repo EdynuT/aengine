@@ -36,9 +36,13 @@ class PrimitivesTest {
 
     @Test
     void everyTriangleIsCounterClockwiseSeenFromOutside() {
-        Primitives.MeshData cube = Primitives.cube();
-        float[] v = cube.vertices();
-        int[] idx = cube.indices();
+        counterClockwise(Primitives.cube());
+        counterClockwise(Primitives.plane());
+    }
+
+    private static void counterClockwise(Primitives.MeshData mesh) {
+        float[] v = mesh.vertices();
+        int[] idx = mesh.indices();
         for (int t = 0; t < idx.length; t += 3) {
             Vector3f a = at(v, idx[t], 0), b = at(v, idx[t + 1], 0), c = at(v, idx[t + 2], 0);
             Vector3f faceNormal = new Vector3f(b).sub(a).cross(new Vector3f(c).sub(a));

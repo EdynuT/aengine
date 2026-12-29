@@ -35,6 +35,9 @@ public class Renderer3D {
     /** The mesh pipeline showing only the far side: see {@link #drawOutline}. */
     private static PipelineAPI outlinePipeline;
 
+    /** The mesh of {@link Primitives#plane}, for the ground; not one an entity is offered. */
+    static final String PLANE = "plane";
+
     /** The built-in meshes, by the name a {@link MeshComponent} gives. */
     private static final java.util.Map<String, MeshAPI> meshes = new java.util.HashMap<>();
 
@@ -109,6 +112,8 @@ public class Renderer3D {
 
         Primitives.MeshData cube = Primitives.cube();
         meshes.put(MeshComponent.CUBE, RenderContext.createMesh(cube.vertices(), cube.indices(), Primitives.LAYOUT));
+        Primitives.MeshData plane = Primitives.plane();
+        meshes.put(PLANE, RenderContext.createMesh(plane.vertices(), plane.indices(), Primitives.LAYOUT));
     }
 
     private static void setupGridHardware() {

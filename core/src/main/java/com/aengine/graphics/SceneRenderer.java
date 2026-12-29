@@ -47,10 +47,13 @@ public final class SceneRenderer {
     public void entities(Registry registry) {
         if (registry.isGroundSolid()) {
             Vector3f eye = camera.getPosition();
-            // In 3D it is a layer that nothing goes through. A 2D game sees it from the side, down from its top.
-            float thick = camera.isOrthographic() ? GROUND_SIZE : 0.001f;
-            place.translation(eye.x, Registry.GROUND_Y - thick / 2, eye.z).scale(GROUND_SIZE, thick, GROUND_SIZE);
-            Renderer3D.drawMesh(MeshComponent.CUBE, place, GROUND);
+            if (camera.isOrthographic()) {   // a 2D game sees it from the side, down from its top
+                place.translation(eye.x, Registry.GROUND_Y - GROUND_SIZE / 2, eye.z).scale(GROUND_SIZE);
+                Renderer3D.drawMesh(MeshComponent.CUBE, place, GROUND);
+            } else {                         // in 3D it is a layer that nothing goes through
+                place.translation(eye.x, Registry.GROUND_Y, eye.z).scale(GROUND_SIZE, 1, GROUND_SIZE);
+                Renderer3D.drawMesh(Renderer3D.PLANE, place, GROUND);
+            }
         }
 
         // Meshes: lit, with the entity's real position, rotation and scale.
