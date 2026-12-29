@@ -86,6 +86,30 @@ final class TestScenes {
         scene.end();
     }
 
+    /** Solid ground, cubes and sprites. */
+    static Registry world() {
+        Registry registry = new Registry();
+        registry.setGroundSolid(true);
+        for (int i = 0; i < 6; i++) {
+            int e = registry.createEntity();
+            registry.addComponent(e, new TransformComponent(new Vector3f(i * 1.8f - 5, i * 0.5f, -i),
+                new Vector3f(15 * i, 30, 5), new Vector3f(1.5f, 1, 1)));
+            if (i % 2 == 0) registry.addComponent(e, new MeshComponent());
+            else {
+                SpriteComponent sprite = new SpriteComponent();
+                sprite.color.set(0.15f * i, 0.5f, 0.8f, 0.7f);
+                registry.addComponent(e, sprite);
+            }
+        }
+        return registry;
+    }
+
+    static void world(SceneRenderer renderer, Registry registry, Camera camera) {
+        renderer.begin(camera);
+        renderer.entities(registry);
+        renderer.end();
+    }
+
     /** 30 cubes turned and stretched; one is mirrored by a negative scale. */
     static void cubes(Camera camera) {
         Renderer3D.beginScene(camera);

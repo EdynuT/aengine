@@ -1,6 +1,7 @@
 package com.aengine.graphics;
 
 import com.aengine.core.Window;
+import com.aengine.ecs.Registry;
 import com.aengine.graphics.vulkan.VulkanDevice;
 import com.aengine.graphics.vulkan.VulkanPixels;
 import org.joml.Vector4f;
@@ -23,7 +24,7 @@ import static org.lwjgl.opengl.GL11.*;
 public final class RenderScenes {
 
     /** The scenes both backends must draw alike, by the names of their files. */
-    static final List<String> COMPARED = List.of("cubes", "outline", "nested", "cameras", "flat", "overlay", "resized", "shown", "grid",
+    static final List<String> COMPARED = List.of("cubes", "outline", "nested", "cameras", "flat", "views", "overlay", "resized", "shown", "grid",
         "sprites", "blended", "mipmaps", "clipped", "reloaded", "leftover");
 
     static final int WIDTH = 960, HEIGHT = 540;
@@ -69,6 +70,7 @@ public final class RenderScenes {
             TestScenes.cubes(camera);
             TestScenes.grid(camera);
         });
+        views(target);
         overlay(target);
         resized();
         shown(camera, target);
@@ -83,6 +85,28 @@ public final class RenderScenes {
                 : "The validation layer is not installed, so nothing was checked.");
             if (!vulkan.validated() || vulkan.problems() > 0) System.exit(1);
         }
+    }
+
+    /** As the editor with the scene and the game side by side: two images in one frame, each through a camera of its own, one resized each frame. */
+    private static void views(FrameBufferAPI target) throws IOException {
+        FrameBufferAPI scene = RenderContext.createFrameBuffer(WIDTH, HEIGHT), game = RenderContext.createFrameBuffer(1, 1);
+        Registry registry = TestScenes.world();
+        SceneRenderer renderer = new SceneRenderer();
+        Camera first = TestScenes.camera(25, WIDTH / 2, HEIGHT), second = Camera.orthographic(-1, 1, -1, 1);
+        for (int i = 1; i <= 60; i++) {
+            game.resize(i * 8, 30 + i * 7);
+            second.setOrthographic(12, (float) game.getWidth() / game.getHeight(), -1000, 1000);
+            pass(scene, () -> TestScenes.world(renderer, registry, first));
+            pass(game,  () -> TestScenes.world(renderer, registry, second));
+            pass(target, () -> {
+                TestScenes.image(scene.getTextureID(), 0, 0, 0.5f, 1);
+                TestScenes.image(game.getTextureID(), 0.5f, 0, 1, 1);
+            });
+            present();
+        }
+        write("views", target);
+        scene.cleanup();
+        game.cleanup();
     }
 
     /** Two uploads to one mesh in one pass, see-through and overlapping, coloured by vertex. */
