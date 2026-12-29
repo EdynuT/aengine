@@ -134,19 +134,21 @@ public class SceneLoader {
         Logger.info(Logger.System.CORE, "Scene [%s] loaded successfully into active ECS.", sceneName);
     }
 
-    /** The scene's {@code "rotationOrder"}, and the only one there is; see {@link #load(Registry, JsonObject)}. */
+    /** A scene's or a prefab's {@code "rotationOrder"}, and the only one there is; see {@link #load(Registry, JsonObject)}. */
     public static final String ROTATION_ORDER = "rotationOrder", YXZ = "YXZ";
 
     /** Changes the angles of these entities, and of those inside them, from X, Y, Z to the engine's order. */
     private static void reorderRotations(JsonArray entities) {
-        for (JsonElement element : entities) {
-            if (!(element instanceof JsonObject entry)) continue;
-            if (entry.get("transform") instanceof JsonObject transform) reorderRotation(transform);
-            if (entry.get("components") instanceof JsonObject own && own.get("TransformComponent") instanceof JsonObject transform) {
-                reorderRotation(transform);
-            }
-            if (entry.get("children") instanceof JsonArray children) reorderRotations(children);
+        for (JsonElement element : entities) if (element instanceof JsonObject entry) reorderRotations(entry);
+    }
+
+    /** The same for one entity and those inside it. A prefab it names says the order of its own file. */
+    static void reorderRotations(JsonObject entry) {
+        if (entry.get("transform") instanceof JsonObject transform) reorderRotation(transform);
+        if (entry.get("components") instanceof JsonObject own && own.get("TransformComponent") instanceof JsonObject transform) {
+            reorderRotation(transform);
         }
+        if (entry.get("children") instanceof JsonArray children) reorderRotations(children);
     }
 
     private static void reorderRotation(JsonObject transform) {

@@ -432,9 +432,10 @@ JSON in UTF-8. One object at the root:
 
 ### 6.3 Converting old scenes
 
-Without `rotationOrder`, the scene is from when X came first. Its angles are converted: the
-`rotateXYZ` matrix is built, and taken apart in the order Y, X, Z. It changes only what is turned on
-two axes or more; on a single one the order makes no difference.
+Without `rotationOrder`, a scene or a prefab is from when X came first. Each file says it for
+itself. Its angles are converted: the `rotateXYZ` matrix is built, and taken apart in the order Y,
+X, Z. It changes only what is turned on two axes or more; on a single one the order makes no
+difference.
 
 ---
 

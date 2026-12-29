@@ -12,6 +12,8 @@ import com.google.gson.JsonParser;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.StringJoiner;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -105,5 +107,24 @@ class SceneLoaderTest {
     void anEntityWhosePrefabIsMissingIsThereAllTheSame() {
         load("{ \"prefab\": \"gone.entity\", \"children\": [" + named("a", "") + "] }", "{ \"prefab\": \"../../outside\" }", named("b", ""));
         assertEquals("gone.entity(a) ../../outside b", tree());
+    }
+
+    /** A file says in which order its own rotations are, whatever the scene that names it says of its own. */
+    @Test
+    void aPrefabFromBeforeLooksTheSame() throws Exception {
+        String part = "{ %s \"components\": { \"TransformComponent\": { \"rotation\": [-16.825636, 40, 20] } } %s }";
+        String inside = ", \"children\": [" + part.formatted("", "") + "]";
+        Files.writeString(project.resolve("before.entity"), part.formatted("", inside));
+        Files.writeString(project.resolve("now.entity"), part.formatted("\"rotationOrder\": \"YXZ\",", inside));
+        Matrix4f old = new Matrix4f().rotateXYZ((float) Math.toRadians(-16.825636), (float) Math.toRadians(40), (float) Math.toRadians(20));
+
+        Registry scene = new Registry();
+        SceneLoader.load(scene, SceneLoader.parse("{ \"rotationOrder\": \"YXZ\", \"entities\": [ { \"prefab\": \"before.entity\" }, { \"prefab\": \"now.entity\" } ] }"));
+        for (int e = 0; e < 2; e++) {
+            assertTrue(old.equals(scene.getComponent(e, TransformComponent.class).modelMatrix(new Matrix4f()), 1e-5f), "entity " + e);
+        }
+        for (int e = 2; e < 4; e++) {
+            assertEquals(new Vector3f(-16.825636f, 40, 20), scene.getComponent(e, TransformComponent.class).rotation, "entity " + e);
+        }
     }
 }

@@ -24,6 +24,7 @@ import java.util.function.Consumer;
  * <pre>{@code
  * {
  *   "name": "Crate",
+ *   "rotationOrder": "YXZ",
  *   "components": {
  *     "TransformComponent": { "position": [0,0,0], "rotation": [0,0,0], "scale": [1,1,1] },
  *     "SpriteComponent":    { "texture": "assets://baked/textures/box.atex", "color": [1,1,1,1] },
@@ -36,6 +37,9 @@ import java.util.function.Consumer;
  *
  * <p>The components and their fields are those of {@link ComponentRegistry#engine()}; a value
  * that cannot be used is logged, and its component keeps its default.</p>
+ *
+ * <p>{@code "rotationOrder"} is as in a scene: without it the file is from when X came first, and its
+ * angles are changed as they are read. It is about this file only.</p>
  */
 public class PrefabLoader {
 
@@ -75,6 +79,7 @@ public class PrefabLoader {
                 return SceneLoader.NOT_READ;
             }
             root = read.getAsJsonObject();
+            if (!root.has(SceneLoader.ROTATION_ORDER)) SceneLoader.reorderRotations(root);
         } catch (Exception e) {
             Logger.error(Logger.System.CORE, e, "Failed to parse .entity format: %s. Reason: %s", virtualPath, e.getMessage());
             return SceneLoader.NOT_READ;
