@@ -14,9 +14,14 @@ import com.aengine.ecs.serialization.ComponentRegistry;
 import com.aengine.ecs.components.ColliderType;
 import com.aengine.editor.UndoableEdit;
 import com.google.gson.JsonObject;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import com.aengine.graphics.AssetManager;
+import com.aengine.graphics.TextureAPI;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -268,6 +273,35 @@ class InspectorPanelTest {
         assertEquals("Box", of(selected, NameComponent.class).name);
         undo();
         assertEquals("Crate", of(selected, NameComponent.class).name);
+    }
+
+    /** The grey of what has no texture would darken an image; a colour the user chose is a tint. */
+    @Test
+    void anImageGivenToAGreyQuadIsNotDarkened() throws ReflectiveOperationException {
+        var cached = AssetManager.class.getDeclaredField("textureCache");   // a real one needs a GPU
+        cached.setAccessible(true);
+        @SuppressWarnings("unchecked") var textures = (Map<String, TextureAPI>) cached.get(null);
+        textures.put("a.png", (TextureAPI) Proxy.newProxyInstance(TextureAPI.class.getClassLoader(),
+            new Class<?>[] { TextureAPI.class }, (proxy, method, args) -> null));
+        SpriteComponent sprite = (SpriteComponent) ComponentRegistry.engine().create(SpriteComponent.class);
+        registry.addComponent(selected, sprite);
+        frame();
+        frame();
+        assertEquals(SpriteComponent.UNTEXTURED, sprite.color);
+
+        enter("fieldSpriteTexture", "a.png");
+        assertEquals("a.png", sprite.texturePath);
+        assertEquals(new Vector4f(1), sprite.color);
+        assertEquals(1, edits.size());
+        undo();
+        assertNull(sprite.texturePath);
+        assertEquals(SpriteComponent.UNTEXTURED, sprite.color);
+
+        sprite.color.set(0.2f, 0.4f, 0.6f, 1);
+        frame();
+        enter("fieldSpriteTexture", "a.png");
+        assertEquals(new Vector4f(0.2f, 0.4f, 0.6f, 1), sprite.color);
+        textures.remove("a.png");
     }
 
     @Test

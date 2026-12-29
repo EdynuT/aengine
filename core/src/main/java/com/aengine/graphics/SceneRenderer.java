@@ -49,10 +49,10 @@ public final class SceneRenderer {
             Vector3f eye = camera.getPosition();
             if (camera.isOrthographic()) {   // a 2D game sees it from the side, down from its top
                 place.translation(eye.x, Registry.GROUND_Y - GROUND_SIZE / 2, eye.z).scale(GROUND_SIZE);
-                Renderer3D.drawMesh(MeshComponent.CUBE, place, GROUND);
+                Renderer3D.drawPlain(MeshComponent.CUBE, place, GROUND);
             } else {                         // in 3D it is a layer that nothing goes through
                 place.translation(eye.x, Registry.GROUND_Y, eye.z).scale(GROUND_SIZE, 1, GROUND_SIZE);
-                Renderer3D.drawMesh(Renderer3D.PLANE, place, GROUND);
+                Renderer3D.drawPlain(Renderer3D.PLANE, place, GROUND);
             }
         }
 

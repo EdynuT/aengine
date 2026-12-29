@@ -2,9 +2,14 @@ package com.aengine.graphics;
 
 import com.aengine.core.Window;
 import com.aengine.ecs.Registry;
+import com.aengine.ecs.components.MeshComponent;
+import com.aengine.ecs.components.SpriteComponent;
+import com.aengine.ecs.components.TransformComponent;
+import com.aengine.ecs.serialization.ComponentRegistry;
 import com.aengine.graphics.vulkan.VulkanDevice;
 import com.aengine.graphics.vulkan.VulkanPixels;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.lwjgl.BufferUtils;
 
@@ -27,7 +32,7 @@ import static org.lwjgl.opengl.GL11.*;
 public final class RenderScenes {
 
     /** The scenes both backends must draw alike, by the names of their files. */
-    static final List<String> COMPARED = List.of("cubes", "outline", "nested", "cameras", "flat", "views", "ground", "overlay", "resized", "shown", "grid",
+    static final List<String> COMPARED = List.of("cubes", "outline", "nested", "cameras", "flat", "views", "ground", "overlay", "resized", "shown", "grid", "untextured",
         "sprites", "blended", "mipmaps", "clipped", "reloaded", "leftover");
 
     static final int WIDTH = 960, HEIGHT = 540;
@@ -75,6 +80,7 @@ public final class RenderScenes {
         });
         views(target);
         ground(target);
+        untextured(target);
         overlay(target);
         resized();
         shown(camera, target);
@@ -128,6 +134,37 @@ public final class RenderScenes {
             if (colours.size() != 2) throw new IllegalStateException("The sky and the ground have " + colours.size() + " colours at a yaw of " + yaw + ".");
         }
         write("ground", target);
+    }
+
+    /** What has no texture, seen from the front: squares of half a unit whatever the scale, four on a face of the unit cube. */
+    private static void untextured(FrameBufferAPI target) throws IOException {
+        Camera camera = Camera.orthographic(-1, 1, -1, 1);
+        camera.setOrthographic(6, (float) WIDTH / HEIGHT, -1000, 1000);
+        Registry registry = new Registry();
+        float[] middles = { -2.5f, 1, 2.5f, 4.25f }, sizes = { 4, 1, 1, 2 };
+        for (int i = 0; i < middles.length; i++) {
+            int e = registry.createEntity();
+            registry.addComponent(e, new TransformComponent(new Vector3f(middles[i], 0, 0), new Vector3f(), new Vector3f(sizes[i])));
+            registry.addComponent(e, ComponentRegistry.engine().create(i < 2 ? MeshComponent.class : SpriteComponent.class));
+        }
+        SceneRenderer renderer = new SceneRenderer();
+        save("untextured", target, () -> TestScenes.world(renderer, registry, camera));
+
+        ByteBuffer pixels = pixels(target);
+        float unit = HEIGHT / 6.0f;
+        int row = Math.round(HEIGHT / 2.0f + unit / 4);   // through the middle of a square
+        for (int i = 0; i < middles.length; i++) {
+            int from = Math.round(WIDTH / 2.0f + (middles[i] - sizes[i] / 2) * unit), to = Math.round(from + sizes[i] * unit), lines = 0;
+            int plain = pixels.get((row * WIDTH + from + Math.round(unit / 4)) * 4) & 0xFF;
+            boolean on = false;
+            for (int x = from; x < to; x++) {
+                boolean dark = (pixels.get((row * WIDTH + x) * 4) & 0xFF) < plain - 10;
+                if (dark && !on) lines++;
+                on = dark;
+            }
+            int expected = Math.round(sizes[i] * 2) + 1;   // the edges too
+            if (lines != expected) throw new IllegalStateException("Object " + i + " has " + lines + " lines across, not " + expected + ".");
+        }
     }
 
     /** Two uploads to one mesh in one pass, see-through and overlapping, coloured by vertex. */

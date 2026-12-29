@@ -75,6 +75,7 @@ public class Renderer3D {
             "    mat4  u_Transform;\n" +
             "    vec4  u_Color;\n" +
             "    float u_Shading;\n" +   // 1 lit by the scene, 0 the colour as given
+            "    float u_Squares;\n" +   // 1 with the squares of what has no texture, 0 without
             "};\n";
 
         String litVert =
@@ -84,22 +85,29 @@ public class Renderer3D {
             "layout (std140, binding = 0) uniform Scene { mat4 u_ViewProjection; vec3 u_LightDirection; float u_Ambient; };\n" +
             litDraw +
             "out vec3 v_Normal;\n" +
+            "out vec3 v_OwnNormal;\n" +
+            "out vec3 v_Place;\n" +
             "void main() {\n" +
             "    // The normal matrix keeps normals perpendicular under non-uniform scale.\n" +
             "    v_Normal = mat3(transpose(inverse(u_Transform))) * a_Normal;\n" +
+            "    v_OwnNormal = a_Normal;\n" +
+            "    v_Place = a_Position * vec3(length(u_Transform[0].xyz), length(u_Transform[1].xyz), length(u_Transform[2].xyz));\n" +
             "    gl_Position = u_ViewProjection * u_Transform * vec4(a_Position, 1.0);\n" +
             "}";
 
         String litFrag =
             "#version 330 core\n" +
             "in vec3 v_Normal;\n" +
+            "in vec3 v_OwnNormal;\n" +
+            "in vec3 v_Place;\n" +
             "out vec4 FragColor;\n" +
             "layout (std140, binding = 0) uniform Scene { mat4 u_ViewProjection; vec3 u_LightDirection; float u_Ambient; };\n" +
-            litDraw +
+            litDraw + FileUtils.readResource("/shaders/engine/squares.glsl") +
             "void main() {\n" +
             "    float diffuse = max(dot(normalize(v_Normal), u_LightDirection), 0.0);\n" +
             "    float light = u_Ambient + (1.0 - u_Ambient) * diffuse;\n" +
-            "    FragColor = vec4(u_Color.rgb * mix(1.0, light, u_Shading), u_Color.a);\n" +
+            "    float lines = mix(1.0, squares(v_Place, v_OwnNormal), u_Squares);\n" +
+            "    FragColor = vec4(u_Color.rgb * mix(1.0, light, u_Shading) * lines, u_Color.a);\n" +
             "}";
 
         litShader = RenderContext.createShader(litVert, litFrag, true);
@@ -162,7 +170,7 @@ public class Renderer3D {
     /**
      * Draws a mesh with the entity's real position, rotation and scale, lit by the scene's
      * light. Colour only — texturing a mesh needs UV coordinates, which the built-in meshes
-     * do not carry yet.
+     * do not carry yet — with the squares of what has no texture over it.
      *
      * @param mesh     a built-in mesh's name, as {@link MeshComponent#mesh}; an unknown name
      *                 draws nothing
@@ -175,7 +183,7 @@ public class Renderer3D {
         MeshAPI drawn = meshes.get(mesh);
         if (drawn == null) return;
         modelMatrix(position, rotation, scale);
-        drawLit(meshPipeline, drawn, color, 1.0f);
+        drawLit(meshPipeline, drawn, color, 1.0f, 1.0f);
     }
 
     /**
@@ -188,7 +196,13 @@ public class Renderer3D {
         MeshAPI drawn = meshes.get(mesh);
         if (drawn == null) return;
         TRANSFORM.set(model);
-        drawLit(meshPipeline, drawn, color, 1.0f);
+        drawLit(meshPipeline, drawn, color, 1.0f, 1.0f);
+    }
+
+    /** The same without the squares, for the ground. */
+    static void drawPlain(String mesh, Matrix4f model, Vector4f color) {
+        TRANSFORM.set(model);
+        drawLit(meshPipeline, meshes.get(mesh), color, 1.0f, 0.0f);
     }
 
     /**
@@ -222,7 +236,7 @@ public class Renderer3D {
         grown(model, width, TRANSFORM);
         // Front faces culled: of the grown mesh only the far side is drawn, which the mesh
         // itself hides except at its edges.
-        drawLit(outlinePipeline, drawn, color, 0.0f);   // the colour as given, unshaded
+        drawLit(outlinePipeline, drawn, color, 0.0f, 0.0f);   // the colour as given, unshaded
     }
 
     /** A model matrix whose unit cube reaches {@code width} further on every side, in world units, and is not mirrored. */
@@ -248,12 +262,12 @@ public class Renderer3D {
     }
 
     /** Draws a mesh through a pipeline of the lit shader, with {@link #TRANSFORM} as its model matrix. */
-    private static void drawLit(PipelineAPI pipeline, MeshAPI mesh, Vector4f color, float shading) {
+    private static void drawLit(PipelineAPI pipeline, MeshAPI mesh, Vector4f color, float shading, float squares) {
         // Force the 2D renderer to clear its queue to preserve depth testing order
         Renderer2D.flush();
 
         pipeline.bind();
-        pipeline.push(DRAW.clear().mat4(TRANSFORM).vec4(color).number(shading));
+        pipeline.push(DRAW.clear().mat4(TRANSFORM).vec4(color).number(shading).number(squares));
 
         mesh.draw();
     }

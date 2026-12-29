@@ -25,17 +25,11 @@ import java.util.regex.Pattern;
  * Convenience factory for runtime entity creation inside the editor.
  *
  * <p>Every entity gets a {@link TransformComponent} (1×1×1 default scale) and something to
- * draw it — a {@link SpriteComponent} for a quad, a {@link MeshComponent} for a cube — with a
- * distinguishable solid colour so it is immediately visible without a texture. The caller is responsible for holding the physics
- * sync-lock before invoking these methods if the physics thread is running.</p>
+ * draw it — a {@link SpriteComponent} for a quad, a {@link MeshComponent} for a cube — in the grey of
+ * what has no texture, {@link SpriteComponent#UNTEXTURED}. The caller is responsible for holding the
+ * physics sync-lock before invoking these methods if the physics thread is running.</p>
  */
 public final class EntityFactory {
-
-    /** Default colour for Quad entities — warm red. */
-    private static final Vector4f COLOR_QUAD = new Vector4f(0.85f, 0.30f, 0.25f, 1.0f);
-
-    /** Default colour for Cube entities — sky blue. */
-    private static final Vector4f COLOR_CUBE = new Vector4f(0.25f, 0.50f, 0.90f, 1.0f);
 
     private EntityFactory() {}
 
@@ -44,7 +38,7 @@ public final class EntityFactory {
     // =========================================================================
 
     /**
-     * Creates a coloured 1×1 quad at {@code (x, y, 0)} — intended for 2D mode.
+     * Creates a grey 1×1 quad at {@code (x, y, 0)} — intended for 2D mode.
      * It gets a transform, a sprite and the name ({@link NameComponent}) {@code "Quad #<id + 1>"}.
      *
      * @param registry the world to create it in
@@ -59,8 +53,7 @@ public final class EntityFactory {
         t.scale.set(1.0f, 1.0f, 1.0f);
         registry.addComponent(id, t);
 
-        SpriteComponent s = new SpriteComponent(new Vector4f(COLOR_QUAD));
-        registry.addComponent(id, s);
+        registry.addComponent(id, new SpriteComponent(new Vector4f(SpriteComponent.UNTEXTURED)));
 
         registry.addComponent(id, new NameComponent(numbered("Quad", id)));
         return id;
@@ -71,7 +64,7 @@ public final class EntityFactory {
     // =========================================================================
 
     /**
-     * Creates a coloured, lit 1×1×1 cube at {@code (x, y, z)}: a transform and a
+     * Creates a grey, lit 1×1×1 cube at {@code (x, y, z)}: a transform and a
      * {@link MeshComponent} naming the built-in cube, and the name ({@link NameComponent})
      * {@code "Cube #<id + 1>"}. Only the 3D renderer draws meshes, so in 2D it is not seen.
      *
@@ -88,7 +81,7 @@ public final class EntityFactory {
         t.scale.set(1.0f, 1.0f, 1.0f);
         registry.addComponent(id, t);
 
-        registry.addComponent(id, new MeshComponent(MeshComponent.CUBE, COLOR_CUBE));
+        registry.addComponent(id, new MeshComponent(MeshComponent.CUBE, new Vector4f(SpriteComponent.UNTEXTURED)));
 
         registry.addComponent(id, new NameComponent(numbered("Cube", id)));
         return id;

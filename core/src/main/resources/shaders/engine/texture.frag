@@ -9,11 +9,18 @@ flat in float v_TexIndex;
 // Dynamic array length injected at runtime by the engine
 layout (binding = 0) uniform sampler2D u_Textures[#MAX_TEXTURE_SLOTS#];
 
+#SQUARES#
 void main() {
     int index = int(v_TexIndex);
+    // Worked out for every quad: what is taken from the next pixel is not defined inside a branch.
+    float lines = squares(vec3(v_TexCoord, 0.0), vec3(0.0, 0.0, 1.0));
     
     if (index == -1) {
         color = v_Color;
+        return;
+    }
+    if (index == -2) {   // an entity without a texture: its coordinates are its place, in world units
+        color = vec4(v_Color.rgb * lines, v_Color.a);
         return;
     }
 

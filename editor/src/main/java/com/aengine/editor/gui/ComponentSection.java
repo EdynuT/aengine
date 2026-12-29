@@ -4,6 +4,7 @@ import com.aengine.aegis.AegisLayout;
 import com.aengine.aegis.AegisTree;
 import com.aengine.aegis.AegisWidgets;
 import com.aengine.ecs.Registry;
+import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.serialization.ComponentField;
 import com.aengine.editor.ComponentEdit;
 import com.aengine.editor.EditGroup;
@@ -154,9 +155,24 @@ final class ComponentSection {
         for (Row row : rows) {
             Object value = row.changed(component);
             if (value == null) continue;
+            boolean bare = component instanceof SpriteComponent s && !hasImage(s);
             ComponentEdit edit = ComponentEdit.set(registry, entity, type, row.field, value == NOTHING ? null : value);
-            if (edit != null) record.accept(row instanceof CheckRow check && check.sets != null ? keeping(check.sets, component, edit, registry, entity) : edit);
+            if (edit == null) continue;
+            if (row instanceof CheckRow check && check.sets != null) record.accept(keeping(check.sets, component, edit, registry, entity));
+            else record.accept(bare && hasImage((SpriteComponent) component) ? untinted((SpriteComponent) component, edit, registry, entity) : edit);
         }
+    }
+
+    private static boolean hasImage(SpriteComponent sprite) { return sprite.texturePath != null && !sprite.texturePath.isEmpty(); }
+
+    /** The edit that gave a quad its image, with white too if it is still in the grey of those without one, which would darken it. */
+    private UndoableEdit untinted(SpriteComponent sprite, ComponentEdit edit, Registry registry, int entity) {
+        if (!sprite.color.equals(SpriteComponent.UNTEXTURED)) return edit;
+        for (Row row : rows) {
+            if (row.field.kind() != ComponentField.Kind.COLOUR) continue;
+            return new EditGroup(edit.name(), List.of(edit, ComponentEdit.set(registry, entity, type, row.field, new Vector4f(1))));
+        }
+        return edit;
     }
 
     /** The edit of a field that sets another, which Undo then puts back too as the user had it. */

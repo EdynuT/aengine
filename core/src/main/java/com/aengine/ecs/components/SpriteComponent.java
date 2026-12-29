@@ -3,12 +3,16 @@ package com.aengine.ecs.components;
 import com.aengine.ecs.Editable;
 import com.aengine.graphics.TextureAPI;
 import org.joml.Vector4f;
+import org.joml.Vector4fc;
 
 /**
  * Makes an entity visible as a flat, textured or coloured quad. Drawn with the entity's
  * {@link TransformComponent}.
  */
 public final class SpriteComponent {
+
+    /** The grey that the user's new quads and meshes start with, lighter than the ground and the background. */
+    public static final Vector4fc UNTEXTURED = new Vector4f(0.90f, 0.90f, 0.90f, 1.0f);
 
     /** Texture drawn on the quad; {@code null} draws the {@link #color} alone. */
     public TextureAPI texture = null;

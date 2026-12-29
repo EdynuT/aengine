@@ -64,8 +64,9 @@ public final class ComponentRegistry {
         r.register(TransformComponent.class, null);
         // A sprite's texture is requested from the path, so the GPU loads it in the background.
         r.register(SpriteComponent.class, s ->
-            s.texture = s.texturePath != null && !s.texturePath.isEmpty() ? AssetManager.getTexture(s.texturePath) : null);
-        r.register(MeshComponent.class, null);
+            s.texture = s.texturePath != null && !s.texturePath.isEmpty() ? AssetManager.getTexture(s.texturePath) : null,
+            s -> s.color.set(SpriteComponent.UNTEXTURED));
+        r.register(MeshComponent.class, null, m -> m.color.set(SpriteComponent.UNTEXTURED));
         r.register(CameraComponent.class, null);
         r.register(ColliderComponent.class, null, c -> {
             c.type = ColliderType.OBB;   // which turns with its object

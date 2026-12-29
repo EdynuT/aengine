@@ -5,8 +5,11 @@ import com.aengine.ecs.components.UnknownComponents;
 import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.components.MeshComponent;
+import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
+import com.aengine.ecs.serialization.ComponentRegistry;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -20,6 +23,18 @@ class EntityLifeEditTest {
 
     @AfterEach
     void forgetSelection() { EditorState.deselect(); }
+
+    /** What is made or added without a texture looks the same, and a file that gives no colour still means white. */
+    @Test
+    void whatHasNoTextureStartsInOneGrey() {
+        Registry made = new Registry();
+        assertEquals(SpriteComponent.UNTEXTURED, made.getComponent(EntityFactory.createCube(made, 0, 0, 0), MeshComponent.class).color);
+        assertEquals(SpriteComponent.UNTEXTURED, made.getComponent(EntityFactory.createQuad(made, 0, 0), SpriteComponent.class).color);
+        assertEquals(SpriteComponent.UNTEXTURED, ((MeshComponent) ComponentRegistry.engine().create(MeshComponent.class)).color);
+        assertEquals(SpriteComponent.UNTEXTURED, ((SpriteComponent) ComponentRegistry.engine().create(SpriteComponent.class)).color);
+        assertEquals(new Vector4f(1), new MeshComponent().color);
+        assertEquals(new Vector4f(1), new SpriteComponent().color);
+    }
 
     @Test
     void aCreationIsUndoneAndRedoneUnderTheSameId() {

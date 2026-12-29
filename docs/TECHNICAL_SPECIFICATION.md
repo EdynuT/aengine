@@ -306,7 +306,10 @@ running.
 **SpriteComponent:** `texturePath` (saved as `texture`) and `color`, RGBA from 0 to 1, multiplied by
 the texture. Default: opaque white.
 
-**MeshComponent:** `mesh`, which today takes only `"cube"`, and `color`, RGBA.
+**MeshComponent:** `mesh`, which today takes only `"cube"`, and `color`, RGBA. Default: opaque white.
+
+In both, one that the user makes or adds in the editor starts in grey (0.90) instead: a file that
+gives no colour still means white. A quad still in that grey turns white when it is given a texture.
 
 **CameraComponent**
 
@@ -851,6 +854,8 @@ drawn or the scene ends.
 - **The shader is put together at start:** one `case` for each slot. Some GLSL compilers refuse to
   index an array of samplers with a value that varies by vertex.
 - **`flat`** on the texture number: in perspective, a 4 could arrive as 3.9999 and be read as 3.
+- **No texture:** a sprite without one has the texture number −2 and, as UV, its place in world units;
+  the shader draws the squares of 10.8 over its colour. −1, the colour alone, is for `drawQuad`.
 - **Sprites take no light** and can be seen from both sides.
 
 **Two pipelines for the same shader**
@@ -870,7 +875,8 @@ hides what is behind it.
 - **Vertex, 24 bytes:** position and normal. **There is no UV**, which is why meshes have no
   texture.
 - **One draw call for each object.** There is no instancing.
-- **The mesh's `Draw`:** `mat4` + `vec4` colour + `float` shading = 84 bytes, 96 with alignment.
+- **The mesh's `Draw`:** `mat4` + `vec4` colour + `float` shading + `float` squares = 88 bytes, 96 with
+  alignment.
 
 **Lighting**
 
@@ -888,6 +894,14 @@ colour  = object colour × light
 
 **Selection outline:** the same mesh, grown by a fixed width in world units and with only its back
 faces, in a flat colour. The object covers the middle and the edge is left. It suits convex shapes.
+
+**Squares over what has no texture** (`squares.glsl`, in the shaders of meshes and of sprites)
+
+- **Size:** 0.5 units in the world, counted from the object's centre: 2 by 2 on a face of the unit
+  cube, 8 by 8 at scale 4. The place is the vertex times the length of the model matrix's columns.
+- **Lines:** about 2 pixels wide, taking 35% of the colour away. They fade between 0.1 and 0.4 squares
+  a pixel, so far away they do not become a smear.
+- **Without them:** the ground and the selection outline.
 
 ### 10.9 The editor's grid
 
