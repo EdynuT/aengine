@@ -186,6 +186,7 @@ public abstract class Engine {
 
             if (currentState == EngineState.EDITOR) {
                 onUpdate(deltaTime);
+                onRenderImages();
                 
                 // 1. The scene, into its image.
                 device.beginPass(frameBuffer, clearColor);
@@ -277,6 +278,13 @@ public abstract class Engine {
      * @param deltaTime seconds since the previous frame
      */
     protected abstract void onUpdate(float deltaTime);
+
+    /**
+     * Called once per frame, after {@link #onUpdate} and outside any pass, for a host that draws
+     * images of its own: each between a {@link GraphicsDevice#beginPass} and an
+     * {@link GraphicsDevice#endPass}. Draws nothing by default.
+     */
+    protected void onRenderImages() {}
 
     /**
      * Called once per frame to draw the scene, inside the pass that draws into the scene

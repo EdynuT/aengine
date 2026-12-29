@@ -5,9 +5,11 @@ import org.junit.jupiter.api.Test;
 import java.io.StringReader;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Layout files, and screens built from them: the strict reading, moving, hiding, falling back. */
 class AegisScreensTest {
@@ -224,6 +226,80 @@ class AegisScreensTest {
     @Test
     void panelNamesAreUnique() {
         assertThrows(IllegalArgumentException.class, () -> screens.rowPanel("toolbar"));
+    }
+
+    /** A panel newer than the layout in use, such as the editor's Game tab. */
+    @Test
+    void aLayoutWithoutTheGameTabGetsItBesideTheScene() throws Exception {
+        int game = screens.columnPanel("game");
+        screens.setPanelBeside("game", "viewport");
+        AegisLayoutFile old = file(tabs("\"viewport\", \"toolbar\""));
+        screens.build("editor", old);
+
+        int pane = screens.paneOf("viewport");
+        assertEquals(pane, screens.paneOf("game"));
+        assertEquals(3, ae.tabCount(pane));
+        assertEquals("viewport", screens.panelShownIn(pane), "it hides nothing");
+        assertEquals(0, old.problems(), "the file is not wrong for being older");
+        ae.selectTab(pane, 1);
+        assertEquals(game, layout.lastChild(pane), "right after the scene");
+
+        // What is written down has it, and closing it lasts.
+        screens.setPanelOpen("game", false);
+        String written = screens.describe("editor").toString();
+        screens.rebuild("editor", file("{ \"name\": \"T\", \"format\": 1, \"screens\": { \"editor\": " + written + " } }"));
+        assertEquals(3, ae.tabCount(screens.paneOf("game")));
+        assertFalse(screens.isPanelOpen("game"));
+    }
+
+    @Test
+    void aPanelTheLayoutPlacesOrHidesStaysAsItSays() throws Exception {
+        screens.columnPanel("game");
+        screens.setPanelBeside("game", "viewport");
+        screens.build("editor", file(tabs("\"game\", \"viewport\"")));
+        assertEquals(2, ae.tabCount(screens.paneOf("game")));
+        assertEquals("game", screens.panelShownIn(screens.paneOf("game")));
+
+        screens.rebuild("editor", file("""
+            { "name": "Hidden", "format": 1,
+              "screens": { "editor": { "root": { "type": "row", "children": [
+                { "type": "tabs", "panels": ["viewport"] }, { "type": "panel", "panel": "game", "hidden": true } ]}}} }
+            """));
+        assertEquals(AegisLayout.NONE, screens.paneOf("game"));
+        assertFalse(screens.isPanelShown("game"));
+    }
+
+    @Test
+    void withNoTabsBesideItAPanelIsLeftOutWithoutAWarning() throws Exception {
+        screens.columnPanel("game");
+        screens.setPanelBeside("game", "viewport");
+        AegisLayoutFile plain = file(FACTORY);
+        screens.build("editor", plain);
+        assertEquals(AegisLayout.NONE, screens.paneOf("game"));
+        assertFalse(screens.isPanelShown("game"));
+        assertTrue(screens.isPanelShown("viewport"));
+        assertEquals(0, plain.problems());
+        assertNull(screens.showPanel("game"), "there is nothing to bring forward");
+    }
+
+    @Test
+    void aPanelBroughtForwardSaysWhichItCovers() throws Exception {
+        screens.build("editor", file(tabs("\"toolbar\", \"viewport\"")));
+        assertFalse(screens.isPanelShown("viewport"));
+        assertEquals("toolbar", screens.showPanel("viewport"));
+        assertTrue(screens.isPanelShown("viewport"));
+        assertNull(screens.showPanel("viewport"), "it is in front already");
+
+        screens.setPanelOpen("viewport", false);
+        assertNull(screens.showPanel("viewport"), "closed, it stays closed");
+        assertFalse(screens.isPanelShown("viewport"));
+        screens.setPanelOpen("toolbar", false);
+        assertFalse(screens.isPanelShown("toolbar"), "the pane went with its last tab");
+    }
+
+    private static String tabs(String panels) {
+        return "{ \"name\": \"Tabs\", \"format\": 1, \"screens\": { \"editor\": { \"root\": { \"type\": \"row\", \"children\": ["
+            + " { \"type\": \"tabs\", \"grow\": 1, \"panels\": [" + panels + "] } ] } } } }";
     }
 
     private static AegisLayoutFile file(String text) throws AegisLayoutFile.Unusable {

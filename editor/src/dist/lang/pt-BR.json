@@ -25,6 +25,7 @@
   "action.view.grid": "Grade",
   "action.view.colliders": "Todos os colisores",
   "action.view.hierarchy": "Hierarquia",
+  "action.view.game": "Jogo",
   "action.view.assets": "Assets",
   "action.view.inspector": "Inspetor",
   "action.view.console": "Console",
@@ -77,6 +78,9 @@
   "hierarchy.fieldFilter.placeholder": "Filtrar",
   "assets.title": "Assets",
   "viewport.title": "Cena",
+  "game.title": "Jogo",
+  "game.labelNoCamera": "A cena não tem uma câmera para mostrar o jogo.",
+  "game.buttonAddCamera": "Criar uma câmera",
   "assets.labelAssetsLater": "Os arquivos do projeto vão ficar aqui.",
   "console.labelConsoleLater": "O log vai aparecer aqui. Por enquanto ele está no terminal.",
 

@@ -2,6 +2,7 @@ package com.aengine.editor;
 
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
+import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.graphics.Camera;
 import com.aengine.utils.Logger;
@@ -68,6 +69,11 @@ public final class EditorCommands implements EditorActions.Commands {
     }
 
     @Override public void stopPlaying() { playMode.stop(); }
+
+    @Override
+    public boolean hasCamera() {
+        synchronized (lock) { return CameraComponent.inUse(registry) != EntityTree.NONE; }
+    }
 
     @Override public void rename() { host.renameEntity(EditorState.getSelectedEntity()); }
 

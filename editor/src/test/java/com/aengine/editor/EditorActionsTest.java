@@ -76,6 +76,88 @@ class EditorActionsTest {
     }
 
     @Test
+    void playShowsTheGameAndStopGoesBack() {
+        editor.camera = true;
+        press(Keys.F5, 0);
+        assertEquals("game", editor.front);
+        press(Keys.F5, 0);
+        assertEquals("viewport", editor.front);
+
+        // The tab that was there may be the Game itself.
+        editor.front = "game";
+        press(Keys.F5, 0);
+        ask("play.stop");
+        assertEquals("game", editor.front);
+    }
+
+    @Test
+    void playWithoutACameraStaysOnTheScene() {
+        press(Keys.F5, 0);
+        assertEquals("viewport", editor.front);
+        assertFalse(editor.gameFocused);
+    }
+
+    @Test
+    void playDoesNotOpenAGameTabThatWasClosed() {
+        editor.camera = true;
+        editor.closed.add("game");
+        press(Keys.F5, 0);
+        assertEquals("viewport", editor.front);
+        assertFalse(editor.gameFocused);
+    }
+
+    @Test
+    void aTabChosenWhilePlayingIsNotTakenBackByStop() {
+        editor.camera = true;
+        editor.front = "console";
+        press(Keys.F5, 0);
+        editor.front = "viewport";
+        press(Keys.F5, 0);
+        assertEquals("viewport", editor.front);
+    }
+
+    @Test
+    void sideBySidePlayOnlyMovesTheFocus() {
+        editor.camera = true;
+        editor.gameInTabs = false;
+        press(Keys.F5, 0);
+        assertTrue(editor.gameFocused);
+        press(Keys.F5, 0);
+        assertTrue(editor.gameFocused, "there is no tab to go back to");
+    }
+
+    @Test
+    void lettersAreTheGamesWhileItPlaysInFocus() {
+        int[] used = new int[1];
+        actions.add("test.letter", "Letter", null, "W", () -> used[0]++);
+        editor.camera = true;
+        pressWithFocus(Keys.W);
+        assertEquals(1, used[0], "while editing it is a shortcut");
+        pressWithFocus(Keys.F5);
+        pressWithFocus(Keys.W);
+        assertEquals(1, used[0]);
+        editor.gameFocused = false;
+        pressWithFocus(Keys.W);
+        assertEquals(2, used[0], "in another panel it is a shortcut again");
+        editor.gameFocused = true;
+        pressWithFocus(Keys.F5);
+        assertFalse(editor.playing, "F5 still stops it");
+        pressWithFocus(Keys.W);
+        assertEquals(3, used[0], "nothing plays");
+    }
+
+    /** As the shell gives a key: the game's comes first when it has the focus. */
+    private void pressWithFocus(int key) {
+        actions.key(key, 0, EditorActions.gameTakesKeys(editor, editor));
+        actions.runAsked();
+    }
+
+    private void ask(String action) {
+        actions.ask(actions.find(action));
+        actions.runAsked();
+    }
+
+    @Test
     void escapeClearsTheSelectionOnlyWithTheSceneFocused() {
         editor.selected = true;
         assertFalse(actions.key(Keys.ESCAPE, 0, false), "the key goes on to the widgets");

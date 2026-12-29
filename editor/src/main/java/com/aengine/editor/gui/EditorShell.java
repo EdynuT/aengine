@@ -54,7 +54,7 @@ public final class EditorShell {
     private final QuitDialog quit;
 
     /** The panels the View menu closes and opens. */
-    private static final List<String> DOCKS = List.of("hierarchy", "assets", "inspector", "console");
+    private static final List<String> DOCKS = List.of("game", "hierarchy", "assets", "inspector", "console");
 
     /** The docks' tabs' context menu (4f), and the dock it was last opened for. */
     private final int menuDock, menuItemCloseDock;
@@ -66,6 +66,9 @@ public final class EditorShell {
     private final InspectorPanel inspector;
 
     private final int surfaceScene;
+    private final GamePanel game;
+    private final EditorActions.Commands commands;
+    private final EditorActions.Screen screen = new Screen();
     // This frame's outcome.
     private boolean viewportPressed;
     private float pressNdcX, pressNdcY;
@@ -82,6 +85,7 @@ public final class EditorShell {
      */
     public EditorShell(Window window, EditorActions.Commands commands) {
         this.window   = window;
+        this.commands = commands;
         aegis = new Aegis(MAX_QUADS);
         aegis.bakeFor(window.getContentScale());   // text and icons baked once, for this screen's scale
         // At 17, IBM Plex's letters are 13 pixels to the em. Latin-1 is 224 glyphs, 90 rows of the
@@ -101,7 +105,7 @@ public final class EditorShell {
         //    user chose for it, in editor.json.
         graphics = new GraphicsChooser(ae, layout, () -> aegis.actions().ask(aegis.actions().find("editor.restart")));
         quit = new QuitDialog(ae, layout, commands);
-        EditorActions.register(aegis.actions(), commands, new Screen());
+        EditorActions.register(aegis.actions(), commands, screen);
         for (String wrong : aegis.actions().setShortcuts(ShellFiles.readShortcuts())) {
             Logger.warn(Logger.System.UI, "%s: %s", ShellFiles.settingsFile(), wrong);
         }
@@ -137,6 +141,8 @@ public final class EditorShell {
         surfaceScene = ae.surface(viewport, "surfaceScene");
         layout.setGrow(surfaceScene, 1.0f);
         screens.setPanelTitle("viewport", "Scene");
+        game = new GamePanel(screens, ae, layout, tree, aegis.actions().find("create.camera"));
+        screens.setPanelBeside(GamePanel.NAME, "viewport");   // in a layout from before there was one
 
         look.open();
     }
@@ -146,6 +152,14 @@ public final class EditorShell {
         @Override public boolean isSceneFocused()              { return viewportFocused() && !ae.isAnyOverlayOpen(); }
         @Override public boolean isPanelOpen(String panel)     { return screens.isPanelOpen(panel); }
         @Override public boolean isPanelClosable(String panel) { return screens.isPanelClosable(panel); }
+        @Override public boolean isPanelShown(String panel)    { return screens.isPanelShown(panel); }
+        @Override public boolean isGameFocused()               { return game.isFocused() && !ae.isAnyOverlayOpen(); }
+        @Override public String showPanel(String panel) {
+            String covered = screens.showPanel(panel);
+            if (panel.equals(GamePanel.NAME)) game.focus();
+            else if (panel.equals("viewport") && screens.isPanelShown(panel)) tree.focus(surfaceScene);
+            return covered;
+        }
         @Override public void togglePanel(String panel)        { look.setPanelOpen(panel, !screens.isPanelOpen(panel)); }
         @Override public void reloadTheme()                    { look.reloadTheme(); }
         @Override public void undoArrangement()                { look.undoArrangement(); }
@@ -212,6 +226,7 @@ public final class EditorShell {
         rightWasDown = rightDown;
         ae.secondaryButton(rightDown);   // a click with it opens context menus
 
+        boolean toGame = EditorActions.gameTakesKeys(commands, screen);   // which reads them itself
         for (int i = 0; i < Input.eventCount(); i++) {
             Input.EventType type = Input.eventType(i);
             if (type == Input.EventType.SCROLL) {
@@ -221,15 +236,15 @@ public final class EditorShell {
                 continue;
             }
             switch (type) {
-                case CHAR -> ae.character(Input.eventCode(i));
+                case CHAR -> { if (!toGame) ae.character(Input.eventCode(i)); }
                 case KEY_PRESS -> {
                     int key = Input.eventCode(i), mods = Input.eventMods(i);
                     // The editor's own keys come first, so the way out of an unusable interface
                     // works whatever the theme and the layout have done to it.
-                    if (aegis.actions().key(key, mods, ae.isTyping() || ae.isAnyOverlayOpen())) continue;
-                    ae.key(key, mods, false);
+                    if (aegis.actions().key(key, mods, toGame || ae.isTyping() || ae.isAnyOverlayOpen())) continue;
+                    if (!toGame) ae.key(key, mods, false);
                 }
-                case KEY_REPEAT -> ae.key(Input.eventCode(i), Input.eventMods(i), true);
+                case KEY_REPEAT -> { if (!toGame) ae.key(Input.eventCode(i), Input.eventMods(i), true); }
                 default -> { }   // releases and mouse buttons: the tree already has them
             }
         }
@@ -244,6 +259,7 @@ public final class EditorShell {
 
         inspector.readChanges();
         hierarchy.readChanges();
+        if (game.update()) aegis.actions().ask(aegis.actions().find("create.camera"));
         graphics.update();
         quit.update();
 
@@ -281,6 +297,9 @@ public final class EditorShell {
     /** @return the Hierarchy: to show the scene in before {@link #frame}, and to read after it */
     public HierarchyPanel hierarchy() { return hierarchy; }
 
+    /** @return the Game tab, to give the game's image to */
+    public GamePanel game() { return game; }
+
     /** Puts the cursor in an entity's name in the Hierarchy, opened if it was closed. */
     public void renameEntity(int entity) {
         if (!screens.isPanelOpen("hierarchy")) look.setPanelOpen("hierarchy", true);
@@ -310,6 +329,9 @@ public final class EditorShell {
      * @param project the project's directory
      */
     public void showScene(String scene, String project) { menus.showScene(scene, project); }
+
+    /** @return whether the scene can be seen, and so is to be drawn */
+    public boolean viewportShown() { return screens.isPanelShown("viewport"); }
 
     /** @return whether the viewport has focus: while it does, the camera takes the keys */
     public boolean viewportFocused() { return tree.focused() == surfaceScene; }

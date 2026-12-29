@@ -95,7 +95,7 @@
 
 **Files:**
 - Create: `editor/src/main/java/com/aengine/editor/gui/GamePanel.java`
-- Modify: `core/.../core/Engine.java`; `editor/.../Editor.java`, `EditorActions.java`, `gui/EditorShell.java`, `gui/FactoryLayout.java` (version 3, tabs `["viewport", "game"]`), `ui/.../AegisScreens.java`
+- Modify: `core/.../core/Engine.java`; `editor/.../Editor.java`, `EditorActions.java`, `gui/EditorShell.java`, `gui/FactoryLayout.java` (tabs `["viewport", "game"]`), `ui/.../AegisScreens.java`
 - Test: `AegisScreensTest`, `EditorActionsTest`, `RenderScenes`
 
 **Interfaces:**
@@ -104,10 +104,12 @@
 - Produces `GamePanel`: `boolean isShown()`, `float width()`, `height()`, `void show()`, `boolean isFocused()`.
 - Produces the action `view.game`, in the View menu.
 
-- [ ] **Step 1: Write the failing tests:** `aLayoutWithoutTheGameTabGetsItBesideTheScene`, `playShowsTheGameAndStopGoesBack`, `playWithoutACameraStaysOnTheScene`, `aTabChosenWhilePlayingIsNotTakenBackByStop`, `sideBySidePlayOnlyMovesTheFocus`, `lettersAreTheGamesWhileItPlaysInFocus` (F5 still stops it); in `RenderScenes`, one frame that draws two images through two cameras, and the same with one of them resized each frame for 60 frames.
-- [ ] **Step 2: Run them.** Expected: they do not compile.
-- [ ] **Step 3: Implement.** No change is needed below: on Vulkan each camera's values are written to a place of their own in the frame (`VulkanUniformBuffer`), and an image replaced is destroyed once no frame uses it (`VulkanFrameBuffer`); the two scenes above hold it to that, with validation on. The Game image is made when first shown, follows the tab's size, never below 1 by 1 pixel, and is drawn only while shown and with room; the Scene likewise. Without a camera the panel shows a sentence and a button for `create.camera`.
-- [ ] **Step 4: Check.** Every test passes, `compareBackends` included. With both views side by side, a frame's time is measured before and after and written here.
+- [x] **Step 1: Write the failing tests:** `aLayoutWithoutTheGameTabGetsItBesideTheScene`, `playShowsTheGameAndStopGoesBack`, `playWithoutACameraStaysOnTheScene`, `aTabChosenWhilePlayingIsNotTakenBackByStop`, `sideBySidePlayOnlyMovesTheFocus`, `lettersAreTheGamesWhileItPlaysInFocus` (F5 still stops it); in `RenderScenes`, one frame that draws two images through two cameras, and the same with one of them resized each frame for 60 frames.
+- [x] **Step 2: Run them.** Expected: they do not compile.
+- [x] **Step 3: Implement.** No change is needed below: on Vulkan each camera's values are written to a place of their own in the frame (`VulkanUniformBuffer`), and an image replaced is destroyed once no frame uses it (`VulkanFrameBuffer`); the two scenes above hold it to that, with validation on. The Game image is made when first shown, follows the tab's size, never below 1 by 1 pixel, and is drawn only while shown and with room; the Scene likewise. Without a camera the panel shows a sentence and a button for `create.camera`.
+- [x] **Step 4: Check.** Every test passes, `compareBackends` included. With both views side by side, a frame's time is measured before and after and written here.
+
+**As it was made:** the factory layout stays at version 2, since `setPanelBeside` gives an arrangement of it the tab, and a new version would throw the user's away. A Game tab the user closed stays closed on Play. Two methods more in `AegisScreens`: `isPanelShown` and `showPanel`. An image enlarged on OpenGL mixed its first row with its last, which the new scene `views` found: `OpenGLFrameBuffer` now clamps, as Vulkan did. Seven entities at 1280 by 720, OpenGL: 1.99 ms a frame with the Scene alone, 2.07 ms with both side by side.
 
 ### Task 4: Drawing over a surface, in Aegis
 

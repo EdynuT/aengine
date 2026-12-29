@@ -126,9 +126,9 @@ it was asked, and a test in `Main`. It becomes the first line above.
 | `create.empty`, `create.child` | Creates an empty entity: in the scene, or inside the selected one | |
 | `create.cube`, `create.quad` | Creates an entity | |
 | `scene.solidGround` | Gives the scene a ground that bodies stop on, endless and at the grid, or takes it away. A new scene has one, and a camera | |
-| `play.toggle` | Plays the scene, and stops it | F5 |
+| `play.toggle` | Plays the scene, and stops it. With a camera in the scene, the Game comes forward, and Stop goes back to the tab before it | F5 |
 | `play.pause`, `play.stop` | Pauses while playing; puts the scene back as it was | |
-| `view.hierarchy`, `view.assets`, `view.inspector`, `view.console` | Shows or hides a dock | |
+| `view.game`, `view.hierarchy`, `view.assets`, `view.inspector`, `view.console` | Shows or hides a dock | |
 | `look.reloadTheme` | Applies the theme's file again | Ctrl+R |
 | `look.undoArrangement` | Puts the docks back as the layout has them | |
 | `look.factory` | Goes back to the factory theme and layout | Ctrl+Shift+F12, always |

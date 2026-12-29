@@ -84,6 +84,8 @@ public final class EditorActions {
        boolean isPlaying();
        /** @return whether it plays and is paused */
        boolean isPaused();
+       /** @return whether the scene has a camera for the game to be seen through */
+       boolean hasCamera();
     }
 
     /** What the editor does to its own interface. */
@@ -96,6 +98,23 @@ public final class EditorActions {
         * @return whether it is open
         */
        boolean isPanelOpen(String panel);
+
+       /** @return whether the Game has the focus and nothing is open over it */
+       boolean isGameFocused();
+
+       /**
+        * @param panel a panel's name
+        * @return whether it can be seen: not closed, nor behind another tab
+        */
+       boolean isPanelShown(String panel);
+
+       /**
+        * Brings a panel forward and gives it the focus.
+        *
+        * @param panel its name
+        * @return the panel it now covers, or null if it covers none
+        */
+       String showPanel(String panel);
 
        /**
         * @param panel a panel's name
@@ -173,18 +192,20 @@ public final class EditorActions {
               .enabledWhen(() -> !commands.isPlaying() && commands.hasSelection());
 
        // Play, asked for while the scene plays, stops it, as in Unity.
+       Playing playing = new Playing(commands, screen);
        actions.add("play.toggle", "Play", "play", "F5", () -> {
-           if (commands.isPlaying()) commands.stopPlaying(); else commands.play();
+           if (commands.isPlaying()) playing.stop(); else playing.start();
        }).checkedWhen(commands::isPlaying);
        actions.add("play.pause", "Pause", "pause", null, commands::togglePause)
               .enabledWhen(commands::isPlaying).checkedWhen(commands::isPaused);
-       actions.add("play.stop", "Stop", "stop", null, commands::stopPlaying)
+       actions.add("play.stop", "Stop", "stop", null, playing::stop)
               .enabledWhen(commands::isPlaying);
 
        actions.add("view.grid", "Grid", "grid", null, commands::toggleGrid).checkedWhen(commands::isGridShown);
        actions.add("view.colliders", "All colliders", null, null, commands::toggleColliders).checkedWhen(commands::areCollidersShown);
 
        panel(actions, screen, "hierarchy", "Hierarchy");
+       panel(actions, screen, "game",      "Game");
        panel(actions, screen, "assets",    "Assets");
        panel(actions, screen, "inspector", "Inspector");
        panel(actions, screen, "console",   "Console");
@@ -196,6 +217,37 @@ public final class EditorActions {
 
        graphics(actions, screen, "graphics.useOpenGL", "OpenGL", GraphicsAPI.OPENGL);
        graphics(actions, screen, "graphics.useVulkan", "Vulkan", GraphicsAPI.VULKAN);
+    }
+
+    /** @return whether the keys are the game's: it plays, in focus. Only shortcuts that no typing uses still work */
+    public static boolean gameTakesKeys(Commands commands, Screen screen) {
+       return commands.isPlaying() && screen.isGameFocused();
+    }
+
+    /** Playing starts in the Game's tab, if the scene has a camera to see it through, and Stop goes back to the tab before it. */
+    private static final class Playing {
+       private final Commands commands;
+       private final Screen screen;
+       /** The panel the Game was brought in front of, or null. */
+       private String covered;
+
+       Playing(Commands commands, Screen screen) {
+           this.commands = commands;
+           this.screen = screen;
+       }
+
+       void start() {
+           commands.play();
+           // A Game tab the user closed stays closed.
+           covered = commands.hasCamera() && screen.isPanelOpen("game") ? screen.showPanel("game") : null;
+       }
+
+       void stop() {
+           commands.stopPlaying();
+           // Another tab chosen meanwhile is what the user wants to see.
+           if (covered != null && screen.isPanelShown("game")) screen.showPanel(covered);
+           covered = null;
+       }
     }
 
     private static void panel(AegisActions actions, Screen screen, String panel, String text) {

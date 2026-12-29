@@ -647,6 +647,8 @@ a rule reaches nothing.
 | Inspector | A component's fields | by the kind of value | `inspector.<prefix><Component><Field>`, the field as the scene file calls it: `inspector.spinnerRigidbodyMass`, `inspector.checkboxColliderIsTrigger`, `inspector.comboColliderType`, `inspector.fieldSpriteTexture`; with `X`, `Y`, `Z` after a vector's and `R`, `G`, `B`, `A` after a colour's. Its label is `inspector.label<Component><Field>` | `"inspector.sliderMeshColorR.fill": "#E57373"` |
 | Inspector | Add component | `button` | `inspector.buttonAddComponent`; its menu is `menuAddComponent` | |
 | Viewport | The scene | `surface` | `viewport.surfaceScene` | `"viewport.surfaceScene.border.focused": "#FFFFFF"` |
+| Game | What the game's camera sees | `surface` | `game.surfaceGame` | |
+| Game | What it says without a camera, and the button to create one | `label`, `button` | `game.labelNoCamera`, `game.buttonAddCamera` | |
 | Status bar | Editing, Playing, Paused | `label` | `status.labelEditing`, `…labelPlaying`, `…labelPaused` | `"status.labelPlaying.text": "@global.accent"` |
 | Status bar | Entities, the selection, warnings, the graphics API, FPS | `label` | `status.labelEntities`, `…labelEntitiesValue`, `…labelSelected`, `…labelSelectedName`, `…labelWarnings`, `…labelWarningsValue`, `…labelGraphicsApi`, `…labelFps`, `…labelFpsValue` | `"status.label.text.dim": "@global.text"` |
 | Status bar | Its separators | `separator` | `status.separatorState`, `…separatorSelected`, `…separatorWarnings`, `…separatorApi` | |

@@ -8,6 +8,10 @@ import java.util.List;
 public final class FakeEditor implements EditorActions.Commands, EditorActions.Screen {
     public final List<String> done = new ArrayList<>();
     public boolean playing, paused, undoable, redoable, selected, inside, sceneFocused, colliders, grid = true;
+    /** Whether the scene has a camera, the Game shares the Scene's tabs, and has the focus. */
+    public boolean camera, gameInTabs = true, gameFocused;
+    /** The tab in front, of the Scene and the Game. */
+    public String front = "viewport";
 
     @Override public void save()           { done.add("save"); }
     @Override public void saveAndQuit()    { done.add("saveAndQuit"); }
@@ -44,7 +48,17 @@ public final class FakeEditor implements EditorActions.Commands, EditorActions.S
     @Override public boolean isPaused()    { return paused; }
 
     @Override public boolean isSceneFocused()              { return sceneFocused; }
-    @Override public boolean isPanelOpen(String panel)     { return true; }
+    @Override public boolean isPanelOpen(String panel)     { return !closed.contains(panel); }
+    public final List<String> closed = new ArrayList<>();
+    @Override public boolean isPanelShown(String panel)    { return !gameInTabs || panel.equals(front); }
+    @Override public String showPanel(String panel) {
+        gameFocused = panel.equals("game");
+        String covered = isPanelShown(panel) ? null : front;
+        front = panel;
+        return covered;
+    }
+    @Override public boolean isGameFocused()               { return gameFocused; }
+    @Override public boolean hasCamera()                   { return camera; }
     @Override public boolean isPanelClosable(String panel) { return true; }
     @Override public void togglePanel(String panel)        { done.add(panel); }
     @Override public void reloadTheme()                    { done.add("reloadTheme"); }

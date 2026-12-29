@@ -23,7 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 /** The factory layout, built with the editor's own bars and no window. */
 class FactoryLayoutTest {
 
-    private static final String[] PANELS = { "menu", "toolbar", "hierarchy", "viewport", "assets", "console", "inspector", "status" };
+    private static final String[] PANELS = { "menu", "toolbar", "hierarchy", "viewport", "game", "assets", "console", "inspector", "status" };
 
     @TempDir Path user;
 
@@ -46,7 +46,7 @@ class FactoryLayoutTest {
         menus   = new MenuBar(screens, ae, layout);
         toolbar = new Toolbar(screens, ae, layout);
         new StatusBar(screens, ae, layout, editor);
-        for (String name : new String[] { "viewport", "assets", "console" }) screens.columnPanel(name);
+        for (String name : new String[] { "viewport", "game", "assets", "console" }) screens.columnPanel(name);
         new HierarchyPanel(screens, ae, layout);
         new InspectorPanel(screens, ae, layout, aegis.tree(), com.aengine.ecs.serialization.ComponentRegistry.engine());
         screens.retirePanel("output", "the Console will show the whole log");
@@ -80,7 +80,7 @@ class FactoryLayoutTest {
         build(FactoryLayout.read(), 1280, 720);
         for (String name : PANELS) {
             assertTrue(screens.paneOf(name) != AegisLayout.NONE || layout.parent(node(name)) != AegisLayout.NONE, name + " is shown");
-            if (name.equals("console")) continue;   // behind the assets
+            if (name.equals("console") || name.equals("game")) continue;   // behind the assets, and the scene
             assertTrue(x(name) >= 0.0f && right(name) <= 1280.5f && y(name) >= 0.0f && bottom(name) <= 720.5f, name + " is inside the window");
         }
         assertTrue(layout.width(node("viewport")) > 600.0f && layout.height(node("viewport")) > 300.0f, "the scene has room");

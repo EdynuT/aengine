@@ -29,16 +29,16 @@ public final class FactoryLayout {
 
     /**
      * The editor screen; see {@code docs/EDITOR_INTERFACE.md}. The menu bar and the toolbar across
-     * the top, the status bar across the bottom. Between them the hierarchy beside the scene, with
-     * the assets and the console under both, and the inspector the whole height on the right. Every
-     * dock is a {@code "tabs"}, so each shows its title and more panels can share it, and those
-     * beside the scene are {@code "resizable"}: the user drags the edge they share with it. Sizes
+     * the top, the status bar across the bottom. Between them the hierarchy beside the scene,
+     * whose tabs the game shares, with the assets and the console under both, and the inspector the
+     * whole height on the right. Every dock is a {@code "tabs"}, so each shows its title and more
+     * panels can share it, and those beside the scene are {@code "resizable"}: the user drags the edge they share with it. Sizes
      * and spacing between panels are here; spacing inside a panel is its code's.
      */
     static final String TEXT = """
         {
           "name": "Factory",
-          "description": "Menu bar and toolbar on top, status bar below; the hierarchy beside the scene, assets and console under both, the inspector the whole height on the right.",
+          "description": "Menu bar and toolbar on top, status bar below; the hierarchy beside the scene and the game, assets and console under both, the inspector the whole height on the right.",
           "format": 1,
 
           "screens": {
@@ -50,7 +50,7 @@ public final class FactoryLayout {
                   { "type": "column", "grow": 1, "gap": 4, "alignX": "stretch", "children": [
                     { "type": "row", "grow": 1, "gap": 4, "alignY": "stretch", "children": [
                       { "type": "tabs", "width": 262, "resizable": true, "panels": ["hierarchy"] },
-                      { "type": "tabs", "grow": 1, "panels": ["viewport"] }
+                      { "type": "tabs", "grow": 1, "panels": ["viewport", "game"] }
                     ]},
                     { "type": "tabs", "height": 236, "resizable": true, "panels": ["assets", "console"] }
                   ]},

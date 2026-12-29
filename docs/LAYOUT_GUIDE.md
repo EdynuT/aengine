@@ -389,6 +389,7 @@ exists.
 | `hierarchy` | column | None yet |
 | `assets` | column | `labelAssetsLater` |
 | `viewport` | column | `surfaceScene`: the scene |
+| `game` | column | `surfaceGame`: what the game's camera sees; code shows it, or a line and a button when the scene has no camera. **A layout that does not place `game` gets it in the tabs `viewport` is in**, if it is in tabs |
 | `console` | column | `labelConsoleLater` |
 | `inspector` | column | None yet |
 | `status` | row | `boxStatusLeft`, `labelEditing`, `labelPlaying`, `labelPaused`, `separatorState`, `labelEntities`, `labelEntitiesValue`, `separatorSelected`, `labelSelected`, `labelSelectedName`, `boxStatusSpace`, `labelWarnings`, `labelWarningsValue`, `separatorWarnings`, `labelGraphicsApi`, `separatorApi`, `labelFpsValue`, `labelFps`, `boxStatusRight` |
@@ -396,7 +397,7 @@ exists.
 Of `labelEditing`, `labelPlaying` and `labelPaused`, code shows one at a time, and it shows the
 selection and the warnings only when there are any.
 
-The View menu can close and reopen `hierarchy`, `assets`, `inspector` and
+The View menu can close and reopen `game`, `hierarchy`, `assets`, `inspector` and
 `console`, **when the layout puts them in `tabs`**. Put in a `panel` node instead, a dock
 cannot be closed and its View item is disabled.
 
@@ -405,13 +406,13 @@ cannot be closed and its View item is disabled.
 ## 11. A complete example: the factory layout
 
 The layout the engine falls back on: menu bar and toolbar on top, status bar at the bottom;
-between them the hierarchy beside the scene, the assets and the console under both, and the
-inspector the whole height on the right.
+between them the hierarchy beside the scene, whose tabs the game shares, the assets and the
+console under both, and the inspector the whole height on the right.
 
 ```json
 {
   "name": "Factory",
-  "description": "Menu bar and toolbar on top, status bar below; the hierarchy beside the scene, assets and console under both, the inspector the whole height on the right.",
+  "description": "Menu bar and toolbar on top, status bar below; the hierarchy beside the scene and the game, assets and console under both, the inspector the whole height on the right.",
   "format": 1,
 
   "screens": {
@@ -423,7 +424,7 @@ inspector the whole height on the right.
           { "type": "column", "grow": 1, "gap": 4, "alignX": "stretch", "children": [
             { "type": "row", "grow": 1, "gap": 4, "alignY": "stretch", "children": [
               { "type": "tabs", "width": 262, "resizable": true, "panels": ["hierarchy"] },
-              { "type": "tabs", "grow": 1, "panels": ["viewport"] }
+              { "type": "tabs", "grow": 1, "panels": ["viewport", "game"] }
             ]},
             { "type": "tabs", "height": 236, "resizable": true, "panels": ["assets", "console"] }
           ]},
@@ -460,7 +461,7 @@ right, the assets with the console at the bottom:
 
 ```json
 { "type": "row", "grow": 1, "gap": 4, "padding": 4, "alignY": "stretch", "children": [
-  { "type": "tabs", "grow": 1, "panels": ["viewport"] },
+  { "type": "tabs", "grow": 1, "panels": ["viewport", "game"] },
   { "type": "tabs", "width": 300, "resizable": true, "panels": ["inspector"] },
   { "type": "tabs", "width": 260, "resizable": true, "panels": ["hierarchy"] }
 ]},

@@ -63,6 +63,8 @@ public final class AegisScreens {
     private final Map<String, Integer> panels = new HashMap<>();
     /** The panels there used to be, and what to say of each; see {@link #retirePanel}. */
     private final Map<String, String> retired = new HashMap<>();
+    /** The panels an older layout file does not place, and the one each goes beside; see {@link #setPanelBeside}. */
+    private final Map<String, String> beside = new LinkedHashMap<>();
 
     /** What each panel's tab says, when a layout puts it in tabs; its name, until code gives it one. */
     private final Map<String, String> titles = new HashMap<>();
@@ -150,6 +152,45 @@ public final class AegisScreens {
      * @param why  what a reader of the warning should know: where what it showed is now
      */
     public void retirePanel(String name, String why) { retired.put(name, why); }
+
+    /**
+     * Says where a panel goes when a layout file does not place it, as one written before there was
+     * such a panel does not: in a tab right after another panel's. Where that one is not in tabs the
+     * panel is left out. Neither is a fault of the file, so nothing is said.
+     *
+     * @param panel the panel's name
+     * @param other the name of the panel it goes beside
+     */
+    public void setPanelBeside(String panel, String other) { beside.put(panel, other); }
+
+    /** Adds to a screen's tabs the panels of {@link #setPanelBeside} its file knows nothing of. */
+    private void placeBeside(AegisLayoutFile.Node root) {
+        for (Map.Entry<String, String> entry : beside.entrySet()) {
+            String name = entry.getKey();
+            Integer panel = panels.get(name);
+            if (panel == null || layout.parent(panel) != AegisLayout.NONE || inTabs.contains(panel) || names(root, name)) continue;
+            AegisLayoutFile.Node tabs = tabsWith(root, entry.getValue());
+            if (tabs != null) tabs.addTabAfter(name, entry.getValue());
+        }
+    }
+
+    /** Whether a panel is anywhere in a screen, hidden too. */
+    private static boolean names(AegisLayoutFile.Node node, String panel) {
+        if (node.type() == AegisLayoutFile.Type.PANEL && node.name().equals(panel) || node.tabs().contains(panel)) return true;
+        for (AegisLayoutFile.Node child : node.children()) if (names(child, panel)) return true;
+        return false;
+    }
+
+    /** The tabs a panel is shown in, or null. */
+    private static AegisLayoutFile.Node tabsWith(AegisLayoutFile.Node node, String panel) {
+        if (node.hidden()) return null;
+        if (node.tabs().contains(panel)) return node;
+        for (AegisLayoutFile.Node child : node.children()) {
+            AegisLayoutFile.Node found = tabsWith(child, panel);
+            if (found != null) return found;
+        }
+        return null;
+    }
 
     /** Whether a panel's or a pane's node has nothing left to show. */
     private boolean showsOnlyRetired(AegisLayoutFile.Node node) {
@@ -246,6 +287,7 @@ public final class AegisScreens {
                 asCodeMadeIt.computeIfAbsent(panel, p -> new float[] { layout.padding(p), layout.gap(p),
                     layout.alignX(p).ordinal(), layout.alignY(p).ordinal() });
             }
+            placeBeside(root);
             Build build = new Build(file, widgets);
             int built = build.node(root, AegisLayout.NONE);
             this.widgets.markScreen(built);   // drawn as the window's background
@@ -457,6 +499,32 @@ public final class AegisScreens {
             if (thisPane && widgets.selectedTab(at[0]) == at[1]) return e.getKey();
         }
         return null;
+    }
+
+    /**
+     * Whether a panel can be seen: on its screen, and not behind another tab, closed or left out.
+     *
+     * @param name a panel's name
+     */
+    public boolean isPanelShown(String name) {
+        int node = panel(name);
+        if (node == AegisLayout.NONE || layout.parent(node) == AegisLayout.NONE) return false;   // a tab behind another hangs nowhere
+        for (; node != AegisLayout.NONE; node = layout.parent(node)) if (layout.isHidden(node)) return false;
+        return true;
+    }
+
+    /**
+     * Brings an open panel's tab to the front.
+     *
+     * @param name a panel's name; one closed, not in tabs or in front already is left as it is
+     * @return the panel that was in front and is now behind it, or {@code null} if nothing changed
+     */
+    public String showPanel(String name) {
+        int[] at = tabOf.get(name);
+        if (at == null || !widgets.isTabOpen(at[0], at[1]) || widgets.selectedTab(at[0]) == at[1]) return null;
+        String covered = panelShownIn(at[0]);
+        widgets.selectTab(at[0], at[1]);
+        return covered;
     }
 
     /**

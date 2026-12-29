@@ -8,6 +8,7 @@ import com.aengine.audio.AudioDevice;
 import com.aengine.core.Engine;
 import com.aengine.core.Input;
 import com.aengine.ecs.EntityTree;
+import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.components.TransformComponent;
@@ -17,9 +18,12 @@ import com.aengine.ecs.systems.AudioSystem;
 import com.aengine.ecs.systems.PhysicsSystem;
 import com.aengine.ecs.systems.ScriptSystem;
 import com.aengine.editor.gui.EditorShell;
+import com.aengine.editor.gui.GamePanel;
 import com.aengine.editor.gui.HierarchyPanel;
 import com.aengine.editor.handles.ColliderMarks;
 import com.aengine.graphics.Camera;
+import com.aengine.graphics.FrameBufferAPI;
+import com.aengine.graphics.RenderContext;
 import com.aengine.graphics.Renderer2D;
 import com.aengine.graphics.Renderer3D;
 import com.aengine.graphics.SceneRenderer;
@@ -51,6 +55,13 @@ public final class Editor extends Engine implements EditorCommands.Host {
 
     // Audio System — 60 Hz update loop, fully decoupled from the render rate.
     private AudioSystem audioSystem;
+
+    /** Behind the scene and the game. */
+    private static final Vector4f BACKGROUND = new Vector4f(0.30f, 0.30f, 0.30f, 1.0f);
+
+    /** What the Game tab shows, made once it is first seen, and the camera it is drawn through. */
+    private FrameBufferAPI gameImage;
+    private final Camera gameCamera = Camera.perspective(60.0f, 1.0f, 0.1f, 1000.0f);
 
     private ViewportPicking picking;
     private SceneRenderer sceneRenderer;
@@ -87,7 +98,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
 
         // Atmospheric sky blue background clear color registration (0.45f, 0.65f, 0.85f, 1.0f) 
         // Gray background for neutral visual (0.30f, 0.30f, 0.30f, 1.0f)
-        setClearColor(0.30f, 0.30f, 0.30f, 1.0f);
+        setClearColor(BACKGROUND.x, BACKGROUND.y, BACKGROUND.z, BACKGROUND.w);
         
         audioSystem = new AudioSystem();
         view = new EditorCamera(workspace.isFlat());
@@ -115,6 +126,9 @@ public final class Editor extends Engine implements EditorCommands.Host {
             synchronized (physicsThread.getSyncLock()) {
                 colliders.draw(commands.areCollidersShown(), view.camera(), aegis, x, y, width, height);
             }
+            if (playMode.isPlaying()) framePlaying(aegis, x, y, width, height);
+        });
+        shell.game().setOverlay((aegis, x, y, width, height) -> {
             if (playMode.isPlaying()) framePlaying(aegis, x, y, width, height);
         });
 
@@ -166,8 +180,33 @@ public final class Editor extends Engine implements EditorCommands.Host {
         Input.update();
     }
 
+    /** The game, as its own camera sees it, while its tab is in sight. */
+    @Override
+    protected void onRenderImages() {
+        GamePanel game = shell.game();
+        synchronized (physicsThread.getSyncLock()) {
+            int entity = CameraComponent.inUse(registry);
+            game.showCamera(entity != EntityTree.NONE);
+            int width  = Math.round(game.width()  * shell.pixelScale());
+            int height = Math.round(game.height() * shell.pixelScale());
+            if (entity == EntityTree.NONE || !game.isShown() || width < 1 || height < 1) return;
+
+            if (gameImage == null) gameImage = RenderContext.createFrameBuffer(width, height);
+            else if (gameImage.getWidth() != width || gameImage.getHeight() != height) gameImage.resize(width, height);
+            registry.getComponent(entity, CameraComponent.class).aim(gameCamera, EntityTree.world(registry, entity, place), (float) width / height);
+
+            RenderContext.device().beginPass(gameImage, BACKGROUND);
+            sceneRenderer.begin(gameCamera);
+            sceneRenderer.entities(registry);
+            sceneRenderer.end();
+            RenderContext.device().endPass();
+        }
+        game.setImage(gameImage.getTextureID());
+    }
+
     @Override
     protected void onRender() {
+        if (!shell.viewportShown()) return;   // behind another tab
         // Acquire the physics sync lock for the duration of this render pass.
         synchronized (physicsThread.getSyncLock()) {
 
@@ -203,6 +242,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
         // Stop the physics thread first to prevent it from accessing the registry
         // after the renderers and VFS have been torn down.
         if (physicsThread != null) physicsThread.cleanup();
+        if (gameImage != null) gameImage.cleanup();
         Renderer3D.cleanup();
         Renderer2D.cleanup();
         AudioDevice.cleanup();
