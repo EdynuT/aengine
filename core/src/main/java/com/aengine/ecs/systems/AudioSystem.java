@@ -127,7 +127,9 @@ public final class AudioSystem extends System {
         if (audio.sourceId == -1) return;
         alSourceStop(audio.sourceId);
         alDeleteSources(audio.sourceId);
+        alDeleteBuffers(audio.bufferId);   // its own, and only once no source has it
         audio.sourceId = -1;
+        audio.bufferId = -1;
         audio.isPlaying = false;
         audio.requiresHardwareInit = true;
     }

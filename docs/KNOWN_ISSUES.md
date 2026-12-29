@@ -35,7 +35,7 @@ not been reproduced in the running editor.
 | 23 | High | Editor / serialization | Saving over a scene that did not load erases it | **Fixed** |
 | 24 | Medium | Editor | Stop clears the undo history | **Fixed** |
 | 25 | Low | Editor | A turned sprite is picked as if it were not turned | **Fixed** |
-| 26 | Medium | Audio | A sound's buffer is never freed | Open |
+| 26 | Medium | Audio | A sound's buffer is never freed | **Fixed** |
 
 ---
 
@@ -511,15 +511,14 @@ entity or not. Covered by `PickingTest` (core).
 **Where:** `AudioSystem.release` in
 `core/src/main/java/com/aengine/ecs/systems/AudioSystem.java`, and `AssetManager.loadAudioBuffer`.
 
-**What happens:** each audio source loads its file into an OpenAL buffer of its own. When the sound is
-released (Stop, its entity destroyed, another file chosen) its source is deleted and the buffer is
-not. The next Play loads the file again, into a new one.
+**What happened:** each audio source loads its file into an OpenAL buffer of its own. When the sound was
+released (Stop, its entity destroyed, another file chosen) its source was deleted and the buffer was
+not. The next Play loaded the file again, into a new one.
 
-**Effect** *(from reading)*: memory grows with every Play, by the whole sound, uncompressed, for each
-source that has it, until the editor closes. Four minutes of stereo at 44.1 kHz are about 42 MB each
-time.
+**Effect:** memory grew with every Play, by the whole sound, uncompressed, for each source that has it,
+until the editor closed. Four minutes of stereo at 44.1 kHz are about 42 MB each time.
 
-**Fix direction:** delete the buffer in `release`, after its source, as OpenAL refuses to delete one
-still attached. That is enough while no two sources share a buffer. Keeping buffers by path, as
-`AssetManager` does with textures, would also spare loading one sound many times, but then a buffer
-can only go when the last source using it has.
+**Fixed:** `release` deletes the buffer after its source, as OpenAL refuses to delete one still
+attached. Covered by `AudioBufferTest` (core), on OpenAL's device that plays nothing. Keeping buffers
+by path, as `AssetManager` does with textures, would also spare loading one sound many times, but then
+a buffer could only go when the last source using it has.

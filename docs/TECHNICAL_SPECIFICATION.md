@@ -689,8 +689,7 @@ on. **The sound never reaches zero**: `maxDistance` is where it stops getting qu
 - **Only mono is positioned.** Stereo plays the same everywhere, and more than two channels are
   refused.
 - **No streaming:** the whole file goes into one buffer.
-- **Buffers are never freed**, and each source loads its own (issue 26 of
-  [KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+- **Each source loads its own buffer**, freed with it. One sound on ten entities is ten copies.
 
 ---
 
@@ -1606,7 +1605,6 @@ interface up without a window or a GPU, which lets widgets and layouts be tested
 | Problem | Consequence |
 |---|---|
 | Issue 21 of [KNOWN_ISSUES.md](KNOWN_ISSUES.md) | A see-through sprite in 3D hides what is behind it |
-| Issue 26: sound buffers are never freed | Memory grows with each Play, until the editor closes |
 | Each mesh is one draw call | 50,000 cubes cost 15.64 ms of CPU on OpenGL |
 | The version of `.atex` is not checked | A file of a future version would be read as a current one |
 | Assets are baked again at each opening | Large projects take longer to start |

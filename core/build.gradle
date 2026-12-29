@@ -48,6 +48,7 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    environment 'ALSOFT_DRIVERS', 'null'   // OpenAL works, and nothing is heard
     jvmArgs '--sun-misc-unsafe-memory-access=allow'   // JOML's and LWJGL's Unsafe paths, without Java 24+'s warning
     testLogging {
         events 'failed', 'skipped'
