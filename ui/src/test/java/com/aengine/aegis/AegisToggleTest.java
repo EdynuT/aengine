@@ -25,6 +25,9 @@ class AegisToggleTest {
         AegisIcons icons = shell.aegis.loadIcons("/icons/icons.json", 18.0f);
         assertNotEquals(AegisIcons.NONE, icons.find("play"));
         assertNotEquals(AegisIcons.NONE, icons.find("toolMove"));
+        for (String icon : new String[] { "snap", "axesGlobal", "axesLocal" }) {
+            assertNotEquals(AegisIcons.NONE, icons.find(icon), icon);
+        }
         assertEquals(AegisIcons.NONE, icons.find("rocket"), "a name the map does not have");
         assertEquals(18.0f, icons.size());
     }

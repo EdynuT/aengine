@@ -13,8 +13,9 @@ class ProjectWizardTest {
     void aNameWithQuotesAndBackslashesStillMakesValidJson() {
         // KNOWN_ISSUES #18
         String name = "My \"Big\" Game \\ v2 <ç>";
-        JsonObject manifest = JsonParser.parseString(ProjectWizard.manifestJson(name)).getAsJsonObject();
+        JsonObject manifest = JsonParser.parseString(ProjectWizard.manifestJson(name, true)).getAsJsonObject();
         assertEquals(name, manifest.get("projectName").getAsString());
+        assertEquals("2D", manifest.get("type").getAsString());
         assertEquals("OPENGL", manifest.get("targetAPI").getAsString());
     }
 }

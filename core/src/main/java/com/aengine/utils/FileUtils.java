@@ -31,14 +31,15 @@ public class FileUtils {
     /**
      * Reads a shader resource and injects the dynamic max texture slots count into the source text.
      *
-     * <p>Two markers are replaced: {@code #MAX_TEXTURE_SLOTS#} with the slot count, and
+     * <p>Three markers are replaced: {@code #SQUARES#} with the lines over what has no texture
+     * ({@code squares.glsl}), {@code #MAX_TEXTURE_SLOTS#} with the slot count, and
      * {@code #DYNAMIC_SWITCH_BODY#} with one {@code case} per slot that samples
      * {@code u_Textures[i]} into {@code texColor}. The switch is needed because some GLSL
      * compilers reject indexing a sampler array with a value that varies per vertex.</p>
      *
      * @param path     absolute classpath path of the shader
      * @param maxSlots how many texture slots to generate
-     * @return the shader source with both markers replaced
+     * @return the shader source with the markers replaced
      * @throws RuntimeException if the resource is missing or cannot be read
      */
     public static String readAndInjectResource(String path, int maxSlots) {
@@ -46,6 +47,7 @@ public class FileUtils {
         
         // First, inject the array dimensions constraint
         source = source.replace("#MAX_TEXTURE_SLOTS#", String.valueOf(maxSlots));
+        if (source.contains("#SQUARES#")) source = source.replace("#SQUARES#", readResource("/shaders/engine/squares.glsl"));
         
         // Procedurally assemble the GLSL switch-case block to satisfy strict compilers like Mesa/ACO
         StringBuilder switchBuilder = new StringBuilder();

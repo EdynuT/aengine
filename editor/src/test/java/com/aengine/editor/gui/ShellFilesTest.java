@@ -1,6 +1,7 @@
 package com.aengine.editor.gui;
 
 import com.aengine.aegis.AegisLayoutFile;
+import com.aengine.editor.handles.Snapping;
 import com.aengine.graphics.GraphicsAPI;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -111,6 +112,30 @@ class ShellFilesTest {
     }
 
     @Test
+    void shortcutsAreReadWithNullForNone() throws Exception {
+        assertTrue(ShellFiles.readShortcuts().isEmpty(), "nothing was chosen yet");
+        write(user.resolve("editor.json"), "{ \"shortcuts\": { \"scene.save\": \"Ctrl+Alt+S\", \"edit.redo\": null } }");
+        var shortcuts = ShellFiles.readShortcuts();
+        assertEquals("Ctrl+Alt+S", shortcuts.get("scene.save"));
+        assertTrue(shortcuts.containsKey("edit.redo"));
+        assertNull(shortcuts.get("edit.redo"));
+        for (String text : new String[] { "{ \"shortcuts\": \"Ctrl+S\" }", "[]", "not json at all" }) {
+            write(user.resolve("editor.json"), text);
+            assertTrue(ShellFiles.readShortcuts().isEmpty(), text);
+        }
+    }
+
+    @Test
+    void aShortcutThatIsNotTextIsPassedOverAndIsLeftInTheFile() throws Exception {
+        write(user.resolve("editor.json"), "{ \"shortcuts\": { \"scene.save\": 3, \"edit.undo\": \"Ctrl+U\" } }");
+        assertEquals(java.util.Map.of("edit.undo", "Ctrl+U"), ShellFiles.readShortcuts());
+
+        ShellFiles.saveGraphicsApi(GraphicsAPI.VULKAN);
+        JsonObject top = JsonParser.parseString(Files.readString(user.resolve("editor.json"))).getAsJsonObject();
+        assertEquals(3, top.getAsJsonObject("shortcuts").get("scene.save").getAsInt());
+    }
+
+    @Test
     void anArrangementGoesToItsOwnFileAndComesFirstForItsLayout() throws Exception {
         write(install.resolve("gui/layouts/default.json"), LAYOUT.formatted("Default"));
         ShellFiles.Choice installed = ShellFiles.Choice.installed("default");
@@ -149,5 +174,44 @@ class ShellFilesTest {
         AegisLayoutFile[] inLine = ShellFiles.loadLayouts(ShellFiles.Choice.yours("missing"));
         assertEquals(1, inLine.length);
         assertEquals(FactoryLayout.SOURCE, inLine[0].source());
+    }
+
+    @Test
+    void theStepsAreReadAndTheButtonWritesOnlyWhetherTheyAreOn() throws Exception {
+        Snapping snapping = new Snapping();
+        ShellFiles.readSnapping(snapping);
+        assertEquals(Snapping.Steps.FACTORY, snapping.steps(), "there is no file yet");
+        write(user.resolve("editor.json"), "{ \"locale\": \"pt-BR\", \"snap\": { \"move\": 2, \"rotate\": 45 } }");
+        ShellFiles.saveSnapping(true);
+        ShellFiles.readSnapping(snapping);
+        assertTrue(snapping.isOn());
+        assertEquals(new Snapping.Steps(2, 45, 0.1f), snapping.steps());
+        JsonObject top = JsonParser.parseString(Files.readString(user.resolve("editor.json"))).getAsJsonObject();
+        assertEquals("pt-BR", top.get("locale").getAsString());
+        assertFalse(top.getAsJsonObject("snap").has("scale"));
+    }
+
+    @Test
+    void aStepOfZeroOrLessIsRefused() throws Exception {
+        for (String wrong : new String[] { "0", "-1", "\"much\"", "null", "1e99", "[]" }) {
+            write(user.resolve("editor.json"), "{ \"snap\": { \"on\": 1, \"move\": " + wrong + ", \"scale\": 0.25 } }");
+            Snapping snapping = new Snapping();
+            ShellFiles.readSnapping(snapping);
+            assertEquals(new Snapping.Steps(0.5f, 15, 0.25f), snapping.steps(), wrong);
+            assertFalse(snapping.isOn());
+        }
+    }
+
+    @Test
+    void theBeamsAreShownUnlessTheFileSaysNo() throws Exception {
+        assertTrue(ShellFiles.readBeams(), "there is no file yet");
+        write(user.resolve("editor.json"), "{ \"locale\": \"pt-BR\" }");
+        ShellFiles.saveBeams(false);
+        assertFalse(ShellFiles.readBeams());
+        assertTrue(Files.readString(user.resolve("editor.json")).contains("pt-BR"), "the rest is kept");
+        for (String wrong : new String[] { "{ \"beams\": 0 }", "[]", "{" }) {
+            write(user.resolve("editor.json"), wrong);
+            assertTrue(ShellFiles.readBeams(), wrong);
+        }
     }
 }

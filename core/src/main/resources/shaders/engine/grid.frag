@@ -6,24 +6,20 @@ layout (std140, binding = 1) uniform Draw { mat4 u_Transform; vec4 u_GridColor; 
 
 // Normalizes line thickness to prevent vanishing at diagonal angles
 float getGrid(vec2 coord, float stepSize, vec2 deriv) {
-    // Determine the distance to the nearest grid line
+    // Determine the distance to the nearest grid line, in pixels
     vec2 grid = abs(fract(coord / stepSize - 0.5) - 0.5);
-    
-    // Scale by the derivative to get pixel-space width, then clamp
-    // to ensure lines never drop below 1.0 pixel of thickness
-    vec2 line = grid / (deriv / stepSize);
-    float dist = min(line.x, line.y);
-    
-    // Use a wider smoothstep range (0.0 to 1.5) to keep lines visible at angles
-    return 1.0 - smoothstep(0.0, 1.5, dist);
+    vec2 spacing = deriv / stepSize;
+
+    // Use a wider smoothstep range (0.0 to 1.5) to keep lines visible at angles, and let those
+    // that are only a few pixels apart fade out: towards the horizon they would be a solid stain
+    vec2 line = (1.0 - smoothstep(0.0, 1.5, grid / spacing)) * (1.0 - smoothstep(0.1, 0.4, spacing));
+    return max(line.x, line.y);
 }
 
 void main() {
     vec2 coord = v_WorldPos.xz;
     vec2 deriv = fwidth(coord);
     float depth = 1.0 / gl_FragCoord.w;
-
-    vec4 finalColor = u_GridColor;
 
     // Calculate alpha for each grid level
     float alpha1  = getGrid(coord, 1.0, deriv)  * smoothstep(30.0, 10.0, depth);
@@ -34,13 +30,16 @@ void main() {
 
     // Accumulate the grid lines
     float totalAlpha = clamp(alpha1 + alpha4 + alpha8 + alpha16 + alpha32, 0.0, 1.0);
-    finalColor = mix(finalColor, vec4(0.0, 0.0, 0.0, 1.0), totalAlpha * 0.5);
+    float alpha = totalAlpha * 0.5;
 
     // World Axis Origin lines
     // We scale the origin line width by the derivative to keep them consistently visible
-    if (abs(coord.x) < deriv.x * 2.0 || abs(coord.y) < deriv.y * 2.0) {
-        finalColor = vec4(0.2, 0.2, 0.2, 1.0); 
-    }
+    if (abs(coord.x) < deriv.x * 2.0 || abs(coord.y) < deriv.y * 2.0) alpha = 1.0;
 
-    color = finalColor;
+    // Far away it ends little by little
+    alpha *= 1.0 - smoothstep(100.0, 400.0, depth);
+
+    // Between the lines there is nothing, not even depth
+    if (alpha <= 0.0) discard;
+    color = vec4(u_GridColor.rgb, u_GridColor.a * alpha);
 }

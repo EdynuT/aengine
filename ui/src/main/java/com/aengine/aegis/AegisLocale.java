@@ -72,6 +72,9 @@ public final class AegisLocale {
     /** The suffixes a key may end in after a widget's address, for its texts beside the main one. */
     static final String TOOLTIP = "tooltip", PLACEHOLDER = "placeholder", TITLE = "title";
 
+    /** What the key of an action's text starts with, before its name: {@code action.scene.save}. */
+    static final String ACTION = "action";
+
     /** A file nothing can be read from. */
     public static final class Unusable extends Exception {
         Unusable(String message, Throwable cause) { super(message, cause); }

@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.io.FileInputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import org.lwjgl.system.MemoryUtil;
@@ -77,6 +78,25 @@ public final class FileSystem {
         }
 
         return resolvedPath.toFile();
+    }
+
+    /**
+     * The same as {@link #resolve(String)}, for a path that somebody typed or that came in a
+     * file: a wrong one is logged instead of thrown, so that it does not end the program.
+     *
+     * @param virtualPath the path to resolve
+     * @return the file inside the project, which may not exist; or {@code null} if the path
+     *         points outside the project or is not one this system can have
+     */
+    public static File find(String virtualPath) {
+        try {
+            return resolve(virtualPath);
+        } catch (SecurityException outside) {
+            return null;   // resolve() has logged it
+        } catch (InvalidPathException notAPath) {
+            Logger.error(Logger.System.CORE, "Not a path: %s", notAPath.getMessage());
+            return null;
+        }
     }
 
     /**

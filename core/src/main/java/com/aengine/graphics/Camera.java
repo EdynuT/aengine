@@ -7,7 +7,8 @@ import org.joml.Vector3f;
  * A view and projection, combined into the {@link #getViewProjection() view-projection}
  * matrix shaders take.
  *
- * <p>Two kinds, fixed at creation:</p>
+ * <p>Two kinds, chosen as it is made and changed by {@link #setPerspective} and
+ * {@link #setOrthographic}:</p>
  * <ul>
  *   <li><b>Orthographic</b> (2D): looks straight down -Z. Only the X and Y of the position
  *       move the view; Z, yaw and pitch are ignored. Anything whose world Z falls
@@ -29,7 +30,7 @@ public class Camera {
         PERSPECTIVE
     }
 
-    private final Type     type;
+    private Type           type;
     private final Matrix4f projection     = new Matrix4f();
     private final Matrix4f view           = new Matrix4f();
     private final Matrix4f viewProjection = new Matrix4f();
@@ -77,6 +78,58 @@ public class Camera {
         cam.projection.setPerspective((float) Math.toRadians(fovDegrees), aspectRatio, near, far);
         cam.recalculate();
         return cam;
+    }
+
+    /**
+     * Makes this a perspective camera, or changes the one it is; it stays where it is.
+     *
+     * @param fovDegrees  vertical field of view in degrees
+     * @param aspectRatio the image's width over its height
+     * @param near        distance to the near clipping plane; must be greater than 0
+     * @param far         distance to the far clipping plane; must be greater than {@code near}
+     */
+    public void setPerspective(float fovDegrees, float aspectRatio, float near, float far) {
+        type = Type.PERSPECTIVE;
+        projection.setPerspective((float) Math.toRadians(fovDegrees), aspectRatio, near, far);
+        projection.mul(view, viewProjection);
+    }
+
+    /**
+     * Makes this an orthographic camera, or changes the one it is; it stays where it is.
+     *
+     * @param height      how many units of the world there are from bottom to top
+     * @param aspectRatio the image's width over its height
+     * @param near        distance ahead at which it begins to see; below 0, it sees behind it too
+     * @param far         distance ahead at which it stops; must be greater than {@code near}
+     */
+    public void setOrthographic(float height, float aspectRatio, float near, float far) {
+        type = Type.ORTHOGRAPHIC;
+        float up = height * 0.5f, side = up * aspectRatio;
+        projection.setOrtho(-side, side, -up, up, near, far);
+        projection.mul(view, viewProjection);
+    }
+
+    /** @return whether it is orthographic, not in perspective */
+    public boolean isOrthographic() { return type == Type.ORTHOGRAPHIC; }
+
+    /**
+     * Places the camera as an entity is: it looks along the entity's -Z with its Y up, tilted when
+     * the entity is. The scale is left out. Yaw and pitch are not touched and say nothing of a
+     * camera placed this way; setting one of them, or the position, goes back to looking by them.
+     *
+     * @param world from the entity's space to the world's
+     */
+    public void setWorld(Matrix4f world) {
+        world.getTranslation(position);
+        // Its Z and Y in the world; one flattened to nothing counts as not turned.
+        world.getColumn(2, frontDirection);
+        if (frontDirection.lengthSquared() < 1e-12f) frontDirection.set(0, 0, 1);
+        world.getColumn(1, targetLookBuffer);
+        if (targetLookBuffer.lengthSquared() < 1e-12f) targetLookBuffer.set(0, 1, 0);
+        frontDirection.normalize();
+        position.sub(frontDirection, frontDirection);   // a point ahead of it
+        view.setLookAt(position, frontDirection, targetLookBuffer);
+        projection.mul(view, viewProjection);
     }
 
     /**

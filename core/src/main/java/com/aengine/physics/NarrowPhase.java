@@ -354,13 +354,13 @@ public final class NarrowPhase {
     /**
      * Populate {@code axes[3]} with the world-space local axes of an OBB by applying
      * its Transform Euler rotation to the standard basis vectors. The rotation is in degrees,
-     * applied in XYZ order, as the renderers draw it.
+     * applied as {@link TransformComponent#modelMatrix} does, so a box collides where it is drawn.
      * Uses a pre-allocated {@code Matrix3f} to avoid heap allocation.
      */
     private static void buildOBBAxes(TransformComponent t, Vector3f[] axes, Matrix3f mat) {
-        mat.rotationXYZ(
-            (float) Math.toRadians(t.rotation.x),
+        mat.rotationYXZ(
             (float) Math.toRadians(t.rotation.y),
+            (float) Math.toRadians(t.rotation.x),
             (float) Math.toRadians(t.rotation.z));
         // Transform each basis vector in-place: axis[i] = mat * basisVector[i]
         axes[0].set(1, 0, 0);  mat.transform(axes[0]); // Right

@@ -133,6 +133,9 @@ public final class AegisLayoutFile {
         /** @return a tabs node's panels, in tab order; empty for the others */
         public List<String> tabs() { return Collections.unmodifiableList(tabs); }
 
+        /** Adds a panel to a tabs node, right after another of its panels. */
+        void addTabAfter(String panel, String other) { tabs.add(tabs.indexOf(other) + 1, panel); }
+
         /** @return a tabs node's panels the user closed, each one of {@link #tabs}; empty for the others */
         public List<String> closed() { return Collections.unmodifiableList(closed); }
 
@@ -661,6 +664,9 @@ public final class AegisLayoutFile {
      * speaks.
      */
     public void report() { findings.log(); }
+
+    /** @return how many things its report holds */
+    int problems() { return findings.count(); }
 
     // -----------------------------------------------------------------------------------
     // Internals

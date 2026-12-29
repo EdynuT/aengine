@@ -1,0 +1,25 @@
+{
+  "name": "AEngine default",
+  "description": "Menu bar and toolbar on top, status bar below; the hierarchy beside the scene and the game, assets and console under both, the inspector the whole height on the right.",
+  "format": 1,
+
+  "screens": {
+    "editor": {
+      "root": { "type": "column", "alignX": "stretch", "children": [
+        { "type": "panel", "panel": "menu",    "height": 32 },
+        { "type": "panel", "panel": "toolbar", "height": 40 },
+        { "type": "row", "grow": 1, "padding": 4, "gap": 4, "alignY": "stretch", "children": [
+          { "type": "column", "grow": 1, "gap": 4, "alignX": "stretch", "children": [
+            { "type": "row", "grow": 1, "gap": 4, "alignY": "stretch", "children": [
+              { "type": "tabs", "width": 262, "resizable": true, "panels": ["hierarchy"] },
+              { "type": "tabs", "grow": 1, "panels": ["viewport", "game"] }
+            ]},
+            { "type": "tabs", "height": 236, "resizable": true, "panels": ["assets", "console"] }
+          ]},
+          { "type": "tabs", "width": 336, "resizable": true, "panels": ["inspector"] }
+        ]},
+        { "type": "panel", "panel": "status", "height": 24 }
+      ]}
+    }
+  }
+}

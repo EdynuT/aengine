@@ -91,14 +91,16 @@ public final class AegisWidgets {
     private static final byte DIALOG_TITLE = 21;  //             its title bar, dragged to move it
 
     private static final byte SCREEN       = 22;  // step 4a: a screen's root, drawn as the window's background
+    private static final byte BAR          = 26;  // a registered panel that is a bar: the menu's, the tools'
     private static final byte PANEL        = 23;  //          a registered panel, drawn as its background
     private static final byte SURFACE      = 24;  //          an area code draws into: a texture, focused to take keys
+    private static final byte FOLDOUT      = 27;  // a title that shows and hides the column under it
     private static final byte TOGGLE       = 25;  // step 4b: a button that stays pressed, alone or one of a group
 
     /** "No item" — the parent of a tree's top level, and what is selected in a tree with none. */
     public static final int NO_ITEM = -1;
 
-    /** Two presses on the same tree item within this long are a double click. */
+    /** Two presses on the same tree item, or on the same number, within this long are a double click. */
     private static final long DOUBLE_CLICK_NANOS = 500_000_000L;
 
     /** How long the pointer rests on a node before its tooltip shows, as Swing's initial delay. */
@@ -207,6 +209,7 @@ public final class AegisWidgets {
         int[]     lastChild   = new int[16];
         int[]     nextSibling = new int[16];
         boolean[] expanded    = new boolean[16];
+        int[]     icon        = new int[16];
         int firstTop = NO_ITEM, lastTop = NO_ITEM;
         int count;
         int selected = NO_ITEM;
@@ -251,6 +254,9 @@ public final class AegisWidgets {
     // Shift+F10 or the Menu key; and what the last menu was opened for.
     private static final float CONTEXT_SLOP = 4.0f;
     private final int[] contextMenuOf;
+    /** The menu a button opens instead of being activated, or NONE. */
+    private final int[] buttonMenu;
+    private int menuButtonClosed = AegisLayout.NONE;
     private boolean secondaryDown, secondaryWasDown, secondaryMoved;
     private float   secondaryX, secondaryY;
     private boolean pendingContextKey;
@@ -259,6 +265,18 @@ public final class AegisWidgets {
 
     /** The icon each button, toggle or label shows before its text — an index of the icon set — or AegisIcons.NONE. */
     private final int[] icon;
+
+    /** The action a widget belongs to, and takes its text, its state and what it does from; {@code null} for its own. */
+    private final AegisActions.Action[] actionOf;
+
+    /** What a widget's text is, for its font; null for the normal one. */
+    private final AegisText[] textUse;
+
+    /** How much a button stands out; null for as its kind is drawn. */
+    private final AegisLook[] look;
+
+    /** Whether a label is written in the secondary colour. */
+    private final boolean[] dim;
 
     /** The group a toggle belongs to, of which one at most is pressed; 0 for none. */
     private final int[] toggleGroup;
@@ -290,6 +308,8 @@ public final class AegisWidgets {
     private final int[]     surfaceTexture;
     /** Whether a surface's texture is stored bottom row first, as a framebuffer's is. */
     private final boolean[] surfaceUpsideDown;
+    /** What is drawn over each surface, or null. */
+    private final SurfaceOverlay[] surfaceOverlay;
 
     /** Each dialog's default button — what Enter activates from a field in it — or NONE. */
     private final int[] defaultButton;
@@ -305,6 +325,10 @@ public final class AegisWidgets {
     private int  treePressItem = NO_ITEM;
     private int  treePressTree = AegisLayout.NONE;
     private long treePressAt;
+    // The same on a spinner's number, and whether the press going on is the second of two.
+    private int  numberPressed = AegisLayout.NONE;
+    private long numberPressedAt;
+    private boolean numberPressedTwice;
 
     /** Whether the last name of a widget's {@link #themePath} is its own, or its nearest named container's. */
     private final boolean[] themeNamed;
@@ -377,19 +401,13 @@ public final class AegisWidgets {
     private float spinDragStartValue;
     private boolean spinDragging;
     /**
-     * A drag counts the pointer's movement frame by frame — {@link #spinDragMoved} — rather
-     * than its distance from where it began, so the pointer can be wrapped around the window
-     * without the value jumping. Where it was last frame; and a wrap asked for, still to be
-     * seen: where the pointer was before it and where it was sent.
+     * Where the press began, X. The host holds the pointer while it drags, so it counts on past
+     * the window's edges: {@link #isPointerHeld}.
      */
-    private float spinDragMoved, spinDragLastX;
-    private boolean warpAsked, warpPending;
-    private float warpX, warpY, warpFromX;
+    private float spinDragStartX;
     /** Spinners whose value goes round, as an angle does: {@link #setSpinnerWraps}. */
     private final boolean[] spinnerWraps;
-
-    /** How near the window's edge the pointer is wrapped to the other side, during a drag. */
-    private static final float WARP_EDGE = 2.0f;
+    private final boolean[] invalid;       // a text field whose text is no good
 
     /** How far the pointer must move before a press on a draggable spinner is a drag, in pixels. */
     private static final float SPIN_DRAG_THRESHOLD = 3.0f;
@@ -530,9 +548,11 @@ public final class AegisWidgets {
         this.spinnerDecimals = new int[capacity];
         this.spinnerDraggable = new boolean[capacity];
         this.spinnerWraps = new boolean[capacity];
+        this.invalid = new boolean[capacity];
         this.sliderHidesValue = new boolean[capacity];
         this.tabsOf          = new TabSet[capacity];
         this.itemsOf         = new TreeItems[capacity];
+        this.treeDraggable   = new boolean[capacity];
         this.tooltip         = new String[capacity];
         this.tooltipEnglish  = new String[capacity];
         this.comboItems      = new String[capacity][];
@@ -541,10 +561,15 @@ public final class AegisWidgets {
         this.defaultButton   = new int[capacity];
         this.surfaceTexture    = new int[capacity];
         this.icon              = new int[capacity];
+        this.actionOf          = new AegisActions.Action[capacity];
+        this.textUse           = new AegisText[capacity];
+        this.look              = new AegisLook[capacity];
+        this.dim               = new boolean[capacity];
         Arrays.fill(this.icon, AegisIcons.NONE);
         this.toggleGroup       = new int[capacity];
         this.disabled          = new boolean[capacity];
         this.surfaceUpsideDown = new boolean[capacity];
+        this.surfaceOverlay = new SurfaceOverlay[capacity];
         this.titleMenu       = new int[capacity];
         this.menuOwner       = new int[capacity];
         this.itemSubMenu     = new int[capacity];
@@ -553,6 +578,8 @@ public final class AegisWidgets {
         this.menuPointed     = new int[capacity];
         this.contextMenuOf   = new int[capacity];
         Arrays.fill(this.contextMenuOf, AegisLayout.NONE);
+        this.buttonMenu      = new int[capacity];
+        Arrays.fill(this.buttonMenu, AegisLayout.NONE);
         this.comboChosen     = new int[capacity];
         this.comboList       = new int[capacity];
         this.listOwner       = new int[capacity];
@@ -628,7 +655,7 @@ public final class AegisWidgets {
 
     /** Walks a subtree, giving each widget the style its path calls for, and sizing it again. */
     private void dressSubtree(AegisTheme theme, int node) {
-        if (kind[node] != NOT_A_WIDGET && kind[node] != SCREEN && kind[node] != PANEL) {
+        if (kind[node] != NOT_A_WIDGET && kind[node] != SCREEN && !isPanel(node)) {
             styleOf[node] = theme.styleFor(themePath[node], themeNamed[node], themeKind(node));
             fitToContent(node);
         }
@@ -680,6 +707,10 @@ public final class AegisWidgets {
      */
     public void applyLocale(AegisLocale locale) {
         locale.beginApplying();
+        for (AegisActions.Action action : aegis.actions().all()) {
+            action.show(locale.text(AegisLocale.ACTION + "." + action.name(), action.english()));
+        }
+        refreshActions();
         int nodes = layout.nodeCount();
         for (int node = 0; node < nodes; node++) {
             if (kind[node] == TABBED_PANE) {   // its tabs carry their own keys: a layout's pane has no address
@@ -744,6 +775,7 @@ public final class AegisWidgets {
         return switch (kind[node]) {
             case BUTTON               -> "button";
             case TOGGLE               -> "toggle";
+            case FOLDOUT              -> "foldout";
             case CHECKBOX             -> "checkbox";
             case SLIDER               -> "slider";
             case TEXT_FIELD, TEXT_BOX -> "field";
@@ -776,6 +808,8 @@ public final class AegisWidgets {
             case TOGGLE -> fit(node,
                 contentWidth(node, style.togglePaddingX, style.togglePaddingY),
                 line + style.togglePaddingY * 2.0f);
+            case FOLDOUT -> fit(node, contentWidth(node, 0.0f, 0.0f) + style.treeIndent + style.treePaddingX * 2.0f,
+                line + style.foldoutPaddingY * 2.0f);
             case CHECKBOX -> fit(node,
                 style.checkboxSize + style.checkboxGap + (float) Math.ceil(aegis.measure(label[node])),
                 Math.max(style.checkboxSize, line) + style.checkboxPaddingY * 2.0f);
@@ -787,7 +821,7 @@ public final class AegisWidgets {
             case SPINNER -> fit(node, style.spinnerWidth, line + style.textFieldPaddingY * 2.0f);
             case TAB_BAR -> fit(node, 0.0f, line + style.tabsPaddingY * 2.0f + style.tabsAccentHeight);
             case TREE_VIEW -> fitTree(node, style);
-            case DIALOG_TITLE -> fit(node, (float) Math.ceil(aegis.measure(label[node])) + line * 3.0f,
+            case DIALOG_TITLE -> fit(node, (float) Math.ceil(aegis.font(AegisText.TITLE).measure(label[node])) + line * 3.0f,
                 line + style.dialogTitlePaddingY * 2.0f);
             case MENU_TITLE -> fit(node, (float) Math.ceil(aegis.measure(label[node])) + style.menuPaddingX * 2.0f,
                 line + style.menuPaddingY * 2.0f);
@@ -878,6 +912,52 @@ public final class AegisWidgets {
         styleOf[node] = null;
         fitToContent(node);
         return node;
+    }
+
+    /**
+     * Makes a foldout: a title, and a column under it that a click on the title, or Space or
+     * Enter with it focused, hides and shows. It starts open. {@link #wasChanged} reports it.
+     *
+     * @param name its name, which a theme or a layout file writes — {@code "sectionTransform"}
+     * @param text the title
+     * @return the title's handle; {@link #foldoutContent} is where to build
+     */
+    public int foldout(int parent, String name, String text) {
+        checkWidgetName(name, "section", "a foldout");
+        int column = layout.column(parent);
+        int header = layout.row(column);
+        int node = namedBox(header, name);
+        layout.setGrow(node, 1.0f);
+        layout.column(column);   // the content
+        tree.setInteractive(node, true);
+        tree.setFocusable(node, true);
+
+        kind[node]    = FOLDOUT;
+        label[node]   = text;
+        labelEnglish[node] = text;
+        textUse[node] = AegisText.TITLE;
+        styleOf[node] = null;
+        fitToContent(node);
+        return node;
+    }
+
+    /** @return the column under a foldout's title, to build in */
+    public int foldoutContent(int foldout) { return layout.nextSibling(foldoutHeader(foldout)); }
+
+    /** @return the row a foldout's title is in, which takes buttons at its right */
+    public int foldoutHeader(int foldout) { return layout.parent(foldout); }
+
+    /** @return the column holding a foldout's title and content, to hide or show it whole */
+    public int foldoutColumn(int foldout) { return layout.parent(foldoutHeader(foldout)); }
+
+    /** @return whether a foldout shows its content */
+    public boolean isFoldoutOpen(int foldout) { return !layout.isHidden(foldoutContent(foldout)); }
+
+    /** Shows or hides a foldout's content; hidden with the focus in it, the title takes the focus. */
+    public void setFoldoutOpen(int foldout, boolean open) {
+        int content = foldoutContent(foldout);
+        if (!open && isUnder(tree.focused(), content)) tree.focus(foldout);
+        layout.setHidden(content, !open);
     }
 
     /**
@@ -1083,6 +1163,36 @@ public final class AegisWidgets {
     public void setSliderStep(int node, float step) { sliderStep[node] = step; }
 
     /**
+     * Writes a label in the secondary colour, for one that only accompanies something else.
+     *
+     * @param label the label
+     * @param dim   whether it is dimmed
+     */
+    public void setDim(int label, boolean dim) { this.dim[label] = dim; }
+
+    /**
+     * Says how much a button or a toggle button stands out where it is.
+     *
+     * @param node the button
+     * @param look how it is drawn
+     */
+    public void setLook(int node, AegisLook look) { this.look[node] = look == AegisLook.NORMAL ? null : look; }
+
+    /**
+     * Says what a widget's text is, which decides its font. Tabs, dialogs, spinners and sliders
+     * know already.
+     *
+     * @param node a label, a text field, a button or a toggle button
+     * @param use  what its text is
+     */
+    public void setTextUse(int node, AegisText use) {
+        textUse[node] = use;
+        fitToContent(node);
+    }
+
+    private AegisFont fontOf(int node) { return aegis.font(textUse[node] == null ? AegisText.NORMAL : textUse[node]); }
+
+    /**
      * A spinner: a number in a field, with two small arrows that step it, added to
      * {@code parent} — step 3g-3. What an inspector uses for a position, a count, a size.
      *
@@ -1110,6 +1220,7 @@ public final class AegisWidgets {
      */
     public int spinner(int parent, String name, float min, float max, float value, float step) {
         int node = textWidget(parent, name, SPINNER, 1, 24, 24);
+        textUse[node]    = AegisText.NUMBER;
         sliderMin[node]  = min;
         sliderMax[node]  = max;
         sliderStep[node] = step;
@@ -1180,10 +1291,8 @@ public final class AegisWidgets {
      * as before; the arrows step as before. A drag ends without focus, so the next key is not
      * typed into the number.
      *
-     * <p>The pointer never runs out of room: when it reaches an edge of the window during a
-     * drag, it is sent to the opposite edge — the left to the right at the same height, the
-     * top to the bottom at the same x — and the drag carries on. The host moves the pointer:
-     * see {@link #pointerWarpAsked()}.</p>
+     * <p>The pointer never runs out of room, if the host holds it: see
+     * {@link #isPointerHeld()}.</p>
      *
      * @param node      the spinner
      * @param draggable whether its number is dragged
@@ -1222,19 +1331,14 @@ public final class AegisWidgets {
     }
 
     /**
-     * Whether a drag asked, this frame, for the pointer to be moved — to wrap it around the
-     * window, see {@link #setSpinnerDraggable}. The host moves it there, in its own units,
-     * after {@link #update}; a host that cannot simply leaves it, and the drag goes on.
+     * Whether a number is being dragged, see {@link #setSpinnerDraggable}. Meanwhile the host
+     * hides the pointer and lets it count on without the window's edges stopping it; afterwards
+     * it puts it back where it was. A host that does not leaves the drag to end at the screen's
+     * edge.
      *
-     * @return {@code true} in the frame the move is asked for
+     * @return {@code true} from when a press on a number becomes a drag until it is let go
      */
-    public boolean pointerWarpAsked() { return warpAsked; }
-
-    /** @return where the pointer is to be moved, X in interface units, when {@link #pointerWarpAsked()} */
-    public float pointerWarpX() { return warpX; }
-
-    /** @return where the pointer is to be moved, Y in interface units, when {@link #pointerWarpAsked()} */
-    public float pointerWarpY() { return warpY; }
+    public boolean isPointerHeld() { return spinDragging; }
 
     /** A value brought to the decimals a spinner keeps, so stepping by 0.1 ten times is exactly 1. */
     private float rounded(int node, float value) {
@@ -1269,48 +1373,23 @@ public final class AegisWidgets {
      * once the pointer has moved past the threshold, the value follows it.
      */
     private void dragSpinner(int node, boolean freshPress) {
-        float x = tree.pointerX(), y = tree.pointerY();
+        float x = tree.pointerX();
         if (freshPress) {
             spinDragStartValue = sliderValue[node];
-            spinDragMoved = 0.0f;
-            spinDragLastX = x;
+            spinDragStartX = x;
             spinDragging = false;
-            warpPending = false;
             return;
         }
-        // A wrap asked for last frame: if the pointer went, it starts again from where it was
-        // sent; if the host could not move it, from where it was.
-        if (warpPending) {
-            warpPending = false;
-            spinDragLastX = Math.abs(x - warpX) < Math.abs(x - warpFromX) ? warpX : warpFromX;
-        }
-        spinDragMoved += x - spinDragLastX;
-        spinDragLastX = x;
-        if (!spinDragging && Math.abs(spinDragMoved) < SPIN_DRAG_THRESHOLD) return;
+        float moved = x - spinDragStartX;
+        if (!spinDragging && Math.abs(moved) < SPIN_DRAG_THRESHOLD) return;
         spinDragging = true;
 
-        float steps = (int) (spinDragMoved / SPIN_DRAG_PIXELS_PER_STEP);   // towards zero: the same both ways
+        float steps = (int) (moved / SPIN_DRAG_PIXELS_PER_STEP);   // towards zero: the same both ways
         float value = rounded(node, inRange(node, spinDragStartValue + steps * sliderStep[node]));
         if (value != sliderValue[node]) {
             sliderValue[node] = value;
             writeSpinnerText(node);
             changed = node;
-        }
-
-        // At an edge of the window, the pointer goes round to the opposite one.
-        float left = layout.x(lastRoot), top = layout.y(lastRoot);
-        float right = left + layout.width(lastRoot), bottom = top + layout.height(lastRoot);
-        float toX = x, toY = y;
-        if (x <= left + WARP_EDGE)   toX = right - WARP_EDGE - 1.0f;
-        if (x >= right - WARP_EDGE)  toX = left + WARP_EDGE + 1.0f;
-        if (y <= top + WARP_EDGE)    toY = bottom - WARP_EDGE - 1.0f;
-        if (y >= bottom - WARP_EDGE) toY = top + WARP_EDGE + 1.0f;
-        if (toX != x || toY != y) {
-            warpAsked = true;
-            warpPending = true;
-            warpX = toX;
-            warpY = toY;
-            warpFromX = x;
         }
     }
 
@@ -1773,7 +1852,7 @@ public final class AegisWidgets {
     }
 
     private float tabWidth(AegisStyle style, String title) {
-        return (float) Math.ceil(aegis.measure(title)) + style.tabsPaddingX * 2.0f;
+        return (float) Math.ceil(aegis.font(AegisText.TITLE).measure(title)) + style.tabsPaddingX * 2.0f;
     }
 
     // -----------------------------------------------------------------------------------
@@ -1946,6 +2025,7 @@ public final class AegisWidgets {
             t.lastChild   = Arrays.copyOf(t.lastChild, n);
             t.nextSibling = Arrays.copyOf(t.nextSibling, n);
             t.expanded    = Arrays.copyOf(t.expanded, n);
+            t.icon        = Arrays.copyOf(t.icon, n);
         }
         int item = t.count++;
         t.text[item]        = text;
@@ -1954,6 +2034,7 @@ public final class AegisWidgets {
         t.lastChild[item]   = NO_ITEM;
         t.nextSibling[item] = NO_ITEM;
         t.expanded[item]    = false;
+        t.icon[item]        = AegisIcons.NONE;
         if (parentItem == NO_ITEM) {
             if (t.firstTop == NO_ITEM) t.firstTop = item; else t.nextSibling[t.lastTop] = item;
             t.lastTop = item;
@@ -2043,6 +2124,217 @@ public final class AegisWidgets {
         if (isShown(t, item)) fitToContent(treeView);   // a longer name may need a wider tree
     }
 
+    /** Puts an icon of the icon set before an item's text, or none for null. */
+    public void setTreeItemIcon(int treeView, int item, String name) {
+        AegisIcons set = aegis.icons();
+        int wanted = name == null || set == null ? AegisIcons.NONE : set.find(name);
+        if (itemsOf[treeView].icon[item] == wanted) return;
+        itemsOf[treeView].icon[item] = wanted;
+        if (isShown(itemsOf[treeView], item)) fitToContent(treeView);
+    }
+
+    /** The room an item's icon takes before its text. */
+    private float itemIconWidth(TreeItems t, int item, AegisStyle style) {
+        AegisIcons set = aegis.icons();
+        return t.icon[item] == AegisIcons.NONE || set == null ? 0.0f : set.size() + style.buttonIconGap;
+    }
+
+    /** @return how many items a tree has, shown or not; they are numbered from 0 */
+    public int treeItemCount(int treeView) { return itemsOf[treeView].count; }
+
+    /** Scrolls so that an item can be seen, if it is shown: every item above it is open. */
+    public void scrollToTreeItem(int treeView, int item) { scrollItemIntoView(treeView, item); }
+
+    // --- an item's text edited where it is ---
+
+    /** The popup a tree's items are renamed in, and the field in it; one for all trees, made with the first. */
+    private int renamePopup = AegisLayout.NONE, renameField = AegisLayout.NONE;
+    private int renameTree = AegisLayout.NONE, renameItem = NO_ITEM;
+    private boolean renameGivenUp;
+    private int renamed = AegisLayout.NONE;
+    private String renamedTo;
+
+    /**
+     * Lets a tree's items be renamed with {@link #editTreeItem}: makes the field for it, once,
+     * while the interface is built, so a theme dresses it.
+     */
+    public void setTreeRenamable(int treeView) {
+        requireTree(treeView);
+        if (renamePopup != AegisLayout.NONE) return;
+        renamePopup = layout.column(AegisLayout.NONE);
+        renameField = textField(renamePopup, "fieldRename", 256);
+    }
+
+    /**
+     * Puts a text field over an item with its text selected. Enter, or leaving the field, takes
+     * what was typed, which {@link #wasTreeItemRenamed} reports; Esc gives up. The tree's own
+     * text is not changed: whoever asked says what the item is called.
+     */
+    public void editTreeItem(int treeView, int item) {
+        requireTree(treeView);
+        if (renamePopup == AegisLayout.NONE) throw new IllegalStateException("setTreeRenamable() was not called for this tree.");
+        TreeItems t = itemsOf[treeView];
+        if (item < 0 || item >= t.count) return;
+        selectTreeItem(treeView, item);
+        scrollItemIntoView(treeView, item);
+        tree.focus(treeView);   // which gets it back
+        renameTree = treeView;
+        renameItem = item;
+        renameGivenUp = false;
+        setText(renameField, t.text[item]);
+        anchor[renameField] = 0;
+        caret[renameField]  = fieldText[renameField].length();
+        openOverlay(renamePopup, layout.x(treeView), layout.y(treeView), false, AegisLayout.NONE);
+        placeRename();
+        tree.focus(renameField);
+    }
+
+    /** @return whether an item of the tree was given a new text this frame */
+    public boolean wasTreeItemRenamed(int treeView) { return renamed == treeView; }
+
+    /** @return the text it was given; the item is the selected one */
+    public String treeItemNewText(int treeView) { return renamed == treeView ? renamedTo : null; }
+
+    /** @return whether an item of the tree is being renamed now */
+    public boolean isEditingTreeItem(int treeView) { return renameTree == treeView; }
+
+    /** Keeps the field over its item, wherever the tree scrolled to; false once the item is out of sight. */
+    private boolean placeRename() {
+        AegisStyle style = styleOf(renameTree);
+        TreeItems t = itemsOf[renameTree];
+        int row = rowOf(t, renameItem);
+        if (row < 0) return false;
+        float rowH = treeRowHeight(style), y = layout.y(renameTree) + row * rowH;
+        float left = layout.x(renameTree) + style.treePaddingX + (depthOf(t, renameItem) + 1) * style.treeIndent
+            + itemIconWidth(t, renameItem, style) - styleOf(renameField).textFieldPaddingX;
+        float right = layout.x(renameTree) + layout.width(renameTree);
+        int pane = paneOf(renameTree);
+        if (pane != AegisLayout.NONE) {
+            right = Math.min(right, layout.x(pane) + layout.width(pane));
+            if (y + rowH < layout.y(pane) || y > layout.y(pane) + layout.height(pane)) return false;
+        }
+        layout.setWidth(renameField, Math.max(right - left, aegis.lineHeight() * 5.0f));
+        int at = overlayIndex(renamePopup);
+        overlayX[at] = left;
+        overlayY[at] = Math.round(y + (rowH - layout.naturalHeight(renamePopup)) * 0.5f);
+        return true;
+    }
+
+    private void updateRename() {
+        renamed = AegisLayout.NONE;
+        renamedTo = null;
+        if (renameTree == AegisLayout.NONE) return;
+        boolean open = isOverlayOpen(renamePopup);
+        if (open && !renameGivenUp && !pendingEnter && tree.focused() == renameField && placeRename()) return;
+        int treeView = renameTree;
+        String text = fieldText[renameField].toString();
+        boolean accepted = !renameGivenUp && !text.equals(itemsOf[treeView].text[renameItem]);
+        renameTree = AegisLayout.NONE;
+        if (tree.focused() == renameField) tree.focus(treeView);
+        closeOverlay(renamePopup);
+        pendingEnter = false;   // it was the field's
+        if (accepted) {
+            renamed = treeView;
+            renamedTo = text;
+        }
+    }
+
+    // --- items dragged ---
+
+    private final boolean[] treeDraggable;
+    private int dragTree = AegisLayout.NONE, dragItem = NO_ITEM, dragOver = NO_ITEM;
+    /** Past the slop: it is a drag. Over the tree, or the empty room of its pane: it can be let go there. */
+    private boolean dragging, dragInside;
+    private float dragFromX, dragFromY;
+    private long dragOverSince;
+    private int droppedTree = AegisLayout.NONE, droppedItem = NO_ITEM, droppedOn = NO_ITEM;
+
+    /** A closed item the pointer rests on while dragging opens after this long. */
+    private static final long DRAG_OPEN_NANOS = 700_000_000L;
+
+    /**
+     * Whether a tree's items can be dragged onto one another. The tree moves nothing: it reports
+     * what was dropped where with {@link #wasTreeItemDropped}.
+     */
+    public void setTreeDraggable(int treeView, boolean on) {
+        requireTree(treeView);
+        treeDraggable[treeView] = on;
+    }
+
+    /** @return whether an item was dropped this frame, on another or on the empty room below them */
+    public boolean wasTreeItemDropped(int treeView) { return droppedTree == treeView; }
+
+    /** @return the item that was dropped */
+    public int droppedTreeItem(int treeView) { return droppedTree == treeView ? droppedItem : NO_ITEM; }
+
+    /** @return the item it was dropped on, or {@link #NO_ITEM} for the empty room */
+    public int treeDropTarget(int treeView) { return droppedTree == treeView ? droppedOn : NO_ITEM; }
+
+    private void requireTree(int node) {
+        if (kind[node] != TREE_VIEW) throw new IllegalArgumentException("Node " + node + " is not a tree.");
+    }
+
+    /** The nearest scrolling pane a node is in, or NONE. */
+    private int paneOf(int node) {
+        for (int up = layout.parent(node); up != AegisLayout.NONE; up = layout.parent(up)) if (layout.isScrollable(up)) return up;
+        return AegisLayout.NONE;
+    }
+
+    private void updateTreeDrag(int pressed) {
+        droppedTree = AegisLayout.NONE;
+        if (pressed != AegisLayout.NONE && pressed != lastPressed && kind[pressed] == TREE_VIEW && treeDraggable[pressed]) {
+            dragTree  = pressed;
+            dragItem  = itemUnder(pressed, tree.pointerY());
+            dragging  = false;
+            dragFromX = tree.pointerX();
+            dragFromY = tree.pointerY();
+        }
+        if (dragTree == AegisLayout.NONE || dragItem == NO_ITEM) {
+            dragTree = AegisLayout.NONE;
+            return;
+        }
+        if (pressed != dragTree) {   // let go
+            if (dragging && dragInside && dragOver != dragItem) {
+                droppedTree = dragTree;
+                droppedItem = dragItem;
+                droppedOn   = dragOver;
+            }
+            dragTree = AegisLayout.NONE;
+            dragging = false;
+            return;
+        }
+        float px = tree.pointerX(), py = tree.pointerY();
+        if (!dragging) {
+            if (Math.abs(px - dragFromX) < CONTEXT_SLOP && Math.abs(py - dragFromY) < CONTEXT_SLOP) return;
+            dragging = true;
+            dragOver = NO_ITEM;
+            treePressItem = NO_ITEM;   // no half of a double click
+        }
+        int pane = paneOf(dragTree), room = pane == AegisLayout.NONE ? dragTree : pane;
+        dragInside = px >= layout.x(room) && px < layout.x(room) + layout.width(room)
+                  && py >= layout.y(room) && py < layout.y(room) + layout.height(room);
+        int over = dragInside ? itemUnder(dragTree, py) : NO_ITEM;
+        if (over != dragOver) {
+            dragOver = over;
+            dragOverSince = now();
+        } else if (over != NO_ITEM && over != dragItem && !itemsOf[dragTree].expanded[over]
+                && itemsOf[dragTree].firstChild[over] != NO_ITEM && now() - dragOverSince > DRAG_OPEN_NANOS) {
+            setTreeItemExpanded(dragTree, over, true);
+        }
+        // Held near an edge of the pane, it scrolls that way.
+        if (pane != AegisLayout.NONE && layout.scrollRange(pane) > 0.0f && !layout.isRow(pane)) {
+            float edge = treeRowHeight(styleOf(dragTree)), by = 0.0f;
+            if (py < layout.y(pane) + edge) by = -edge * 0.25f;
+            if (py > layout.y(pane) + layout.height(pane) - edge) by = edge * 0.25f;
+            if (by != 0.0f) layout.setScrollOffset(pane, Math.clamp(layout.scrollOffset(pane) + by, 0.0f, layout.scrollRange(pane)));
+        }
+    }
+
+    /** The item on the row at a height, or NO_ITEM. */
+    private int itemUnder(int treeView, float py) {
+        return itemOnRow(itemsOf[treeView], (int) Math.floor((py - layout.y(treeView)) / treeRowHeight(styleOf(treeView))));
+    }
+
     /**
      * Removes every item, so the tree can be filled again — as a scene's hierarchy is when
      * the scene changes. Nothing is selected afterwards, and the handles of the items removed
@@ -2052,6 +2344,11 @@ public final class AegisWidgets {
      */
     public void clearTreeItems(int treeView) {
         TreeItems t = itemsOf[treeView];
+        if (renameTree == treeView) {   // the item being renamed goes
+            renameGivenUp = true;
+            updateRename();
+        }
+        if (dragTree == treeView) dragTree = AegisLayout.NONE;
         Arrays.fill(t.text, 0, t.count, null);   // let the strings go
         t.count = 0;
         t.firstTop = NO_ITEM;
@@ -2124,7 +2421,7 @@ public final class AegisWidgets {
         float widest = 0.0f;
         int rows = 0;
         for (int i = t.firstTop; i != NO_ITEM; i = nextShown(t, i), rows++) {
-            float w = (depthOf(t, i) + 1) * style.treeIndent + (float) Math.ceil(aegis.measure(t.text[i]));
+            float w = (depthOf(t, i) + 1) * style.treeIndent + itemIconWidth(t, i, style) + (float) Math.ceil(aegis.measure(t.text[i]));
             widest = Math.max(widest, w);
         }
         fit(node, widest + style.treePaddingX * 2.0f, Math.max(1, rows) * treeRowHeight(style));
@@ -2374,7 +2671,9 @@ public final class AegisWidgets {
      */
     private void dismissPopups() {
         dismissedOwner = AegisLayout.NONE;
-        if (tree.pointerWentDown()) dismissPopupsAt(tree.pointerX(), tree.pointerY());
+        if (!tree.pointerWentDown()) return;
+        dismissPopupsAt(tree.pointerX(), tree.pointerY());
+        menuButtonClosed = dismissedOwner;
     }
 
     /** Closes the popups above the topmost overlay holding a point, down to a modal one. */
@@ -2861,7 +3160,7 @@ public final class AegisWidgets {
             int at = from == AegisLayout.NONE ? (step > 0 ? k - 1 : count - k) : Math.floorMod(index + k * step, count);
             int c = layout.firstChild(menu);
             for (int j = 0; j < at; j++) c = layout.nextSibling(c);
-            if (kind[c] == MENU_ITEM && !disabled[c]) return c;
+            if (kind[c] == MENU_ITEM && !disabled[c] && !layout.isHidden(c)) return c;
         }
         return AegisLayout.NONE;
     }
@@ -3066,11 +3365,54 @@ public final class AegisWidgets {
      * @param target what it is opened for, or {@link AegisLayout#NONE}
      */
     public void openContextMenu(int menu, float x, float y, int target) {
+        openMenuAt(menu, x, y, target, AegisLayout.NONE);
+    }
+
+    private void openMenuAt(int menu, float x, float y, int target, int owner) {
         closeAllMenus();
-        openOverlay(menu, x, y, false, AegisLayout.NONE);
+        openOverlay(menu, x, y, false, owner);
         menuPointed[menu] = AegisLayout.NONE;
         contextTarget = target;
         contextOpened = menu;
+    }
+
+    /**
+     * Makes a button that opens a menu under it, with an arrow that says so. Give it the menu
+     * with {@link #setButtonMenu}; {@link #contextTarget} is the button while the menu is open.
+     *
+     * @param name as a button's, {@code "buttonCreate"}
+     * @return its handle
+     */
+    public int menuButton(int parent, String name, String text) {
+        return button(parent, name, text);
+    }
+
+    /**
+     * Gives a button a menu: it opens when the button is clicked, or takes Space or Enter, and
+     * the button itself is never reported by {@link #wasActivated}.
+     *
+     * @param menu a menu {@link #contextMenu} made, or {@link AegisLayout#NONE} for none
+     */
+    public void setButtonMenu(int button, int menu) {
+        if (kind[button] != BUTTON) throw new IllegalArgumentException("Node " + button + " is not a button.");
+        if (menu != AegisLayout.NONE && (kind[menu] != MENU || menuOwner[menu] != AegisLayout.NONE)) {
+            throw new IllegalArgumentException("Node " + menu + " is not a menu contextMenu() made.");
+        }
+        buttonMenu[button] = menu;
+        fitToContent(button);
+    }
+
+    private void openButtonMenu(int button, boolean byKeyboard) {
+        int menu = buttonMenu[button];
+        openMenuAt(menu, layout.x(button), layout.y(button) + layout.height(button), button, button);
+        if (byKeyboard) menuPointed[menu] = nextMenuItem(menu, AegisLayout.NONE, 1);
+    }
+
+    /** The room of the arrow after a menu button's text; one that is only an icon has none. */
+    private float menuArrowWidth(int node) {
+        if (kind[node] != BUTTON || buttonMenu[node] == AegisLayout.NONE) return 0.0f;
+        CharSequence text = textOf(node);
+        return text == null || text.isEmpty() ? 0.0f : aegis.lineHeight();
     }
 
     /**
@@ -3454,6 +3796,16 @@ public final class AegisWidgets {
     }
 
     /**
+     * Marks a text field as holding something that is no good — a file that is not there — with
+     * the outline {@code field.border.invalid}. It is for the eye alone: the text stays, and can
+     * be changed as before. Say beside the field what is wrong.
+     */
+    public void setInvalid(int field, boolean invalid) { this.invalid[field] = invalid; }
+
+    /** Whether {@link #setInvalid} marked a text field. */
+    public boolean isInvalid(int field) { return invalid[field]; }
+
+    /**
      * The hint a text field shows, dimmed, while it is empty. {@code null} for none.
      *
      * @param node a text field or text box
@@ -3497,7 +3849,7 @@ public final class AegisWidgets {
      * @param node any layout handle
      * @return {@code true} for a widget, {@code false} for a plain layout node
      */
-    public boolean isWidget(int node) { return kind[node] != NOT_A_WIDGET && kind[node] != SCREEN && kind[node] != PANEL; }
+    public boolean isWidget(int node) { return kind[node] != NOT_A_WIDGET && kind[node] != SCREEN && !isPanel(node); }
 
     /**
      * Forgets every widget. Call it together with {@link AegisLayout#clear()} and
@@ -3507,12 +3859,16 @@ public final class AegisWidgets {
         overlayCount = 0;
         for (int n = 0; n < kind.length; n++) forget(n);
         lastToggleGroup = 0;
+        renamePopup = renameField = renameTree = AegisLayout.NONE;
+        dragTree = menuButtonClosed = AegisLayout.NONE;
+        dragging = false;
         clearDocks();
         tipShown = AegisLayout.NONE;
         activated = AegisLayout.NONE;
         changed   = AegisLayout.NONE;
         edited    = AegisLayout.NONE;
-        lastPressed = AegisLayout.NONE;
+        lastPressed = numberPressed = AegisLayout.NONE;
+        spinDragging = false;
         resetHistory();
     }
 
@@ -3566,6 +3922,12 @@ public final class AegisWidgets {
             return;
         }
         pendingAnyKey = true;
+        if (key == Keys.ESCAPE && (renameTree != AegisLayout.NONE || dragging)) {
+            if (renameTree != AegisLayout.NONE) renameGivenUp = true;
+            dragTree = AegisLayout.NONE;
+            dragging = false;
+            return;
+        }
 
         // While a menu is open the keys are the menus', whatever has focus.
         if (anyMenuOpen()) {
@@ -3590,6 +3952,12 @@ public final class AegisWidgets {
         int focused = tree.focused();
         if (isText(focused) && editKey(focused, key, mods, repeat)) {
             return;
+        }
+        // The keys a widget answers to. A shortcut says nothing about what has the focus.
+        switch (key) {
+            case Keys.UP, Keys.DOWN, Keys.LEFT, Keys.RIGHT, Keys.SPACE, Keys.ENTER,
+                 Keys.HOME, Keys.END, Keys.PAGE_UP, Keys.PAGE_DOWN -> tree.showFocus();
+            default -> { }
         }
 
         boolean shift = (mods & Keys.MOD_SHIFT) != 0;
@@ -4140,12 +4508,19 @@ public final class AegisWidgets {
      * @param root the tree whose widgets receive this frame's input; Tab moves focus within it
      */
     public void update(int root) {
+        refreshActions();
+        updateWidgets(root);
+        // One widget at most acted in the frame: a button or an item was activated, a toggle changed.
+        int acted = activated != AegisLayout.NONE ? activated : changed;
+        if (acted != AegisLayout.NONE && actionOf[acted] != null) aegis.actions().ask(actionOf[acted]);
+    }
+
+    private void updateWidgets(int root) {
         lastRoot = root;
         dismissPopups();
         activated = AegisLayout.NONE;
         changed   = AegisLayout.NONE;
         activatedByKeyboard = false;
-        warpAsked = false;
 
         // Text was edited as the keys arrived; this frame reports it. Typing in a spinner is
         // not a change yet — its value is, once confirmed — but a step by a key is.
@@ -4159,6 +4534,8 @@ public final class AegisWidgets {
         dragScrollBar(root);
         layoutChanged = false;
         updateDocks(root);
+
+        updateRename();
 
         // Tab stays inside a modal overlay while one is open.
         int focusRoot = tree.topModal() != AegisLayout.NONE ? tree.topModal() : root;
@@ -4205,6 +4582,8 @@ public final class AegisWidgets {
         updateContextMenus();
         updateMenus(pressed);
         updateDialog(pressed);
+
+        updateTreeDrag(pressed);
 
         // A tree pressed selects, opens and closes, on the press.
         if (pressed != AegisLayout.NONE && kind[pressed] == TREE_VIEW && pressed != lastPressed) {
@@ -4283,6 +4662,7 @@ public final class AegisWidgets {
         // The press on a dragged spinner is over: it shows its value and lets focus go.
         if (spinDragging && pressed != lastPressed) {
             spinDragging = false;
+            numberPressed = AegisLayout.NONE;   // no half of a double click
             if (lastPressed != AegisLayout.NONE && kind[lastPressed] == SPINNER) {
                 writeSpinnerText(lastPressed);
                 if (tree.focused() == lastPressed) tree.focus(AegisLayout.NONE);
@@ -4291,8 +4671,18 @@ public final class AegisWidgets {
 
         if (isText(pressed) && !onArrows && !spinDragging) {
             boolean freshPress = pressed != lastPressed;
+            if (freshPress) {
+                numberPressedTwice = kind[pressed] == SPINNER && numberPressed == pressed
+                    && now() - numberPressedAt < DOUBLE_CLICK_NANOS;
+                numberPressed = pressed;
+                numberPressedAt = now();
+            }
             int at = caretAt(pressed, tree.pointerX(), tree.pointerY());
-            if (freshPress || at != caret[pressed]) {
+            if (numberPressedTwice) {
+                anchor[pressed] = 0;   // the number selected, so typing replaces it
+                caret[pressed]  = fieldText[pressed].length();
+                hOpen = false;
+            } else if (freshPress || at != caret[pressed]) {
                 hOpen = false;   // the caret moved: the block being typed is over
                 moveCaret(pressed, at, !freshPress);
             }
@@ -4419,7 +4809,7 @@ public final class AegisWidgets {
     /** A text field's caret offset, from the start of its one line. */
     private float caretOffset(int node, int index) {
         StringBuilder text = fieldText[node];
-        return offsetInLine(text, 0, text.length(), index);
+        return offsetInLine(fontOf(node), text, 0, text.length(), index);
     }
 
     /**
@@ -4430,8 +4820,7 @@ public final class AegisWidgets {
      * also moved by its kerning against the one before it; that pair is added, so the caret sits
      * against the glyph and not a kerning's width away from it.</p>
      */
-    private float offsetInLine(CharSequence text, int from, int to, int index) {
-        AegisFont font = aegis.font();
+    private float offsetInLine(AegisFont font, CharSequence text, int from, int to, int index) {
         float offset = font.measure(text, from, index);
         if (index > from && index < to) {
             offset += font.kerning(text.charAt(index - 1), text.charAt(index));
@@ -4444,14 +4833,14 @@ public final class AegisWidgets {
         StringBuilder text = fieldText[node];
         float localX = pointerX - fieldTextLeft(node);
         if (kind[node] != TEXT_BOX) {
-            return indexInLine(text, 0, text.length(), localX + fieldScroll[node]);
+            return indexInLine(fontOf(node), text, 0, text.length(), localX + fieldScroll[node]);
         }
 
         layoutLines(node);
         float localY = pointerY - (layout.y(node) + styleOf(node).textFieldPaddingY) + fieldScroll[node];
         int line = (int) Math.floor(localY / aegis.lineHeight());
         line = Math.max(0, Math.min(lineCount - 1, line));
-        return indexInLine(text, lineStarts[line], lineEnds[line], localX);
+        return indexInLine(fontOf(node), text, lineStarts[line], lineEnds[line], localX);
     }
 
     /**
@@ -4460,8 +4849,7 @@ public final class AegisWidgets {
      * of a character's middle it is on. Walks the line once, adding advances and kerning the
      * way drawing does.
      */
-    private int indexInLine(CharSequence text, int from, int to, float x) {
-        AegisFont font = aegis.font();
+    private int indexInLine(AegisFont font, CharSequence text, int from, int to, float x) {
         float pen = 0.0f;
         for (int i = from; i < to; i++) {
             float start   = pen + (i > from ? font.kerning(text.charAt(i - 1), text.charAt(i)) : 0.0f);
@@ -4479,7 +4867,7 @@ public final class AegisWidgets {
      */
     private void scrollField(int node, boolean reveal) {
         float visible = fieldTextWidth(node) - styleOf(node).textFieldCaretWidth;
-        float textW   = aegis.measure(fieldText[node]);
+        float textW   = fontOf(node).measure(fieldText[node]);
 
         float scroll = fieldScroll[node];
         if (reveal) {
@@ -4521,7 +4909,7 @@ public final class AegisWidgets {
     private void layoutLines(int node) {
         StringBuilder text = fieldText[node];
         float width = fieldTextWidth(node) - styleOf(node).textFieldCaretWidth;
-        AegisFont font = aegis.font();
+        AegisFont font = fontOf(node);
 
         lineCount = font.wrap(text, width, lineStarts, lineEnds);
         while (lineCount >= lineStarts.length - 1) {
@@ -4561,13 +4949,13 @@ public final class AegisWidgets {
         int line = lineOf(caret[node]);
         float goal = caretGoalX >= 0.0f
             ? caretGoalX
-            : offsetInLine(text, lineStarts[line], lineEnds[line], caret[node]);
+            : offsetInLine(fontOf(node), text, lineStarts[line], lineEnds[line], caret[node]);
 
         int target = line + direction;
         int to;
         if (target < 0)               to = 0;
         else if (target >= lineCount) to = text.length();
-        else                          to = indexInLine(text, lineStarts[target], lineEnds[target], goal);
+        else                          to = indexInLine(fontOf(node), text, lineStarts[target], lineEnds[target], goal);
 
         moveCaret(node, to, extend);
         caretGoalX = goal;   // after moveCaret, which clears it
@@ -4768,6 +5156,12 @@ public final class AegisWidgets {
     private void act(int node, boolean byKeyboard) {
         switch (kind[node]) {
             case BUTTON -> {
+                if (buttonMenu[node] != AegisLayout.NONE) {
+                    // The press that closed its menu does not open it again as it is let go.
+                    if (byKeyboard || menuButtonClosed != node) openButtonMenu(node, byKeyboard);
+                    menuButtonClosed = AegisLayout.NONE;
+                    break;
+                }
                 activated = node;
                 activatedByKeyboard = byKeyboard;
             }
@@ -4780,6 +5174,10 @@ public final class AegisWidgets {
                 } else {
                     checked[node] = !checked[node];
                 }
+                changed = node;
+            }
+            case FOLDOUT -> {
+                setFoldoutOpen(node, !isFoldoutOpen(node));
                 changed = node;
             }
             case CHECKBOX -> {
@@ -4873,6 +5271,7 @@ public final class AegisWidgets {
         if (faded) aegis.setOpacity(globalStyle.disabledOpacity);
         if (kind[root] == BUTTON)   drawButton(root);
         if (kind[root] == TOGGLE)   drawToggle(root);
+        if (kind[root] == FOLDOUT)  drawFoldout(root);
         if (kind[root] == CHECKBOX) drawCheckbox(root);
         if (kind[root] == SLIDER)   drawSlider(root);
         if (kind[root] == TEXT_FIELD) drawTextField(root);
@@ -4889,7 +5288,7 @@ public final class AegisWidgets {
         if (kind[root] == MENU_ITEM)  drawMenuItem(root);
         if (kind[root] == DIALOG_TITLE) drawDialogTitle(root);
         if (kind[root] == SCREEN)     drawScreen(root);
-        if (kind[root] == PANEL)      drawPanel(root);
+        if (isPanel(root))            drawPanel(root);
         if (kind[root] == SURFACE)    drawSurface(root);
 
         // A scrolling row or column shows its children only inside its padding, and where it
@@ -4967,18 +5366,29 @@ public final class AegisWidgets {
         float x = layout.x(node), y = layout.y(node);
         float w = layout.width(node), h = layout.height(node);
 
-        float[] fill = style.buttonFill;
-        if (tree.isHovered(node)) fill = tree.isPressed(node) ? style.buttonPressed : style.buttonHover;
-
-        float[] border = style.buttonBorder;
+        float[] fill = style.buttonFill, ink = style.buttonText;
+        float[] border = look[node] == null ? style.buttonBorder : CLEAR;
+        boolean hot = tree.isHovered(node);
+        if (look[node] == AegisLook.PRIMARY) { fill = style.buttonPrimary; ink = style.buttonPrimaryText; }
+        else if (hot)                          fill = tree.isPressed(node) ? style.buttonPressed : style.buttonHover;
+        else if (look[node] == AegisLook.FLAT) fill = CLEAR;
         aegis.addRoundedRect(x, y, w, h, style.buttonRadius,
             fill[0], fill[1], fill[2], fill[3],
             border[0], border[1], border[2], border[3], style.buttonBorderWidth);
+        if (hot && look[node] == AegisLook.PRIMARY) lighten(x, y, w, h, style.buttonRadius);
 
         // Centred by measurement and by line box, and clipped to the button so a label longer
         // than its button can never draw over a neighbour. An icon goes before the text.
         aegis.pushClipRect(x, y, w, h);
-        drawContent(node, x, y, w, h, style.buttonText, style.buttonIconGap, true);
+        float arrow = menuArrowWidth(node);
+        drawContent(node, x, y, w - arrow, h, ink, style.buttonIconGap, true);
+        if (arrow > 0.0f) {
+            arrowText.setLength(0);
+            arrowText.append(AegisFont.ARROW_DOWN);
+            float[] a = ink;
+            aegis.addTextTop(Math.round(x + w - style.buttonPaddingX - aegis.measure(arrowText)), y + (h - aegis.lineHeight()) * 0.5f,
+                arrowText, a[0], a[1], a[2], a[3]);
+        }
         aegis.popClipRect();
 
         if (isDefaultButton(node)) {
@@ -5069,9 +5479,10 @@ public final class AegisWidgets {
         if (!sliderHidesValue[node]) {
             valueText.setLength(0);
             valueText.append(Math.round(sliderValue[node]));
-            float textW = aegis.measure(valueText);
+            AegisFont font = aegis.font(AegisText.NUMBER);
+            float textW = font.measure(valueText);
             float[] ink = style.sliderText;
-            aegis.addTextTop(x + w - textW, y + (h - aegis.lineHeight()) * 0.5f, valueText,
+            aegis.drawList().addTextTop(font, x + w - textW, y + (h - aegis.lineHeight()) * 0.5f, valueText,
                 ink[0], ink[1], ink[2], ink[3]);
         }
 
@@ -5091,7 +5502,7 @@ public final class AegisWidgets {
         boolean focused = tree.isFocused(node);
 
         float[] fill   = tree.isHovered(node) ? style.textFieldHover : style.textFieldFill;
-        float[] border = focused ? style.textFieldBorderFocused : style.textFieldBorder;
+        float[] border = invalid[node] ? style.textFieldBorderInvalid : focused ? style.textFieldBorderFocused : style.textFieldBorder;
         aegis.addRoundedRect(x, y, w, h, style.textFieldRadius,
             fill[0], fill[1], fill[2], fill[3],
             border[0], border[1], border[2], border[3], style.textFieldBorderWidth);
@@ -5133,7 +5544,7 @@ public final class AegisWidgets {
             float[] hint = style.textFieldPlaceholder;
             aegis.addTextTop(left, textY, label[node], hint[0], hint[1], hint[2], hint[3]);
         } else {
-            aegis.addTextTop(textX, textY, text, ink[0], ink[1], ink[2], ink[3]);
+            aegis.drawList().addTextTop(fontOf(node), textX, textY, text, ink[0], ink[1], ink[2], ink[3]);
         }
 
         // Shown for one blink interval, hidden for the next, counted from the last time it
@@ -5149,8 +5560,8 @@ public final class AegisWidgets {
     }
 
     /**
-     * A tabbed pane's bar: a line under it from edge to edge; each tab a shape with rounded
-     * top corners, its title centred — the shown one raised and marked with the accent line,
+     * A tabbed pane's bar: its background; a line under it from edge to edge; each tab a shape
+     * rounded at the top, its title centred — the shown one raised and marked with the accent line,
      * the others dim, lighter under the pointer; and, while the bar has focus, the focus ring
      * around the shown tab, since that is the one the arrows move from. Tabs the bar has no
      * room for are cut off at its end.
@@ -5163,11 +5574,13 @@ public final class AegisWidgets {
         float accent = style.tabsAccentHeight;
 
         int over = tree.isHovered(bar) && !tree.isPressed(bar) ? tabAt(bar, tree.pointerX()) : -1;
-        float textY = y + style.tabsPaddingY;
+        float textY = y + accent + style.tabsPaddingY;
         float tabX = x;
         float ringX = 0.0f, ringW = 0.0f;
 
         aegis.pushClipRect(x, y, w, h);
+        float[] behind = style.tabsBarFill;
+        aegis.addRoundedRect(x, y, w, h + style.panelRadius, style.panelRadius, behind[0], behind[1], behind[2], behind[3]);
         for (int i = 0; i < tabs.count; i++) {
             if (tabs.closed[i]) continue;
             float tabW = tabWidth(style, tabs.titles[i]);
@@ -5179,19 +5592,22 @@ public final class AegisWidgets {
             // clip cuts its lower corners off.
             aegis.addRoundedRect(tabX, y, tabW, h + style.tabsRadius, style.tabsRadius,
                 fill[0], fill[1], fill[2], fill[3]);
-            aegis.addTextTop(tabX + style.tabsPaddingX, textY, tabs.titles[i], ink[0], ink[1], ink[2], ink[3]);
+            // The shown tab's title is heavier; every tab has room for that, so choosing one moves none.
+            AegisFont font = aegis.font(shown ? AegisText.TITLE : AegisText.NORMAL);
+            aegis.drawList().addTextTop(font, Math.round(tabX + (tabW - font.measure(tabs.titles[i])) * 0.5f), textY, tabs.titles[i],
+                ink[0], ink[1], ink[2], ink[3]);
             if (shown) {
                 ringX = tabX;
                 ringW = tabW;
             }
             tabX += tabW + style.tabsGap;
         }
-        // Over the tabs' lower edges: the line under the whole bar, then the shown tab's mark.
+        // The line under the whole bar, over the tabs' lower edges, and the shown tab's mark at its top.
         float[] line = style.tabsBorder;
         aegis.addRoundedRect(x, y + h - 1.0f, w, 1.0f, 0.0f, line[0], line[1], line[2], line[3]);
         if (ringW > 0.0f) {
             float[] mark = style.tabsAccent;
-            aegis.addRoundedRect(ringX, y + h - accent, ringW, accent, 0.0f, mark[0], mark[1], mark[2], mark[3]);
+            aegis.addRoundedRect(ringX, y, ringW, accent, 0.0f, mark[0], mark[1], mark[2], mark[3]);
         }
         aegis.popClipRect();
 
@@ -5236,7 +5652,8 @@ public final class AegisWidgets {
         AegisStyle style = styleOf(node);
         float x = layout.x(node), y = layout.y(node), w = layout.width(node), h = layout.height(node);
         float[] ink = style.dialogTitle, line = style.dialogLine;
-        aegis.addTextTop(x, y + (h - aegis.lineHeight()) * 0.5f, label[node], ink[0], ink[1], ink[2], ink[3]);
+        aegis.drawList().addTextTop(aegis.font(AegisText.TITLE), x, y + (h - aegis.lineHeight()) * 0.5f, label[node],
+            ink[0], ink[1], ink[2], ink[3]);
         aegis.addRoundedRect(x, y + h + 4.0f, w, 1.0f, 0.0f, line[0], line[1], line[2], line[3]);
 
         float markX = closeMarkX(node);
@@ -5361,7 +5778,16 @@ public final class AegisWidgets {
                     arrowText, a[0], a[1], a[2], a[3]);
             }
             float[] ink = selected ? style.treeTextSelected : style.treeText;
-            aegis.addTextTop(levelX + style.treeIndent, textY, t.text[i], ink[0], ink[1], ink[2], ink[3]);
+            float textX = levelX + style.treeIndent;
+            if (itemIconWidth(t, i, style) > 0.0f) {
+                aegis.addIcon(t.icon[i], Math.round(textX), Math.round(rowY + (rowH - aegis.icons().size()) * 0.5f), ink);
+                textX += itemIconWidth(t, i, style);
+            }
+            aegis.addTextTop(textX, textY, t.text[i], ink[0], ink[1], ink[2], ink[3]);
+            if (dragging && dragTree == node && dragInside && i == dragOver && i != dragItem) {
+                float[] d = style.treeDrop;
+                aegis.addRoundedRect(x, rowY, w, rowH, 3.0f, 0.0f, 0.0f, 0.0f, 0.0f, d[0], d[1], d[2], d[3], 2.0f);
+            }
         }
         aegis.popClipRect();
 
@@ -5415,7 +5841,7 @@ public final class AegisWidgets {
         float buttonX = x + w - buttonW;
         int over = tree.isHovered(node) ? spinnerArrowAt(node, tree.pointerX(), tree.pointerY()) : 0;
         if (tree.isPressed(node)) over = spinHeld;
-        AegisFont font = aegis.font();
+        AegisFont font = fontOf(node);
         float lh = aegis.lineHeight();
         for (int way = +1; way >= -1; way -= 2) {
             arrowText.setLength(0);
@@ -5456,7 +5882,7 @@ public final class AegisWidgets {
         float lh   = aegis.lineHeight();
         float firstY = Math.round(top - fieldScroll[node]);   // whole pixels keep glyphs crisp
         StringBuilder text = fieldText[node];
-        AegisFont font = aegis.font();
+        AegisFont font = fontOf(node);
 
         aegis.pushClipRect(left, top, fieldTextWidth(node), fieldTextHeight(node));
 
@@ -5479,8 +5905,8 @@ public final class AegisWidgets {
 
             if (showSelection && selStart <= to && selEnd > from) {
                 int a = Math.max(selStart, from), b = Math.min(selEnd, to);
-                float sx = Math.round(left + offsetInLine(text, from, to, a));
-                float ex = Math.round(left + offsetInLine(text, from, to, b));
+                float sx = Math.round(left + offsetInLine(fontOf(node), text, from, to, a));
+                float ex = Math.round(left + offsetInLine(fontOf(node), text, from, to, b));
                 if (selEnd > to && line + 1 < lineCount) ex += pastEnd;   // takes the break
                 if (ex > sx) {
                     aegis.addRoundedRect(sx, lineY, ex - sx, lh, 0.0f, sel[0], sel[1], sel[2], sel[3]);
@@ -5497,21 +5923,21 @@ public final class AegisWidgets {
         if (focused && caretOn) {
             float[] c = style.textFieldCaret;
             int from = lineStarts[caretLine], to = lineEnds[caretLine];
-            aegis.addRoundedRect(Math.round(left + offsetInLine(text, from, to, caret[node])),
+            aegis.addRoundedRect(Math.round(left + offsetInLine(fontOf(node), text, from, to, caret[node])),
                 firstY + caretLine * lh, style.textFieldCaretWidth, lh, 0.0f,
                 c[0], c[1], c[2], c[3]);
         }
         aegis.popClipRect();
     }
 
-    /** The focus ring, standing {@code focusRingGap} off a widget's edge. Shared by every kind. */
+    /** The focus ring, standing {@code focusRingGap} off a widget's edge, for who uses the keyboard. Shared by every kind. */
     /** A label: its text, at the left, centred in its height, clipped to its rectangle. */
     private void drawLabel(int node) {
         AegisStyle style = styleOf(node);
         float x = layout.x(node), y = layout.y(node);
         float w = layout.width(node), h = layout.height(node);
         aegis.pushClipRect(x, y, w, h);
-        drawContent(node, x, y, w, h, style.labelText, style.buttonIconGap, false);
+        drawContent(node, x, y, w, h, dim[node] ? style.labelTextDim : style.labelText, style.buttonIconGap, false);
         aegis.popClipRect();
     }
 
@@ -5600,7 +6026,7 @@ public final class AegisWidgets {
         ArrayList<Integer> nodes = new ArrayList<>();
         collect(node, nodes, false);
         for (int n : nodes) {
-            if (kind[n] == PANEL || kind[n] == SCREEN) throw new IllegalArgumentException(
+            if (isPanel(n) || kind[n] == SCREEN) throw new IllegalArgumentException(
                 "Node " + node + " holds a panel, which belongs to the screens: close it with setPanelOpen instead.");
         }
         take(node, nodes);
@@ -5636,7 +6062,7 @@ public final class AegisWidgets {
      * them.
      */
     private void collect(int node, ArrayList<Integer> out, boolean skipPanels) {
-        if (skipPanels && kind[node] == PANEL) return;
+        if (skipPanels && isPanel(node)) return;
         out.add(node);
         switch (kind[node]) {
             case MENU_TITLE -> collect(titleMenu[node], out, skipPanels);
@@ -5704,7 +6130,14 @@ public final class AegisWidgets {
             if (kind[n] == DIALOG && isGone(gone, defaultButton[n])) defaultButton[n] = AegisLayout.NONE;
             if (kind[n] == MENU && isGone(gone, menuPointed[n])) menuPointed[n] = AegisLayout.NONE;
             if (isGone(gone, contextMenuOf[n])) contextMenuOf[n] = AegisLayout.NONE;
+            if (isGone(gone, buttonMenu[n])) buttonMenu[n] = AegisLayout.NONE;
         }
+        if (isGone(gone, renameTree)) {
+            renameTree = AegisLayout.NONE;
+            closeOverlay(renamePopup);
+        }
+        if (isGone(gone, dragTree))       dragTree       = AegisLayout.NONE;
+        if (isGone(gone, menuButtonClosed)) menuButtonClosed = AegisLayout.NONE;
         if (isGone(gone, contextTarget))  contextTarget  = AegisLayout.NONE;
         if (isGone(gone, contextOpened))  contextOpened  = AegisLayout.NONE;
         if (isGone(gone, firstMenuBar))   firstMenuBar   = AegisLayout.NONE;
@@ -5714,7 +6147,11 @@ public final class AegisWidgets {
         if (isGone(gone, lastRoot))       lastRoot       = AegisLayout.NONE;
         if (isGone(gone, tipCandidate))   tipCandidate   = AegisLayout.NONE;
         if (isGone(gone, tipShown))       tipShown       = AegisLayout.NONE;
-        if (isGone(gone, lastPressed))    lastPressed    = AegisLayout.NONE;
+        if (isGone(gone, lastPressed)) {
+            lastPressed  = AegisLayout.NONE;
+            spinDragging = false;   // or the pointer would be held for good
+        }
+        if (isGone(gone, numberPressed))  numberPressed  = AegisLayout.NONE;
         if (isGone(gone, stepped))        stepped        = AegisLayout.NONE;
         if (isGone(gone, edited))         edited         = AegisLayout.NONE;
         if (isGone(gone, lastFocused))    lastFocused    = AegisLayout.NONE;
@@ -5741,8 +6178,10 @@ public final class AegisWidgets {
         sliderMax[n] = 0.0f;
         sliderStep[n] = 0.0f;
         spinnerDecimals[n] = 0;
+        invalid[n]         = false;
         tabsOf[n] = null;
         itemsOf[n] = null;
+        treeDraggable[n] = false;
         tooltip[n] = null;
         tooltipEnglish[n] = null;
         comboItems[n] = null;
@@ -5751,7 +6190,12 @@ public final class AegisWidgets {
         defaultButton[n] = 0;
         surfaceTexture[n] = 0;
         surfaceUpsideDown[n] = false;
+        surfaceOverlay[n] = null;
         icon[n] = AegisIcons.NONE;
+        actionOf[n] = null;
+        textUse[n] = null;
+        look[n] = null;
+        dim[n] = false;
         toggleGroup[n] = 0;
         disabled[n] = false;
         titleMenu[n] = 0;
@@ -5761,6 +6205,7 @@ public final class AegisWidgets {
         itemShortcut[n] = null;
         menuPointed[n] = 0;
         contextMenuOf[n] = AegisLayout.NONE;
+        buttonMenu[n] = AegisLayout.NONE;
         comboChosen[n] = 0;
         comboList[n] = 0;
         listOwner[n] = 0;
@@ -6009,6 +6454,88 @@ public final class AegisWidgets {
         return node;
     }
 
+    // ── Widgets that belong to an action ─────────────────────────────────────────────
+
+    /**
+     * Makes a button for an action: its icon, or its text if it has none. The text, the shortcut
+     * and whether it can be used follow the action, and clicking it asks for the action.
+     *
+     * @param parent the container to put it in
+     * @param name   its name, {@code buttonSave}, by which layouts and themes know it
+     * @param action the action's name, {@code scene.save}
+     * @return the button
+     * @throws IllegalArgumentException if there is no such action
+     */
+    public int actionButton(int parent, String name, String action) {
+        return belongs(button(parent, name, ""), actionNamed(action));
+    }
+
+    /**
+     * Makes a toggle button for an action that is on or off. It is pressed while the action is on,
+     * whatever was clicked.
+     *
+     * @param parent the container to put it in
+     * @param name   its name, {@code toggleGrid}
+     * @param action the action's name, {@code view.grid}
+     * @return the toggle button
+     * @throws IllegalArgumentException if there is no such action, or it is not one that is on or off
+     */
+    public int actionToggle(int parent, String name, String action) {
+        AegisActions.Action found = actionNamed(action);
+        if (!found.isCheckable()) throw new IllegalArgumentException("\"" + action + "\" is not on or off, so it has no toggle button.");
+        return belongs(toggleButton(parent, name, ""), found);
+    }
+
+    /**
+     * Makes a menu item for an action: its text, its shortcut, and a tick if it is on or off.
+     *
+     * @param menu   the menu to add it to
+     * @param name   its name, {@code menuItemSave}
+     * @param action the action's name, {@code scene.save}
+     * @return the item
+     * @throws IllegalArgumentException if there is no such action
+     */
+    public int actionItem(int menu, String name, String action) {
+        AegisActions.Action found = actionNamed(action);
+        return belongs(found.isCheckable() ? menuCheckItem(menu, name, "") : menuItem(menu, name, ""), found);
+    }
+
+    private AegisActions.Action actionNamed(String name) {
+        AegisActions.Action found = aegis.actions().find(name);
+        if (found == null) throw new IllegalArgumentException("There is no action \"" + name + "\".");
+        return found;
+    }
+
+    private int belongs(int node, AegisActions.Action action) {
+        actionOf[node] = action;
+        if (action.icon() != null && kind[node] != MENU_ITEM) setIcon(node, action.icon());
+        labelEnglish[node] = null;   // the action's text is translated, once for all its widgets
+        refreshAction(node, action);
+        return node;
+    }
+
+    /** Has every widget of an action show it as it is now. */
+    private void refreshActions() {
+        int nodes = layout.nodeCount();
+        for (int node = 0; node < nodes; node++) if (actionOf[node] != null) refreshAction(node, actionOf[node]);
+    }
+
+    private void refreshAction(int node, AegisActions.Action action) {
+        boolean item = kind[node] == MENU_ITEM, iconOnly = !item && icon[node] != AegisIcons.NONE;
+        String text = iconOnly ? "" : action.text(), shortcut = item ? action.shortcutText() : null;
+        if (label[node] != text || itemShortcut[node] != shortcut) {   // the same strings, unless one was changed
+            label[node]        = text;
+            itemShortcut[node] = shortcut;
+            fitToContent(node);
+        }
+        if (!item) tooltip[node] = iconOnly || action.shortcutText() != null ? action.tooltip() : null;
+        checked[node] = action.isChecked();
+        setEnabled(node, action.isEnabled());
+    }
+
+    /** The shortcut a menu item shows, for a test. */
+    String shownShortcut(int item) { return itemShortcut[item]; }
+
     /**
      * Makes toggle buttons a group, of which one at most is pressed — Swing's
      * {@code ButtonGroup}. If more than one is pressed now, only the first stays so.
@@ -6098,7 +6625,7 @@ public final class AegisWidgets {
     /** The width of a widget's text and icon, plus its padding; an icon alone makes a square. */
     private float contentWidth(int node, float paddingX, float paddingY) {
         CharSequence text = textOf(node);
-        float textW = text == null || text.isEmpty() ? 0.0f : (float) Math.ceil(aegis.measure(text));
+        float textW = text == null || text.isEmpty() ? 0.0f : (float) Math.ceil(fontOf(node).measure(text)) + menuArrowWidth(node);
         AegisIcons set = aegis.icons();
         if (icon[node] == AegisIcons.NONE || set == null) return textW + paddingX * 2.0f;
         if (textW == 0.0f) return set.size() + paddingY * 2.0f + (aegis.lineHeight() - set.size());   // a square, as tall as the widget
@@ -6112,14 +6639,42 @@ public final class AegisWidgets {
         AegisIcons set = aegis.icons();
         boolean hasIcon = icon[node] != AegisIcons.NONE && set != null;
         float iconW = hasIcon ? set.size() : 0.0f;
-        float textW = hasText ? aegis.measure(text) : 0.0f;
+        float textW = hasText ? fontOf(node).measure(text) : 0.0f;
         float total = iconW + (hasIcon && hasText ? gap : 0.0f) + textW;
         float left = centred ? x + (w - total) * 0.5f : x;
         if (hasIcon) {
             aegis.addIcon(icon[node], Math.round(left), Math.round(y + (h - set.size()) * 0.5f), ink);
             left += iconW + (hasText ? gap : 0.0f);
         }
-        if (hasText) aegis.addTextTop(left, y + (h - aegis.lineHeight()) * 0.5f, text, ink[0], ink[1], ink[2], ink[3]);
+        if (hasText) {
+            aegis.drawList().addTextTop(fontOf(node), left, y + (h - aegis.lineHeight()) * 0.5f, text, ink[0], ink[1], ink[2], ink[3]);
+        }
+    }
+
+    private static final float[] CLEAR = { 0.0f, 0.0f, 0.0f, 0.0f };
+
+    /** The pointer over something in the accent colour, which has no lighter one of its own. */
+    private void lighten(float x, float y, float w, float h, float radius) {
+        aegis.addRoundedRect(x, y, w, h, radius, 1.0f, 1.0f, 1.0f, 0.18f);
+    }
+
+    /** A foldout's title: across its whole header, under the buttons at its right too. */
+    private void drawFoldout(int node) {
+        AegisStyle style = styleOf(node);
+        int header = layout.parent(node);
+        float x = layout.x(node), y = layout.y(node), w = layout.width(node), h = layout.height(node);
+        float[] fill = tree.isHovered(node) ? style.foldoutHover : style.foldoutFill, ink = style.foldoutText;
+        aegis.addRoundedRect(layout.x(header), layout.y(header), layout.width(header), layout.height(header), style.buttonRadius,
+            fill[0], fill[1], fill[2], fill[3]);
+        aegis.pushClipRect(x, y, w, h);
+        arrowText.setLength(0);
+        arrowText.append(isFoldoutOpen(node) ? AegisFont.ARROW_DOWN : AegisFont.ARROW_RIGHT);
+        float left = x + style.treePaddingX;
+        aegis.addTextTop(Math.round(left + (style.treeIndent - aegis.measure(arrowText)) * 0.5f), y + (h - aegis.lineHeight()) * 0.5f,
+            arrowText, ink[0], ink[1], ink[2], ink[3]);
+        drawContent(node, left + style.treeIndent, y, w - style.treePaddingX - style.treeIndent, h, ink, style.buttonIconGap, false);
+        aegis.popClipRect();
+        if (tree.isFocused(node)) drawFocusRing(style, x, y, w, h, style.buttonRadius);
     }
 
     /** A toggle button: a button whose fill and text say whether it is pressed. */
@@ -6129,11 +6684,19 @@ public final class AegisWidgets {
         float w = layout.width(node), h = layout.height(node);
         boolean on = checked[node], hot = tree.isHovered(node);
         float[] fill = on ? (hot ? style.toggleSelectedHover : style.toggleSelected) : (hot ? style.toggleHover : style.toggleFill);
+        float[] ink  = on ? style.toggleTextSelected : style.toggleText;
+        // Play: in the accent while it can be pressed to start; pressed, the accent is only its icon's.
+        boolean primary = look[node] == AegisLook.PRIMARY;
+        if (primary) {
+            fill = on ? style.buttonFill : style.buttonPrimary;
+            ink  = on ? style.buttonPrimary : style.buttonPrimaryText;
+        }
         float[] border = style.toggleBorder;
         aegis.addRoundedRect(x, y, w, h, style.toggleRadius,
             fill[0], fill[1], fill[2], fill[3], border[0], border[1], border[2], border[3], style.toggleBorderWidth);
+        if (hot && primary) lighten(x, y, w, h, style.toggleRadius);
         aegis.pushClipRect(x, y, w, h);
-        drawContent(node, x, y, w, h, on ? style.toggleTextSelected : style.toggleText, style.buttonIconGap, true);
+        drawContent(node, x, y, w, h, ink, style.buttonIconGap, true);
         aegis.popClipRect();
         if (tree.isFocused(node)) drawFocusRing(style, x, y, w, h, style.toggleRadius);
     }
@@ -6148,9 +6711,11 @@ public final class AegisWidgets {
     }
 
     /** A registered panel: drawn as its background, under its widgets. */
-    void markPanel(int node) {
-        kind[node] = PANEL;
+    void markPanel(int node, boolean bar) {
+        kind[node] = bar ? BAR : PANEL;
     }
+
+    private boolean isPanel(int node) { return kind[node] == PANEL || kind[node] == BAR; }
 
     /**
      * A surface: an area code draws into — the viewport's scene, a texture preview — added to
@@ -6201,10 +6766,45 @@ public final class AegisWidgets {
 
     private void drawPanel(int node) {
         AegisStyle style = globalStyle;   // panels are not dressed by rules: global values only, for now
+        float x = layout.x(node), y = layout.y(node), w = layout.width(node), h = layout.height(node);
+        if (kind[node] == BAR) {   // from edge to edge, so with no corners and no outline
+            float[] fill = style.barFill;
+            aegis.addRoundedRect(x, y, w, h, 0.0f, fill[0], fill[1], fill[2], fill[3]);
+            return;
+        }
+        // Under its tabs a panel is square at the top, so the shown tab and it are one shape.
+        int parent = layout.parent(node);
+        boolean tabbed = parent != AegisLayout.NONE && layout.firstChild(parent) != node && kind[layout.firstChild(parent)] == TAB_BAR;
         float[] fill = style.panelFill, edge = style.panelBorder;
-        aegis.addRoundedRect(layout.x(node), layout.y(node), layout.width(node), layout.height(node), style.panelRadius,
+        float above = tabbed ? style.panelRadius + style.panelBorderWidth : 0.0f;
+        aegis.pushClipRect(x, y, w, h);
+        aegis.addRoundedRect(x, y - above, w, h + above, style.panelRadius,
             fill[0], fill[1], fill[2], fill[3], edge[0], edge[1], edge[2], edge[3], style.panelBorderWidth);
+        aegis.popClipRect();
     }
+
+    /** What draws over a surface: see {@link #setSurfaceOverlay}. */
+    public interface SurfaceOverlay {
+        /**
+         * Draws, clipped to the surface.
+         *
+         * @param aegis  what to draw with
+         * @param x      the surface's left edge, in interface units
+         * @param y      its top edge
+         * @param width  how wide it is
+         * @param height how high
+         */
+        void draw(Aegis aegis, float x, float y, float width, float height);
+    }
+
+    /**
+     * Has something drawn over what a surface shows, each frame: under menus and dialogs, and
+     * under the edge that says it has the focus.
+     *
+     * @param node    the surface
+     * @param overlay what draws, or null for nothing
+     */
+    public void setSurfaceOverlay(int node, SurfaceOverlay overlay) { surfaceOverlay[node] = overlay; }
 
     private void drawSurface(int node) {
         AegisStyle style = styleOf(node);
@@ -6218,6 +6818,11 @@ public final class AegisWidgets {
             float[] fill = style.surfaceFill;
             aegis.addRoundedRect(x, y, w, h, 0.0f, fill[0], fill[1], fill[2], fill[3]);
         }
+        if (surfaceOverlay[node] != null) {
+            aegis.pushClipRect(x, y, w, h);
+            surfaceOverlay[node].draw(aegis, x, y, w, h);
+            aegis.popClipRect();
+        }
         if (tree.isFocused(node)) {
             float[] edge = style.surfaceBorderFocused;
             aegis.addRoundedRect(x, y, w, h, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
@@ -6226,6 +6831,7 @@ public final class AegisWidgets {
     }
 
     private void drawFocusRing(AegisStyle style, float x, float y, float w, float h, float radius) {
+        if (!tree.isFocusShown()) return;
         float out = style.focusRingGap + style.focusRingWidth;
         float[] ring = style.focusRing;
         aegis.addRoundedRect(x - out, y - out, w + out * 2.0f, h + out * 2.0f, radius + out,

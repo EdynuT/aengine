@@ -1,25 +1,31 @@
 package com.aengine.ecs.systems;
 
+import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.ColliderComponent;
+import com.aengine.ecs.components.ColliderType;
+import com.aengine.ecs.components.GravityMode;
 import com.aengine.ecs.components.RigidbodyComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.physics.CollisionManifold;
 import com.aengine.physics.NarrowPhase;
 import com.aengine.physics.SpatialHashGrid;
 import com.aengine.utils.Logger;
+import java.util.Arrays;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
  * Physics System — fixed-timestep simulation pipeline.
  *
  * Execution order per step:
- *   1. Force Integration  — Semi-implicit Euler: v += a·dt, x += v·dt, with gravity + damping
+ *   1. Force Integration  — Semi-implicit Euler: v += a·dt, x += v·dt, with gravity + the air's resistance
  *   2. Broad Phase        — SpatialHashGrid insertion; O(1) per entity → O(K) candidate pairs
  *   3. Narrow Phase       — Precise AABB/Sphere SAT tests on broad-phase candidates only
  *   4. Positional Correction — Baumgarte stabilisation bleeds out penetration depth
  *   5. Impulse Resolution — Velocity projection using restitution coefficient e:
  *                           j = -(1+e)·vRel / (1/mA + 1/mB)
+ *                           and friction across it, of up to friction·j
  *
  * Manifold pool usage:
  *   {@link CollisionManifold#releaseFrame()} is called at the TOP of each narrow-phase
@@ -52,6 +58,13 @@ public class PhysicsSystem {
      * Values in [0.2, 0.8] are stable; 1.0 causes overshooting/jitter.
      */
     private static final float BAUMGARTE_CORRECTION   = 0.6f;
+
+    /** How upright the push of a contact is, from 0 to 1, for it to hold a body up: steeper than 60 degrees is a wall. */
+    private static final float HOLDS_UP = 0.5f;
+
+    private static boolean isConstant(RigidbodyComponent body) {
+        return body != null && !body.isKinematic && body.gravity == GravityMode.CONSTANT;
+    }
 
     // -------------------------------------------------------------------------
     // Pre-allocated temporaries (zero GC in the hot path)
@@ -87,6 +100,242 @@ public class PhysicsSystem {
      */
     private long stepCount = 0;
 
+    // -------------------------------------------------------------------------
+    // Places — entities inside others
+    // -------------------------------------------------------------------------
+
+    private static final Class<?>[] BODIES = { TransformComponent.class, RigidbodyComponent.class };
+    private static final Class<?>[] COLLIDERS = { TransformComponent.class, ColliderComponent.class };
+
+    /**
+     * Where an entity is in the world during a step, and which body it is part of. One with no
+     * parent uses its own transform; one inside another has a transform worked out here at the
+     * start of the step, and the step moves that.
+     */
+    private static final class Place {
+        final TransformComponent worked = new TransformComponent();
+        TransformComponent at;
+        /** The nearest entity with a rigidbody, itself or one it is inside; null if there is none. */
+        Place body;
+        RigidbodyComponent rigidbody;
+        int entity;
+        /** Where it is from its body, which carries it as the step moves the body. */
+        float fromX, fromY, fromZ;
+        /** The steps it was last filled and written back in. */
+        long filled, written;
+
+        void followBody() {
+            if (body == null || body == this) return;
+            at.position.set(body.at.position).add(fromX, fromY, fromZ);
+        }
+    }
+
+    /** By entity number. Filled again at each step, so one that fails leaves nothing for the next. */
+    private Place[] places = new Place[64];
+    private long step = 0;
+    private final Matrix4f world = new Matrix4f();
+
+    private Place place(Registry registry, int entity) {
+        if (entity >= places.length) places = Arrays.copyOf(places, Math.max(entity + 1, places.length * 2));
+        Place place = places[entity];
+        if (place == null) places[entity] = place = new Place();
+        if (place.filled == step) return place;
+        place.filled = step;
+        place.entity = entity;
+
+        TransformComponent own = registry.getComponent(entity, TransformComponent.class);
+        int parent = EntityTree.parentOf(registry, entity);
+        if (parent == EntityTree.NONE) {
+            place.at = own;
+        } else {
+            place.at = place.worked;
+            place.at.rotation.zero();
+            EntityTree.takeApart(EntityTree.world(registry, entity, world), place.at);
+        }
+
+        place.body = null;
+        place.rigidbody = null;
+        for (int e = entity; e != EntityTree.NONE; e = EntityTree.parentOf(registry, e)) {
+            RigidbodyComponent rigidbody = registry.getComponent(e, RigidbodyComponent.class);
+            if (rigidbody == null || !registry.hasComponent(e, TransformComponent.class)) continue;
+            place.rigidbody = rigidbody;
+            place.body = e == entity ? place : place(registry, e);
+            break;
+        }
+        if (place.body != null && place.body != place) {
+            Vector3f from = place.body.at.position, at = place.at.position;
+            place.fromX = at.x - from.x;
+            place.fromY = at.y - from.y;
+            place.fromZ = at.z - from.z;
+        }
+        return place;
+    }
+
+    /** Whether the two are one body, or one is a kinematic body the other carries. */
+    private static boolean areOne(Registry registry, Place a, Place b) {
+        if (a.body == null || b.body == null) return false;
+        if (a.body == b.body) return true;
+        return a.rigidbody.isKinematic && EntityTree.isInside(registry, a.body.entity, b.body.entity)
+            || b.rigidbody.isKinematic && EntityTree.isInside(registry, b.body.entity, a.body.entity);
+    }
+
+    /** Says a body's new place in its own transform, after those of the bodies it is inside. */
+    private void writeBack(Registry registry, int entity) {
+        Place place = places[entity];
+        if (place.written == step) return;
+        place.written = step;
+        int parent = EntityTree.parentOf(registry, entity);
+        if (parent == EntityTree.NONE) return;   // it moved its own
+        for (int e = parent; e != EntityTree.NONE; e = EntityTree.parentOf(registry, e)) {
+            if (isMoved(registry, e)) {
+                writeBack(registry, e);
+                break;
+            }
+        }
+        TransformComponent own = registry.getComponent(entity, TransformComponent.class);
+        own.position.set(place.at.position);
+        EntityTree.toParentSpace(registry, entity, own.position);
+    }
+
+    /** The ground, as the narrow phase takes it: a box so big that its top is all that is met. */
+    private static final float GROUND_REACH = 1000.0f;
+    private final Place ground = new Place();
+    private final ColliderComponent groundCollider = new ColliderComponent(ColliderType.AABB, GROUND_REACH, GROUND_REACH, GROUND_REACH);
+
+    /** Keeps a collider on the ground, if a body moves it. However fast it fell, it does not go through. */
+    private void meetGround(Registry registry, int entity) {
+        Place place = place(registry, entity);
+        if (place.rigidbody == null || place.rigidbody.getInverseMass() == 0.0f) return;
+        place.followBody();
+        ColliderComponent collider = registry.getComponent(entity, ColliderComponent.class);
+        Vector3f at = place.at.position;
+        NarrowPhase.boundsHalfExtents(place.at, collider, bounds);
+        if (at.y + collider.offset.y - bounds.y >= Registry.GROUND_Y) return;
+
+        ground.at = ground.worked;
+        ground.at.position.set(at.x, Registry.GROUND_Y - GROUND_REACH, at.z);   // always under it
+        CollisionManifold.releaseFrame();
+        CollisionManifold m = CollisionManifold.lease();
+        if (NarrowPhase.test(entity, place.at, collider, EntityTree.NONE, ground.at, groundCollider, m)) {
+            resolve(m, place, collider, place.rigidbody.getInverseMass(), ground, groundCollider, 0.0f);
+        }
+    }
+
+    /** What a contact does to the two that touch: parts them, and changes how they move. */
+    private static void resolve(CollisionManifold m, Place placeA, ColliderComponent cA, float invMassA,
+                                Place placeB, ColliderComponent cB, float invMassB) {
+        RigidbodyComponent rbA = placeA.rigidbody, rbB = placeB.rigidbody;
+        cA.isColliding = true;
+        cB.isColliding = true;
+
+        // Triggers: register contact but apply no physical response
+        if (m.isTrigger) return;
+
+        float totalInvMass = invMassA + invMassB;
+
+        // ---------------------------------------------------------------
+        // Baumgarte Positional Correction
+        // Gradually bleeds out penetration depth without introducing energy.
+        // Only applied when penetration exceeds the slop threshold.
+        // ---------------------------------------------------------------
+        float correction = Math.max(m.depth - PENETRATION_SLOP, 0.0f)
+                           / totalInvMass
+                           * BAUMGARTE_CORRECTION;
+
+        if (invMassA > 0.0f) {
+            Vector3f pushedA = placeA.body.at.position;
+            // Push A in the -normal direction (away from B)
+            pushedA.x -= m.normal.x * correction * invMassA;
+            pushedA.y -= m.normal.y * correction * invMassA;
+            pushedA.z -= m.normal.z * correction * invMassA;
+        }
+        if (invMassB > 0.0f) {
+            Vector3f pushedB = placeB.body.at.position;
+            // Push B in the +normal direction (away from A)
+            pushedB.x += m.normal.x * correction * invMassB;
+            pushedB.y += m.normal.y * correction * invMassB;
+            pushedB.z += m.normal.z * correction * invMassB;
+        }
+
+        // ---------------------------------------------------------------
+        // Impulse-Based Velocity Projection
+        //
+        // Relative velocity of B w.r.t. A projected onto the contact normal.
+        // Convention: normal points FROM A TOWARD B.
+        //   vRel = dot(vB - vA, normal)
+        //   vRel < 0 → objects approaching → apply impulse
+        //   vRel > 0 → already separating → skip
+        //
+        // Impulse magnitude:
+        //   j = -(1 + e) * vRel / (1/mA + 1/mB)
+        // where e = min(restitution_A, restitution_B)
+        // ---------------------------------------------------------------
+        float vBx = (rbB != null) ? rbB.velocity.x : 0.0f;
+        float vBy = (rbB != null) ? rbB.velocity.y : 0.0f;
+        float vBz = (rbB != null) ? rbB.velocity.z : 0.0f;
+
+        float vAx = (rbA != null) ? rbA.velocity.x : 0.0f;
+        float vAy = (rbA != null) ? rbA.velocity.y : 0.0f;
+        float vAz = (rbA != null) ? rbA.velocity.z : 0.0f;
+
+        float vRelN = (vBx - vAx) * m.normal.x
+                    + (vBy - vAy) * m.normal.y
+                    + (vBz - vAz) * m.normal.z;
+
+        // B is over A, or A over B: the one above is held up.
+        if (rbB != null && m.normal.y >  HOLDS_UP) rbB.isGrounded = true;
+        if (rbA != null && m.normal.y < -HOLDS_UP) rbA.isGrounded = true;
+
+        // Already separating — no impulse needed
+        if (vRelN > 0.0f) return;
+
+        // Coefficient of restitution — use the lesser of the two materials
+        float e = 0.0f;
+        if (rbA != null && rbB != null) {
+            e = Math.min(rbA.restitution, rbB.restitution);
+        } else if (rbA != null) {
+            e = rbA.restitution;
+        } else if (rbB != null) {
+            e = rbB.restitution;
+        }
+
+        if (isConstant(rbA) || isConstant(rbB)) e = 0.0f;   // it would fall as fast, and bounce, for ever
+
+        float j = -(1.0f + e) * vRelN / totalInvMass;
+
+        float jx = m.normal.x * j;
+        float jy = m.normal.y * j;
+        float jz = m.normal.z * j;
+
+        if (rbA != null && !rbA.isKinematic) {
+            rbA.velocity.x -= jx * invMassA;
+            rbA.velocity.y -= jy * invMassA;
+            rbA.velocity.z -= jz * invMassA;
+        }
+        if (rbB != null && !rbB.isKinematic) {
+            rbB.velocity.x += jx * invMassB;
+            rbB.velocity.y += jy * invMassB;
+            rbB.velocity.z += jz * invMassB;
+        }
+
+        // Friction: against how they slide on each other, at most until they no longer do.
+        float slideX = (vBx - vAx) - vRelN * m.normal.x;
+        float slideY = (vBy - vAy) - vRelN * m.normal.y;
+        float slideZ = (vBz - vAz) - vRelN * m.normal.z;
+        float slide = (float) Math.sqrt(slideX * slideX + slideY * slideY + slideZ * slideZ);
+        if (slide < 1e-6f) return;
+        float friction = rbA == null ? rbB.friction : rbB == null ? rbA.friction : Math.min(rbA.friction, rbB.friction);
+        float held = Math.min(friction * j, slide / totalInvMass) / slide;
+        if (invMassA > 0.0f) rbA.velocity.add(slideX * held * invMassA, slideY * held * invMassA, slideZ * held * invMassA);
+        if (invMassB > 0.0f) rbB.velocity.sub(slideX * held * invMassB, slideY * held * invMassB, slideZ * held * invMassB);
+    }
+
+    /** Whether the step moves the entity: it is a body, and not a kinematic one. */
+    private static boolean isMoved(Registry registry, int entity) {
+        RigidbodyComponent body = registry.getComponent(entity, RigidbodyComponent.class);
+        return body != null && !body.isKinematic && registry.hasComponent(entity, TransformComponent.class);
+    }
+
     /**
      * Emit TRACE diagnostics every N steps. At 120 Hz this is approximately every 2.5 seconds.
      * TRACE is filtered by the default Logger level (DEBUG), so there is zero cost in production.
@@ -107,37 +356,49 @@ public class PhysicsSystem {
      *
      * <p>Only entities with a {@link TransformComponent} and a {@link RigidbodyComponent}
      * move; kinematic ones are skipped. Only entities with a {@link TransformComponent}
-     * and a {@link ColliderComponent} collide. A collider without a rigidbody acts as an
-     * immovable obstacle.</p>
+     * and a {@link ColliderComponent} collide. A collider belongs to the nearest rigidbody at
+     * or above it (see {@link EntityTree}), and does not collide with others of the same one;
+     * with none, it acts as an immovable obstacle.</p>
+     *
+     * <p>A body inside another entity falls and bounces in the world, not in its parent's space:
+     * it is carried when a script or the editor moves the parent, not when physics does. A
+     * kinematic one is always carried.</p>
      *
      * @param registry       the ECS world to simulate
      * @param fixedDeltaTime the step length in seconds; keep it constant for stable results
      */
     public void update(Registry registry, float fixedDeltaTime) {
+        step++;
+        // Where everything is, before anything moves. (The next query reuses this one's list.)
+        var placed = registry.getEntitiesWith(BODIES);
+        for (int i = 0; i < placed.size(); i++) place(registry, placed.get(i));
+        placed = registry.getEntitiesWith(COLLIDERS);
+        for (int i = 0; i < placed.size(); i++) place(registry, placed.get(i));
 
         // =======================================================================
         // PHASE 1 — Force Integration (Semi-implicit Euler)
         // =======================================================================
-        var dynamics = registry.getEntitiesWith(TransformComponent.class, RigidbodyComponent.class);
+        var dynamics = registry.getEntitiesWith(BODIES);
 
         for (int i = 0; i < dynamics.size(); i++) {
             int entity = dynamics.get(i);
-            TransformComponent t  = registry.getComponent(entity, TransformComponent.class);
+            TransformComponent t  = place(registry, entity).at;
             RigidbodyComponent rb = registry.getComponent(entity, RigidbodyComponent.class);
 
             if (rb.isKinematic) continue;
 
-            // Gravity applied as a continuous force each step
-            rb.applyForce(GRAVITY);
-
-            // a = F * (1/m)
+            // v += a * dt, where a = F * (1/m) + g: gravity accelerates every body alike
             tempAcc.set(rb.netForce).mul(rb.getInverseMass());
-
-            // v += a * dt
+            if (rb.getInverseMass() > 0.0f) tempAcc.add(GRAVITY);
             rb.velocity.add(tempAcc.mul(fixedDeltaTime));
 
-            // Linear damping (models air resistance / surface drag)
-            rb.velocity.mul(1.0f - rb.friction * fixedDeltaTime);
+            if (rb.gravity == GravityMode.VARIABLE) {
+                rb.velocity.y *= Math.max(1.0f - rb.airResistance * fixedDeltaTime, 0.0f);
+            } else if (rb.velocity.y < 0.0f && !rb.isGrounded && rb.getInverseMass() > 0.0f) {
+                // On a floor it only leans on it, as in the other mode: at full speed it would sink in.
+                rb.velocity.y = -rb.fallSpeed;
+            }
+            rb.isGrounded = false;   // until a contact of this step says so
 
             // x += v * dt
             t.position.add(tempMove.set(rb.velocity).mul(fixedDeltaTime));
@@ -153,7 +414,7 @@ public class PhysicsSystem {
         // buildPairs() then returns only entity pairs that share at least one cell,
         // replacing the previous O(N²) exhaustive double loop.
         // =======================================================================
-        var collidables = registry.getEntitiesWith(TransformComponent.class, ColliderComponent.class);
+        var collidables = registry.getEntitiesWith(COLLIDERS);
         int N = collidables.size();
 
         // ---- Merged loop: reset collision flags + populate spatial hash grid ----
@@ -163,11 +424,14 @@ public class PhysicsSystem {
 
         for (int i = 0; i < N; i++) {
             int entity = collidables.get(i);
-            TransformComponent t = registry.getComponent(entity, TransformComponent.class);
+            Place place = place(registry, entity);
+            place.followBody();
+            TransformComponent t = place.at;
             ColliderComponent  c = registry.getComponent(entity, ColliderComponent.class);
 
             // Clear last frame's contact flag
             c.isColliding = false;
+            c.fit(t.scale);
 
             // World-space AABB centre = transform position + collider local offset
             float cx = t.position.x + c.offset.x;
@@ -208,13 +472,18 @@ public class PhysicsSystem {
             int entA = pairs[p * 2];
             int entB = pairs[p * 2 + 1];
 
-            TransformComponent  tA  = registry.getComponent(entA, TransformComponent.class);
-            ColliderComponent   cA  = registry.getComponent(entA, ColliderComponent.class);
-            RigidbodyComponent  rbA = registry.getComponent(entA, RigidbodyComponent.class);
+            Place placeA = place(registry, entA), placeB = place(registry, entB);
+            if (areOne(registry, placeA, placeB)) continue;
+            placeA.followBody();   // which an earlier pair may have pushed
+            placeB.followBody();
 
-            TransformComponent  tB  = registry.getComponent(entB, TransformComponent.class);
+            TransformComponent  tA  = placeA.at;
+            ColliderComponent   cA  = registry.getComponent(entA, ColliderComponent.class);
+            RigidbodyComponent  rbA = placeA.rigidbody;
+
+            TransformComponent  tB  = placeB.at;
             ColliderComponent   cB  = registry.getComponent(entB, ColliderComponent.class);
-            RigidbodyComponent  rbB = registry.getComponent(entB, RigidbodyComponent.class);
+            RigidbodyComponent  rbB = placeB.rigidbody;
 
             float invMassA = (rbA != null) ? rbA.getInverseMass() : 0.0f;
             float invMassB = (rbB != null) ? rbB.getInverseMass() : 0.0f;
@@ -227,90 +496,17 @@ public class PhysicsSystem {
             CollisionManifold m = CollisionManifold.lease();
             if (!NarrowPhase.test(entA, tA, cA, entB, tB, cB, m)) continue;
 
-            cA.isColliding = true;
-            cB.isColliding = true;
+            resolve(m, placeA, cA, invMassA, placeB, cB, invMassB);
+        }
 
-            // Triggers: register contact but apply no physical response
-            if (m.isTrigger) continue;
+        if (registry.isGroundSolid()) {
+            for (int i = 0; i < N; i++) meetGround(registry, collidables.get(i));
+        }
 
-            float totalInvMass = invMassA + invMassB;
-
-            // ---------------------------------------------------------------
-            // Baumgarte Positional Correction
-            // Gradually bleeds out penetration depth without introducing energy.
-            // Only applied when penetration exceeds the slop threshold.
-            // ---------------------------------------------------------------
-            float correction = Math.max(m.depth - PENETRATION_SLOP, 0.0f)
-                               / totalInvMass
-                               * BAUMGARTE_CORRECTION;
-
-            if (invMassA > 0.0f) {
-                // Push A in the -normal direction (away from B)
-                tA.position.x -= m.normal.x * correction * invMassA;
-                tA.position.y -= m.normal.y * correction * invMassA;
-                tA.position.z -= m.normal.z * correction * invMassA;
-            }
-            if (invMassB > 0.0f) {
-                // Push B in the +normal direction (away from A)
-                tB.position.x += m.normal.x * correction * invMassB;
-                tB.position.y += m.normal.y * correction * invMassB;
-                tB.position.z += m.normal.z * correction * invMassB;
-            }
-
-            // ---------------------------------------------------------------
-            // Impulse-Based Velocity Projection
-            //
-            // Relative velocity of B w.r.t. A projected onto the contact normal.
-            // Convention: normal points FROM A TOWARD B.
-            //   vRel = dot(vB - vA, normal)
-            //   vRel < 0 → objects approaching → apply impulse
-            //   vRel > 0 → already separating → skip
-            //
-            // Impulse magnitude:
-            //   j = -(1 + e) * vRel / (1/mA + 1/mB)
-            // where e = min(restitution_A, restitution_B)
-            // ---------------------------------------------------------------
-            float vBx = (rbB != null) ? rbB.velocity.x : 0.0f;
-            float vBy = (rbB != null) ? rbB.velocity.y : 0.0f;
-            float vBz = (rbB != null) ? rbB.velocity.z : 0.0f;
-
-            float vAx = (rbA != null) ? rbA.velocity.x : 0.0f;
-            float vAy = (rbA != null) ? rbA.velocity.y : 0.0f;
-            float vAz = (rbA != null) ? rbA.velocity.z : 0.0f;
-
-            float vRelN = (vBx - vAx) * m.normal.x
-                        + (vBy - vAy) * m.normal.y
-                        + (vBz - vAz) * m.normal.z;
-
-            // Already separating — no impulse needed
-            if (vRelN > 0.0f) continue;
-
-            // Coefficient of restitution — use the lesser of the two materials
-            float e = 0.0f;
-            if (rbA != null && rbB != null) {
-                e = Math.min(rbA.restitution, rbB.restitution);
-            } else if (rbA != null) {
-                e = rbA.restitution;
-            } else if (rbB != null) {
-                e = rbB.restitution;
-            }
-
-            float j = -(1.0f + e) * vRelN / totalInvMass;
-
-            float jx = m.normal.x * j;
-            float jy = m.normal.y * j;
-            float jz = m.normal.z * j;
-
-            if (rbA != null && !rbA.isKinematic) {
-                rbA.velocity.x -= jx * invMassA;
-                rbA.velocity.y -= jy * invMassA;
-                rbA.velocity.z -= jz * invMassA;
-            }
-            if (rbB != null && !rbB.isKinematic) {
-                rbB.velocity.x += jx * invMassB;
-                rbB.velocity.y += jy * invMassB;
-                rbB.velocity.z += jz * invMassB;
-            }
+        // Bodies inside other entities: their transforms say the new place from the parent.
+        dynamics = registry.getEntitiesWith(BODIES);
+        for (int i = 0; i < dynamics.size(); i++) {
+            if (isMoved(registry, dynamics.get(i))) writeBack(registry, dynamics.get(i));
         }
 
         // =======================================================================

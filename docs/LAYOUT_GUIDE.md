@@ -249,14 +249,14 @@ the keyboard.
 ### `tabs`: `panels` and `closed`
 
 ```json
-{ "type": "tabs", "height": 200, "resizable": true, "panels": ["console", "output"] }
+{ "type": "tabs", "height": 200, "resizable": true, "panels": ["assets", "console"] }
 ```
 
 - **`panels`** (required): the panels, in tab order. The first is the one shown at start.
   Each tab's title comes from code, translated by the language files; the layout never
   writes a title.
 - **`closed`**: panels of `panels` the user closed, which are not on the tab bar:
-  `"closed": ["output"]`. The editor writes this when a dock is closed from the View menu or
+  `"closed": ["console"]`. The editor writes this when a dock is closed from the View menu or
   its tab's context menu. With every panel closed, the dock takes no room. A name that is
   not one of its `panels` is a warning, and ignored.
 
@@ -272,8 +272,8 @@ file arranges them:
 
 ```json
 { "type": "panel", "panel": "toolbar", "height": 40, "children": [
-  { "type": "widget", "widget": "toggleSelect" },
-  { "type": "widget", "widget": "toggleMove" },
+  { "type": "widget", "widget": "buttonUndo" },
+  { "type": "widget", "widget": "buttonRedo" },
   { "type": "row", "gap": 12, "children": [
     { "type": "widget", "widget": "togglePlay" },
     { "type": "widget", "widget": "togglePause" }
@@ -294,7 +294,8 @@ file arranges them:
 - A widget node takes only `width`, `height`, `grow` and `hidden`.
 
 **Spacers.** Code puts named boxes in some panels, `boxSpaceBefore` and `boxSpaceAfter` in
-the toolbar, that grow to push widgets apart. They are placed like widgets. A layout can
+the toolbar, that grow to push widgets apart; while both are there, code keeps what stands
+between them in the middle of the bar. They are placed like widgets. A layout can
 also make its own: an empty row that grows, `{ "type": "row", "grow": 1 }`.
 
 ---
@@ -361,6 +362,7 @@ Every error of a screen is listed, not only the first.
 | A property the node does not take (`"color"` on a panel, `"gap"` on a tabs) | Ignored |
 | A key written twice | The last counts |
 | A widget name no panel has | Ignored |
+| A panel the editor no longer has: `output`, in place of which is the Console | Left out |
 | A widget of a rearranged panel that the file does not place | Added at the end of its panel |
 | `resizable` on a node that cannot be resized (§6) | It stays fixed |
 | A `closed` name that is not one of the tabs' `panels`, or not text | Ignored |
@@ -382,53 +384,51 @@ exists.
 
 | Panel | Code lays it out as | Widgets |
 |---|---|---|
-| `menu` | row | `menuBarMain`: the menu bar with File, Edit and View |
-| `toolbar` | row | `toggleSelect`, `toggleMove`, `toggleRotate`, `toggleScale`, `boxSpaceBefore`, `togglePlay`, `togglePause`, `buttonStop`, `boxSpaceAfter` |
+| `menu` | row | `menuBarMain`: the menu bar with File, Edit, Create and View; `boxMenuSpaceBefore`, `labelScene`, `boxMenuSpaceAfter`, `labelLayout`, `labelLayoutName`, `boxMenuRight` |
+| `toolbar` | row | `buttonSave`, `separatorSave`, `buttonUndo`, `buttonRedo`, `separatorHistory`, `toggleSelect`, `toggleMove`, `toggleRotate`, `toggleScale`, `toggleSnap`, `toggleLocalAxes`, `separatorTools`, `buttonCreateCube`, `buttonCreateQuad`, `boxSpaceBefore`, `togglePlay`, `togglePause`, `buttonStop`, `boxSpaceAfter` |
 | `hierarchy` | column | None yet |
-| `assets` | column | None yet |
+| `assets` | column | `labelAssetsLater` |
 | `viewport` | column | `surfaceScene`: the scene |
-| `console` | column | None yet |
-| `output` | column | None yet |
+| `game` | column | `surfaceGame`: what the game's camera sees; code shows it, or a line and a button when the scene has no camera. **A layout that does not place `game` gets it in the tabs `viewport` is in**, if it is in tabs |
+| `console` | column | `labelConsoleLater` |
 | `inspector` | column | None yet |
-| `status` | row | `labelEditing`, `labelPlaying`, `labelPaused`, `separatorState`, `labelFps`, `labelFpsValue`, `separatorFps`, `labelEntities`, `labelEntitiesValue`, `boxStatusSpace`, `labelProject` |
+| `status` | row | `boxStatusLeft`, `labelEditing`, `labelPlaying`, `labelPaused`, `separatorState`, `labelEntities`, `labelEntitiesValue`, `separatorSelected`, `labelSelected`, `labelSelectedName`, `boxStatusSpace`, `labelWarnings`, `labelWarningsValue`, `separatorWarnings`, `labelGraphicsApi`, `separatorApi`, `labelFpsValue`, `labelFps`, `boxStatusRight` |
 
-Of `labelEditing`, `labelPlaying` and `labelPaused`, code shows one at a time. Hiding one
-from the layout hides it for good.
+Of `labelEditing`, `labelPlaying` and `labelPaused`, code shows one at a time, and it shows the
+selection and the warnings only when there are any.
 
-The View menu can close and reopen `hierarchy`, `assets`, `inspector`, `console` and
-`output`, **when the layout puts them in `tabs`**. Put in a `panel` node instead, a dock
+The View menu can close and reopen `game`, `hierarchy`, `assets`, `inspector` and
+`console`, **when the layout puts them in `tabs`**. Put in a `panel` node instead, a dock
 cannot be closed and its View item is disabled.
 
 ---
 
 ## 11. A complete example: the factory layout
 
-The layout the engine falls back on, in the Godot and Unity arrangement: menu bar and
-toolbar on top, status bar at the bottom; between them the hierarchy over the assets on the
-left, the viewport over the console and output in the middle, and the inspector on the
-right.
+The layout the engine falls back on: menu bar and toolbar on top, status bar at the bottom;
+between them the hierarchy beside the scene, whose tabs the game shares, the assets and the
+console under both, and the inspector the whole height on the right.
 
 ```json
 {
   "name": "Factory",
-  "description": "Menu bar and toolbar on top, status bar below; hierarchy over assets on the left, viewport over console and output in the middle, inspector on the right.",
+  "description": "Menu bar and toolbar on top, status bar below; the hierarchy beside the scene and the game, assets and console under both, the inspector the whole height on the right.",
   "format": 1,
 
   "screens": {
     "editor": {
-      "root": { "type": "column", "padding": 6, "gap": 6, "alignX": "stretch", "children": [
-        { "type": "panel", "panel": "menu",    "height": 28 },
+      "root": { "type": "column", "alignX": "stretch", "children": [
+        { "type": "panel", "panel": "menu",    "height": 32 },
         { "type": "panel", "panel": "toolbar", "height": 40 },
-        { "type": "row", "grow": 1, "gap": 6, "alignY": "stretch", "children": [
-          { "type": "column", "width": 260, "resizable": true, "gap": 6, "alignX": "stretch", "children": [
-            { "type": "tabs", "grow": 1, "panels": ["hierarchy"] },
-            { "type": "tabs", "height": 280, "resizable": true, "panels": ["assets"] }
+        { "type": "row", "grow": 1, "padding": 4, "gap": 4, "alignY": "stretch", "children": [
+          { "type": "column", "grow": 1, "gap": 4, "alignX": "stretch", "children": [
+            { "type": "row", "grow": 1, "gap": 4, "alignY": "stretch", "children": [
+              { "type": "tabs", "width": 262, "resizable": true, "panels": ["hierarchy"] },
+              { "type": "tabs", "grow": 1, "panels": ["viewport", "game"] }
+            ]},
+            { "type": "tabs", "height": 236, "resizable": true, "panels": ["assets", "console"] }
           ]},
-          { "type": "column", "grow": 1, "gap": 6, "alignX": "stretch", "children": [
-            { "type": "tabs", "grow": 1, "panels": ["viewport"] },
-            { "type": "tabs", "height": 200, "resizable": true, "panels": ["console", "output"] }
-          ]},
-          { "type": "tabs", "width": 320, "resizable": true, "panels": ["inspector"] }
+          { "type": "tabs", "width": 336, "resizable": true, "panels": ["inspector"] }
         ]},
         { "type": "panel", "panel": "status", "height": 24 }
       ]}
@@ -439,33 +439,33 @@ right.
 
 Reading it from the top:
 
-- The root `column` stacks four things and stretches each across the window (`alignX`).
-  `padding` keeps 6 pixels clear around the window's edge, `gap` 6 between rows.
+- The root `column` stacks four things and stretches each across the window (`alignX`). It has
+  no `padding` nor `gap`, so the bars touch the window's edges and one another.
 - The menu bar, toolbar and status bar have fixed heights. The middle `row` has `grow: 1`,
-  so it takes all the height they leave, and stretches its three children to its full
-  height (`alignY`).
-- In the middle row, the left column (260 wide) and the inspector (320 wide) are fixed and
-  `resizable`; the middle column has `grow: 1`, so it takes the width left over, and gives
-  and takes room as the user drags the side docks' edges.
-- In each column, the top `tabs` grows and the bottom one is fixed and resizable: dragging
-  the edge between them moves room from one to the other.
+  so it takes all the height they leave, and stretches its two children to its full height
+  (`alignY`). Its `padding` and `gap` leave 4 pixels around and between the docks.
+- In the middle row the inspector (336 wide) is fixed and `resizable`; the `column` beside it
+  has `grow: 1`, so it takes the width left over, and gives and takes room as the user drags
+  the inspector's edge.
+- That column stacks a `row`, which grows, over the assets and the console, 236 high and
+  resizable. In the row the hierarchy is 262 wide and the scene takes the rest.
 - Every dock is a `tabs`, so each shows its title on a tab, can be closed from the View
-  menu, and could take more panels: `"panels": ["console", "output"]` puts two in one dock.
+  menu, and can take more panels: `"panels": ["assets", "console"]` puts two in one dock.
 
 ---
 
 ## 12. Recipes
 
 **Arranged as Unreal's.** Viewport in the middle, inspector and hierarchy side by side on the
-right, the assets with the console and output at the bottom:
+right, the assets with the console at the bottom:
 
 ```json
-{ "type": "row", "grow": 1, "gap": 6, "alignY": "stretch", "children": [
-  { "type": "tabs", "grow": 1, "panels": ["viewport"] },
+{ "type": "row", "grow": 1, "gap": 4, "padding": 4, "alignY": "stretch", "children": [
+  { "type": "tabs", "grow": 1, "panels": ["viewport", "game"] },
   { "type": "tabs", "width": 300, "resizable": true, "panels": ["inspector"] },
   { "type": "tabs", "width": 260, "resizable": true, "panels": ["hierarchy"] }
 ]},
-{ "type": "tabs", "height": 220, "resizable": true, "panels": ["assets", "console", "output"] }
+{ "type": "tabs", "height": 220, "resizable": true, "panels": ["assets", "console"] }
 ```
 
 These two go inside the root column, in place of the factory's middle row. Here, the bottom
@@ -477,15 +477,18 @@ dock is resizable because the middle row above it grows.
 { "type": "panel", "panel": "menu", "hidden": true },
 { "type": "panel", "panel": "toolbar", "height": 40, "children": [
   { "type": "widget", "widget": "menuBarMain" },
-  { "type": "widget", "widget": "toggleSelect" },
-  { "type": "widget", "widget": "toggleMove" },
-  { "type": "widget", "widget": "toggleRotate" },
-  { "type": "widget", "widget": "toggleScale" },
+  { "type": "widget", "widget": "buttonSave" },
+  { "type": "widget", "widget": "buttonUndo" },
+  { "type": "widget", "widget": "buttonRedo" },
+  { "type": "widget", "widget": "buttonCreateCube" },
+  { "type": "widget", "widget": "buttonCreateQuad" },
   { "type": "widget", "widget": "boxSpaceBefore" },
   { "type": "widget", "widget": "togglePlay" },
   { "type": "widget", "widget": "togglePause" },
   { "type": "widget", "widget": "buttonStop" },
-  { "type": "widget", "widget": "boxSpaceAfter" }
+  { "type": "widget", "widget": "boxSpaceAfter" },
+  { "type": "widget", "widget": "separatorSave", "hidden": true },
+  { "type": "widget", "widget": "separatorHistory", "hidden": true }
 ]}
 ```
 
@@ -497,4 +500,4 @@ before them and hide `boxSpaceAfter`.
 **No status bar:** leave the `status` panel out, or give it `"hidden": true`.
 
 **Two docks sharing the left side, as tabs:** `{ "type": "tabs", "grow": 1, "panels":
-["hierarchy", "assets"] }` in place of the left column.
+["hierarchy", "assets"] }` in place of the hierarchy's, and `["console"]` alone at the bottom.

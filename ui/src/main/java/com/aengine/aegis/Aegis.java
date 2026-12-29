@@ -9,7 +9,7 @@ package com.aengine.aegis;
  *
  * <pre>{@code
  * Aegis aegis = new Aegis(512);
- * aegis.loadFont("/fonts/DejaVuSans/DejaVuSans.ttf", 18.0f, 512, 128);
+ * aegis.loadFont("/fonts/IBMPlex/IBMPlexSans-Regular.ttf", 17.0f, 512, 128);
  *
  * // once per frame
  * aegis.begin(width, height);
@@ -42,7 +42,7 @@ public final class Aegis {
      * hundred controls sits well inside it; filling it fails loudly at build time, never in
      * the frame loop.
      */
-    private static final int LAYOUT_NODES = 1024;
+    public static final int LAYOUT_NODES = 1024;
 
     private final AegisRenderer renderer;
     private final AegisDrawList drawList;
@@ -52,13 +52,20 @@ public final class Aegis {
     private final AegisScreens  screens;
 
     /**
-     * The font text is drawn with when a call does not name one.
+     * The font of each {@link AegisText}, and what it was loaded from, to bake it again at another
+     * scale. A text call that does not name a font takes the normal one.
      *
      * <p>Held here rather than passed per call because every label in an editor uses the same
      * font, and threading it through every text call is the kind of repetition a front door
      * exists to remove.</p>
      */
-    private AegisFont font;
+    private final AegisFont[] fonts    = new AegisFont[AegisText.values().length];
+    private final FontFile[] fontFiles = new FontFile[fonts.length];
+
+    private record FontFile(String path, float height, int atlasWidth, int atlasHeight) {}
+
+    /** What the program can do, by name. */
+    private final AegisActions actions = new AegisActions();
 
     /** The icons widgets draw, or null before loadIcons — step 4b. */
     private AegisIcons icons;
@@ -72,10 +79,9 @@ public final class Aegis {
     private float viewportHeight;
     private float scale = 1.0f;
 
-    /** What the font and the icons were loaded from, to bake them again at another scale, and the scale they were baked for. */
-    private String fontPath, iconsMap;
-    private float  fontSize, iconsSize;
-    private int    fontAtlasWidth, fontAtlasHeight;
+    /** What the icons were loaded from, to bake them again at another scale, and the scale everything was baked for. */
+    private String iconsMap;
+    private float  iconsSize;
     private float  bakedScale = 1.0f;
 
     /**
@@ -97,7 +103,7 @@ public final class Aegis {
      * @param maxQuads shapes per frame, as in {@link #Aegis(int)}
      * @return an Aegis that never touches the graphics backend
      */
-    static Aegis headless(int maxQuads) {
+    public static Aegis headless(int maxQuads) {
         return new Aegis(maxQuads, false);
     }
 
@@ -125,14 +131,34 @@ public final class Aegis {
      */
     public AegisFont loadFont(String resourcePath, float pixelHeight,
                               int atlasWidth, int atlasHeight) {
-        AegisFont loaded = new AegisFont(resourcePath, pixelHeight, atlasWidth, atlasHeight, renderer != null, bakedScale);
-        if (font != null) font.cleanup();
-        font = loaded;
-        fontPath = resourcePath;
-        fontSize = pixelHeight;
-        fontAtlasWidth  = atlasWidth;
-        fontAtlasHeight = atlasHeight;
+        return loadFont(AegisText.NORMAL, resourcePath, pixelHeight, atlasWidth, atlasHeight);
+    }
+
+    /**
+     * Loads the font of one use of text, in place of the {@linkplain AegisText#NORMAL normal} one.
+     * Load it before making widgets, and at a height that gives the lines of the normal font: a
+     * widget is as tall as those.
+     *
+     * @param use          what is written in it
+     * @param resourcePath classpath path of the .ttf
+     * @param pixelHeight  size the glyphs are rasterised at, in units
+     * @param atlasWidth   atlas width, in units
+     * @param atlasHeight  atlas height, in units
+     * @return the font
+     */
+    public AegisFont loadFont(AegisText use, String resourcePath, float pixelHeight,
+                              int atlasWidth, int atlasHeight) {
+        FontFile file = new FontFile(resourcePath, pixelHeight, atlasWidth, atlasHeight);
+        AegisFont loaded = bake(file);
+        int i = use.ordinal();
+        if (fonts[i] != null) fonts[i].cleanup();
+        fonts[i] = loaded;
+        fontFiles[i] = file;
         return loaded;
+    }
+
+    private AegisFont bake(FontFile file) {
+        return new AegisFont(file.path, file.height, file.atlasWidth, file.atlasHeight, renderer != null, bakedScale);
     }
 
     /**
@@ -155,10 +181,11 @@ public final class Aegis {
      */
     private void rebake(float scale) {
         bakedScale = scale;
-        if (fontPath != null) {
-            AegisFont loaded = new AegisFont(fontPath, fontSize, fontAtlasWidth, fontAtlasHeight, renderer != null, scale);
-            if (font != null) font.cleanup();
-            font = loaded;
+        for (int i = 0; i < fonts.length; i++) {
+            if (fontFiles[i] == null) continue;
+            AegisFont loaded = bake(fontFiles[i]);
+            fonts[i].cleanup();
+            fonts[i] = loaded;
         }
         if (iconsMap != null) {
             AegisIcons loaded = new AegisIcons(iconsMap, iconsSize, renderer != null, scale);
@@ -194,8 +221,21 @@ public final class Aegis {
      */
     public AegisIcons icons() { return icons; }
 
-    /** Draws an icon of the current set; nothing without one. For widgets. */
-    void addIcon(int icon, float x, float y, float[] rgba) {
+    /** Draws a filled shape of four corners, in order around it; see {@link AegisDrawList#addQuad}. */
+    public void addQuad(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3,
+                        float r, float g, float b, float a) {
+        drawList.addQuad(x0, y0, x1, y1, x2, y2, x3, y3, r, g, b, a);
+    }
+
+    /**
+     * Draws an icon of the current set; nothing without one.
+     *
+     * @param icon an index {@link AegisIcons#find} gave
+     * @param x    the left edge of the square it sits in, {@link AegisIcons#size} on a side
+     * @param y    its top edge
+     * @param rgba the colour
+     */
+    public void addIcon(int icon, float x, float y, float[] rgba) {
         if (icons != null) icons.draw(drawList, icon, x, y, rgba);
     }
 
@@ -314,6 +354,23 @@ public final class Aegis {
                                float br, float bg, float bb, float ba, float borderWidth) {
         drawList.addRoundedRect(x, y, width, height, radius,
                                 r, g, b, a, br, bg, bb, ba, borderWidth);
+    }
+
+    /**
+     * Draws a line with round ends; see {@link AegisDrawList#addLine}.
+     *
+     * @param x0    where it begins, in interface units, origin top-left
+     * @param y0    where it begins, down
+     * @param x1    where it ends
+     * @param y1    where it ends, down
+     * @param width how thick it is
+     * @param r     red, 0..1
+     * @param g     green, 0..1
+     * @param b     blue, 0..1
+     * @param a     alpha, 0..1, straight
+     */
+    public void addLine(float x0, float y0, float x1, float y1, float width, float r, float g, float b, float a) {
+        drawList.addLine(x0, y0, x1, y1, width, r, g, b, a);
     }
 
     /**
@@ -524,6 +581,13 @@ public final class Aegis {
      */
     public AegisScreens screens() { return screens; }
 
+    /**
+     * What the program can do, by name: what menu items, buttons and keys ask for.
+     *
+     * @return the actions, none until the program adds them
+     */
+    public AegisActions actions() { return actions; }
+
     // -----------------------------------------------------------------------------------
     // Escape hatches and lifecycle
     // -----------------------------------------------------------------------------------
@@ -533,7 +597,18 @@ public final class Aegis {
      *
      * @return the font, or {@code null} before {@link #loadFont}
      */
-    public AegisFont font() { return font; }
+    public AegisFont font() { return font(AegisText.NORMAL); }
+
+    /**
+     * The font of one use of text: its own, or else the normal one.
+     *
+     * @param use what is written
+     * @return the font, or null before {@link #loadFont}
+     */
+    public AegisFont font(AegisText use) {
+        AegisFont own = fonts[use.ordinal()];
+        return own != null ? own : fonts[AegisText.NORMAL.ordinal()];
+    }
 
     /**
      * The draw list underneath, for code working at the layer rather than at the front door.
@@ -542,9 +617,9 @@ public final class Aegis {
      */
     public AegisDrawList drawList() { return drawList; }
 
-    /** Releases the font and the renderer. Must run on the render thread, before the context goes. */
+    /** Releases the fonts and the renderer. Must run on the render thread, before the context goes. */
     public void cleanup() {
-        if (font != null) font.cleanup();
+        for (AegisFont font : fonts) if (font != null) font.cleanup();
         if (icons != null) icons.cleanup();
         if (renderer != null) renderer.cleanup();
     }
@@ -554,6 +629,7 @@ public final class Aegis {
      * the draw list, which is where the mistake would otherwise surface.
      */
     private AegisFont requireFont() {
+        AegisFont font = font();
         if (font == null) {
             throw new IllegalStateException(
                 "No font loaded. Call loadFont(...) once before drawing text, "

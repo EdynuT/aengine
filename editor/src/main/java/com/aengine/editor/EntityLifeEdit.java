@@ -1,5 +1,6 @@
 package com.aengine.editor;
 
+import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.NameComponent;
 
@@ -7,27 +8,30 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * An entity created, or deleted: undo takes away what was created, or puts back what was
- * deleted, and redo the other way.
+ * An entity created, or deleted, with all that is inside it: undo takes away what was created,
+ * or puts back what was deleted, and redo the other way.
  *
- * <p>The entity comes back under the ID it had, with the very components it had: the other
- * edits in the history name entities by ID, and must find the same one. That holds because the
+ * <p>Each comes back under the ID it had, with the very components it had: the other edits in
+ * the history name entities by ID, and must find the same one. That holds because the
  * history is walked in order — when this edit is undone, everything recorded after it has been
  * undone first, so the ID is still free to take back.</p>
  */
 public final class EntityLifeEdit implements UndoableEdit {
 
+    /** One of the entities, with its components: its place in the tree is one of them. */
+    private record Kept(int entity, List<Object> components) {}
+
     private final Registry registry;
     private final int entity;
     private final boolean created;
-    private final List<Object> components = new ArrayList<>();
+    /** The entity and what is inside it, each after the one it is inside. */
+    private final List<Kept> kept = new ArrayList<>();
     private final String name;
 
     private EntityLifeEdit(Registry registry, int entity, boolean created) {
         this.registry = registry;
         this.entity = entity;
         this.created = created;
-        registry.componentsOf(entity, components);
         NameComponent n = registry.getComponent(entity, NameComponent.class);
         this.name = n == null ? "entity" : n.name;
     }
@@ -66,14 +70,29 @@ public final class EntityLifeEdit implements UndoableEdit {
     @Override public void redo() { if (created) putBack(); else remove(); }
 
     private void remove() {
+        // As they are now: Play and Stop, or another edit, may have changed them since.
+        kept.clear();
+        keep(entity);
         registry.destroyEntity(entity);
-        if (EditorState.getSelectedEntity() == entity) EditorState.deselect();
+        int selected = EditorState.getSelectedEntity();
+        if (selected != -1 && !registry.isAlive(selected)) EditorState.deselect();
+    }
+
+    private void keep(int one) {
+        List<Object> components = new ArrayList<>();
+        registry.componentsOf(one, components);
+        kept.add(new Kept(one, components));
+        Registry.FastEntityView inside = new Registry.FastEntityView();
+        EntityTree.childrenOf(registry, one, inside);
+        for (int i = 0; i < inside.size(); i++) keep(inside.get(i));
     }
 
     private void putBack() {
-        if (!registry.restoreEntity(entity)) {
-            throw new IllegalStateException("Entity " + entity + " cannot be brought back: its ID is in use");
+        for (Kept k : kept) {
+            if (!registry.restoreEntity(k.entity)) {
+                throw new IllegalStateException("Entity " + k.entity + " cannot be brought back: its ID is in use");
+            }
+            for (Object component : k.components) registry.addComponent(k.entity, component);
         }
-        for (Object component : components) registry.addComponent(entity, component);
     }
 }

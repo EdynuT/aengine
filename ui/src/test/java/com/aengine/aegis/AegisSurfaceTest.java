@@ -3,6 +3,9 @@ package com.aengine.aegis;
 import org.junit.jupiter.api.Test;
 
 import java.io.StringReader;
+import java.lang.management.ManagementFactory;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -73,6 +76,81 @@ class AegisSurfaceTest {
         ae.setSurfaceTexture(surface, 7, true);
         tree.focus(surface);
         assertDoesNotThrow(shell::draw, "a framebuffer's texture, with its focused edge");
+    }
+
+    @Test
+    void whatIsDrawnOverASurfaceIsToldWhereItIs() {
+        int surface = ae.surface(shell.root, "surfaceScene");
+        layout.setSize(surface, 400.0f, 300.0f);
+        shell.frame();
+        float[] told = new float[4];
+        ae.setSurfaceOverlay(surface, (aegis, x, y, width, height) -> {
+            told[0] = x; told[1] = y; told[2] = width; told[3] = height;
+            aegis.addLine(x - 50, y, x + width + 50, y + height, 2, 1, 1, 1, 1);
+        });
+        shell.draw();
+        assertEquals(layout.x(surface), told[0]);
+        assertEquals(layout.y(surface), told[1]);
+        assertEquals(layout.width(surface), told[2]);
+        assertEquals(layout.height(surface), told[3]);
+
+        told[2] = 0;
+        ae.setSurfaceOverlay(surface, null);
+        shell.draw();
+        assertEquals(0, told[2], "none any more");
+    }
+
+    @Test
+    void whatIsDrawnOverASurfaceIsClippedToIt() {
+        int surface = ae.surface(shell.root, "surfaceScene");
+        layout.setSize(surface, 400.0f, 300.0f);
+        shell.frame();
+        int[] first = new int[1];
+        ae.setSurfaceOverlay(surface, (aegis, x, y, width, height) -> {
+            first[0] = aegis.drawList().indexCount();
+            aegis.addLine(x - 50, y - 50, x + width + 50, y + height + 50, 2, 1, 1, 1, 1);
+        });
+        shell.draw();
+
+        AegisDrawList list = shell.aegis.drawList();
+        int line = 0;
+        while (list.commandIndexOffset(line) + list.commandIndexCount(line) <= first[0]) line++;
+        assertEquals(layout.x(surface), list.commandClipX(line));
+        assertEquals(layout.y(surface), list.commandClipY(line));
+        assertEquals(400.0f, list.commandClipW(line));
+        assertEquals(300.0f, list.commandClipH(line));
+    }
+
+    @Test
+    void aMenuIsDrawnAboveTheOverlay() {
+        int surface = ae.surface(shell.root, "surfaceScene");
+        layout.setSize(surface, 400.0f, 300.0f);
+        int popup = layout.column(AegisLayout.NONE);   // menus are overlays, drawn as this one is
+        int inPopup = ae.surface(popup, "surfacePopup");
+        layout.setSize(inPopup, 50.0f, 50.0f);
+        List<String> drawn = new ArrayList<>();
+        ae.setSurfaceOverlay(inPopup, (aegis, x, y, width, height) -> drawn.add("popup"));
+        ae.setSurfaceOverlay(surface, (aegis, x, y, width, height) -> drawn.add("scene"));
+        ae.showPopup(popup, 10.0f, 10.0f);
+        shell.frame();
+        shell.draw();
+        assertEquals(List.of("scene", "popup"), drawn);
+    }
+
+    @Test
+    void anOverlayDrawnAgainAllocatesNothing() {
+        int surface = ae.surface(shell.root, "surfaceScene");
+        layout.setSize(surface, 400.0f, 300.0f);
+        ae.setSurfaceOverlay(surface, (aegis, x, y, width, height) -> {
+            float[] axis = ae.style().axisX;
+            aegis.addLine(x, y, x + width, y + height, 2, axis[0], axis[1], axis[2], axis[3]);
+        });
+        shell.frame();
+        for (int i = 0; i < 20_000; i++) shell.draw();
+        var threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        long before = threads.getCurrentThreadAllocatedBytes();
+        for (int i = 0; i < 1_000; i++) shell.draw();
+        assertEquals(0, (threads.getCurrentThreadAllocatedBytes() - before) / 1_000, "bytes a frame");
     }
 
     @Test

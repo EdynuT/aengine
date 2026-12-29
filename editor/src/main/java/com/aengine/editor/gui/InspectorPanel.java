@@ -2,42 +2,61 @@ package com.aengine.editor.gui;
 
 import com.aengine.aegis.AegisLayout;
 import com.aengine.aegis.AegisScreens;
+import com.aengine.aegis.AegisText;
 import com.aengine.aegis.AegisTree;
 import com.aengine.aegis.AegisWidgets;
-import com.aengine.editor.InspectorEdit.Field;
-import org.joml.Vector3f;
-import org.joml.Vector4f;
+import com.aengine.ecs.Registry;
+import com.aengine.ecs.components.NameComponent;
+import com.aengine.ecs.components.UnknownComponents;
+import com.aengine.ecs.serialization.ComponentField;
+import com.aengine.ecs.serialization.ComponentRegistry;
+import com.aengine.editor.ComponentEdit;
+import com.aengine.editor.ComponentLifeEdit;
+import com.aengine.editor.UndoableEdit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 
 /**
- * The Inspector dock: the selected entity's name, position, rotation, scale and colour, each
- * shown and edited in place.
+ * The Inspector dock: the selected entity's name, and a section for each of its components, whose
+ * fields are shown and edited in place. A menu adds the components it has not, and each section's
+ * own removes that one or puts its values back.
  *
- * <p>Every frame the editor hands it what the entity holds ({@link #show}); a field shows the
- * entity's value unless it has focus, so a value being typed is not overwritten, while one
- * changed elsewhere — by a drag in the viewport, by Undo — is shown at once. After the
- * interface's update, {@link #changed()} says which field the user changed, if any, and the
- * editor reads the new value and applies it, as an edit Undo can take back.</p>
+ * <p>The sections come from the {@link ComponentRegistry}, not from code here: a component someone
+ * registers has one. They are all made as the editor starts and then shown or hidden, so a theme
+ * and a locale find every widget whatever is selected.</p>
+ *
+ * <p>Every frame the editor hands it the entity ({@link #show}), and after the interface's update
+ * has it apply what the user did ({@link #apply}). A number being typed is not overwritten, while a
+ * value changed elsewhere — by a drag in the viewport, by Undo, by physics — is shown at once.</p>
  */
 public final class InspectorPanel {
 
-    /** Within this of the entity's value, a spinner is left as it shows: no rewrite every frame. */
-    private static final float SAME = 0.0005f;
+    static final int NONE = -1;
 
     private final AegisWidgets ae;
     private final AegisLayout layout;
     private final AegisTree tree;
 
-    private final int labelNothing, content, colorSection;
-    private final int fieldName;
-    private final int[] position = new int[3], rotation = new int[3], scale = new int[3];
-    /** Each channel, 0 to 255: a slider and, beside it, a spinner to type or drag the number. */
-    private final int[] color = new int[3], colorNumber = new int[3];
+    private final int labelNothing, content, labelName, fieldName;
+    private final int labelUnknown;
+    private final int[] unknownNames = new int[4];
+    private final int buttonAdd, menuComponent, itemReset, itemRemove;
+    private final ComponentField name;
+    private final ComponentSection[] sections;
+    /** For each registered component, its item in the Add menu; the name's comes first. */
+    private final Class<?>[] types;
+    private final int[] addItems;
 
-    /** The entity shown, or -1; and the field the user changed this frame, or null. */
-    private int entity = -1;
-    private Field changed;
+    private int entity = NONE;
+    private boolean playing;
+    private String nameShown = "";
+    private UnknownComponents unknown;
+    private int unknownCount = -1;
+    /** The section whose menu is open, or was last. */
+    private ComponentSection menuOf;
 
-    InspectorPanel(AegisScreens screens, AegisWidgets ae, AegisLayout layout, AegisTree tree) {
+    InspectorPanel(AegisScreens screens, AegisWidgets ae, AegisLayout layout, AegisTree tree, ComponentRegistry components) {
         this.ae = ae;
         this.layout = layout;
         this.tree = tree;
@@ -50,191 +69,176 @@ public final class InspectorPanel {
         screens.setPanelTitle("inspector", "Inspector");
 
         labelNothing = ae.label(panel, "labelNothingSelected", "Nothing selected");
+        ae.setDim(labelNothing, true);
 
         content = layout.column(panel);
-        layout.setNodeName(content, "boxInspectorContent");
         layout.setGap(content, 6.0f);
         layout.setAlignX(content, AegisLayout.Align.STRETCH);
 
-        ae.label(content, "labelName", "Name");
-        fieldName = ae.textField(content, "fieldName", 64);
+        labelName = ae.label(content, "labelName", "Name");
+        ae.setTextUse(labelName, AegisText.TITLE);
+        fieldName = ae.textField(content, "fieldName");
+        name = components.fields(NameComponent.class).getFirst();
 
-        ae.separator(content, "separatorTransform");
-        ae.label(content, "labelPosition", "Position");
-        vectorRow(content, "Position", position, -100_000.0f, 100_000.0f, 0.1f);
-        ae.label(content, "labelRotation", "Rotation");
-        vectorRow(content, "Rotation", rotation, -180.0f, 180.0f, 1.0f);
-        // An angle goes round: 179, 180, -179 — never stopping at an end.
-        for (int spinner : rotation) ae.setSpinnerWraps(spinner, true);
-        ae.label(content, "labelScale", "Scale");
-        vectorRow(content, "Scale", scale, 0.0f, 100_000.0f, 0.1f);
+        menuComponent = ae.contextMenu("menuComponent");
+        itemReset  = ae.menuItem(menuComponent, "menuItemReset", "Reset its values");
+        itemRemove = ae.menuItem(menuComponent, "menuItemRemove", "Remove from the entity");
+        int menuAdd = ae.contextMenu("menuAddComponent");
 
-        colorSection = layout.column(content);
-        layout.setNodeName(colorSection, "boxColor");
-        layout.setGap(colorSection, 6.0f);
-        layout.setAlignX(colorSection, AegisLayout.Align.STRETCH);
-        ae.separator(colorSection, "separatorColor");
-        ae.label(colorSection, "labelColor", "Colour");
-        String[] channels = { "R", "G", "B" };
-        for (int i = 0; i < 3; i++) {
-            int row = layout.row(colorSection);
-            layout.setNodeName(row, "boxColor" + channels[i]);
-            layout.setGap(row, 6.0f);
-            layout.setAlignY(row, AegisLayout.Align.CENTER);
-            ae.label(row, "labelColor" + channels[i], channels[i]);
-            color[i] = ae.slider(row, "sliderColor" + channels[i], 0.0f, 255.0f, 255.0f);
-            ae.setSliderShowsValue(color[i], false);   // the spinner beside it shows the number
-            layout.setGrow(color[i], 1.0f);
-            colorNumber[i] = ae.spinner(row, "spinnerColor" + channels[i], 0.0f, 255.0f, 255.0f, 1.0f);
-            ae.setSpinnerDraggable(colorNumber[i], true);
-            layout.setWidth(colorNumber[i], 64.0f);
+        List<Class<?>> registered = components.types();
+        types = registered.toArray(new Class<?>[0]);
+        addItems = new int[types.length];
+        sections = new ComponentSection[types.length];   // the name's stays null: it has the field above
+        for (int i = 0; i < types.length; i++) {
+            String name = shortName(types, i);
+            addItems[i] = ae.menuItem(menuAdd, "menuItem" + name, ComponentSection.sentence(name));
+            if (types[i] == NameComponent.class) continue;
+            sections[i] = new ComponentSection(ae, layout, tree, content, name,
+                components.create(types[i]), components.fields(types[i]), menuComponent);
         }
 
-        show(-1, null, null, null, null);
+        labelUnknown = ae.label(content, "labelUnknown", "Not known to the engine, kept as it is:");
+        ae.setDim(labelUnknown, true);
+        for (int i = 0; i < unknownNames.length; i++) {
+            unknownNames[i] = ae.label(content, "labelUnknownName" + (i + 1), "");
+            ae.setLabel(unknownNames[i], " ");   // code's text from the start: nothing for a locale to translate
+        }
+
+        ae.separator(content, "separatorAdd");
+        buttonAdd = ae.menuButton(content, "buttonAddComponent", "Add component");
+        ae.setButtonMenu(buttonAdd, menuAdd);
+
+        layout.setHidden(content, true);
     }
 
-    /** A row of three spinners, X, Y and Z, sharing the width between them. */
-    private void vectorRow(int parent, String what, int[] into, float min, float max, float step) {
-        int row = layout.row(parent);
-        layout.setNodeName(row, "box" + what);
-        layout.setGap(row, 4.0f);
-        String[] axes = { "X", "Y", "Z" };
-        for (int i = 0; i < 3; i++) {
-            into[i] = ae.spinner(row, "spinner" + what + axes[i], min, max, 0.0f, step);
-            ae.setSpinnerDecimals(into[i], 3);
-            ae.setSpinnerDraggable(into[i], true);
-            ae.setTooltip(into[i], axes[i]);
-            layout.setWidth(into[i], 40.0f);   // the least; growing shares out the rest
-            layout.setGrow(into[i], 1.0f);
+    /** "AudioSourceComponent" as "AudioSource", unless another component would have that name too. */
+    private static String shortName(Class<?>[] types, int index) {
+        String name = types[index].getSimpleName(), cut = name.replaceAll("(?<=.)Component$", "");
+        for (int i = 0; i < types.length; i++) {
+            if (i != index && types[i].getSimpleName().replaceAll("(?<=.)Component$", "").equals(cut)) return name;
         }
+        return cut;
     }
 
     /**
-     * Shows an entity, or that nothing is selected. Call every frame, before the interface's
-     * update.
+     * Shows an entity. Call it every frame before the interface's update, with the lock the
+     * registry is changed under.
      *
-     * @param entity   the selected entity, or -1
-     * @param name     its name, or null
-     * @param position its position, or null for none
-     * @param rotation its rotation in degrees
-     * @param scale    its scale
+     * @param entity  the entity, or {@link #NONE}
+     * @param playing whether the game runs: its values can be changed, its components stay
      */
-    void show(int entity, String name, Vector3f position, Vector3f rotation, Vector3f scale) {
-        boolean shown = entity != -1 && position != null;
-        layout.setHidden(labelNothing, shown);
-        layout.setHidden(content, !shown);
+    public void show(Registry registry, int entity, boolean playing) {
+        // Another entity, with something typed for the one shown: focus leaves the field, which
+        // takes what was typed, and the other is shown from the next frame.
+        if (entity != this.entity && isTyping()) {
+            tree.focus(AegisLayout.NONE);
+            entity = this.entity;
+        }
         boolean other = entity != this.entity;
-        this.entity = shown ? entity : -1;
-        if (!shown) return;
+        this.entity  = entity;
+        this.playing = playing;
+        layout.setHidden(labelNothing, entity != NONE);
+        layout.setHidden(content, entity == NONE);
+        if (entity == NONE) return;
 
-        if (name != null && (other || !hasFocus(fieldName)) && !name.contentEquals(ae.text(fieldName))) {
-            ae.setText(fieldName, name);
-        }
-        showVector(this.position, position, other);
-        showVector(this.rotation, wrapAngles(rotation), other);
-        showVector(this.scale,    scale,    other);
-    }
-
-    /**
-     * Shows the entity's colour, or hides the colour section for an entity that has none.
-     * Call after {@link #show}, every frame.
-     *
-     * @param rgba the colour, or null
-     */
-    void showColor(Vector4f rgba) {
-        layout.setHidden(colorSection, rgba == null);
-        if (rgba == null) return;
-        for (int i = 0; i < 3; i++) {
-            float channel = Math.round(rgba.get(i) * 255.0f);
-            if (Math.abs(ae.sliderValue(color[i]) - channel) > SAME && !hasFocus(color[i])) {
-                ae.setSliderValue(color[i], channel);
-            }
-            if (Math.abs(ae.spinnerValue(colorNumber[i]) - channel) > SAME && !hasFocus(colorNumber[i])) {
-                ae.setSpinnerValue(colorNumber[i], channel);
+        NameComponent named = registry.getComponent(entity, NameComponent.class);
+        layout.setHidden(labelName, named == null);
+        layout.setHidden(fieldName, named == null);
+        if (named != null) {
+            String is = named.name == null ? "" : named.name;
+            if ((other || !isTypingName()) && !is.equals(nameShown)) {
+                nameShown = is;
+                ae.setText(fieldName, is);
             }
         }
+
+        boolean lacks = false;
+        for (int i = 0; i < types.length; i++) {
+            Object component = registry.getComponent(entity, types[i]);
+            layout.setHidden(addItems[i], component != null);
+            lacks |= component == null;
+            if (sections[i] == null) continue;
+            sections[i].show(component, other);
+            ae.setEnabled(sections[i].more, !playing);
+        }
+        ae.setEnabled(buttonAdd, lacks && !playing);
+        showUnknown(registry.getComponent(entity, UnknownComponents.class));
     }
 
-    private void showVector(int[] spinners, Vector3f value, boolean other) {
-        for (int i = 0; i < 3; i++) {
-            float v = value.get(i);
-            if ((other || !hasFocus(spinners[i])) && Math.abs(ae.spinnerValue(spinners[i]) - v) > SAME) {
-                ae.setSpinnerValue(spinners[i], v);
+    private void showUnknown(UnknownComponents unknown) {
+        int count = unknown == null ? 0 : unknown.data.size();
+        layout.setHidden(labelUnknown, count == 0);
+        if (unknown == this.unknown && count == unknownCount) return;
+        this.unknown = unknown;
+        unknownCount = count;
+        List<String> names = unknown == null ? List.of() : names(unknown);
+        for (int i = 0; i < unknownNames.length; i++) {
+            layout.setHidden(unknownNames[i], i >= names.size());
+            if (i >= names.size()) continue;
+            boolean more = i == unknownNames.length - 1 && names.size() > unknownNames.length;
+            ae.setLabel(unknownNames[i], more ? "+ " + (names.size() - i) : names.get(i));
+        }
+    }
+
+    /** The components it keeps, and, of those the engine knows, the fields: "MeshComponent.glow". */
+    List<String> names(UnknownComponents unknown) {
+        List<String> names = new ArrayList<>();
+        for (var e : unknown.data.entrySet()) {
+            boolean known = false;
+            for (Class<?> type : types) known |= type.getSimpleName().equals(e.getKey());
+            if (known && e.getValue().isJsonObject()) {
+                for (String field : e.getValue().getAsJsonObject().keySet()) names.add(e.getKey() + "." + field);
+            } else {
+                names.add(e.getKey());
             }
         }
+        return names;
     }
 
-    private boolean hasFocus(int node) { return tree.focused() == node; }
+    private boolean isTypingName() { return !nameShown.contentEquals(ae.text(fieldName)); }
 
-    /** Scratch for {@link #wrapAngles}. */
-    private final Vector3f angles = new Vector3f();
-
-    /**
-     * Angles taken round into (-180, 180], as the rotation spinners show them — so an entity
-     * turned 270 degrees, the same as -90, is not rewritten into its spinner every frame.
-     */
-    private Vector3f wrapAngles(Vector3f degrees) {
-        for (int i = 0; i < 3; i++) {
-            float back = (180.0f - degrees.get(i)) % 360.0f;
-            if (back < 0.0f) back += 360.0f;
-            angles.setComponent(i, 180.0f - back);
-        }
-        return angles;
+    private boolean isTyping() {
+        if (entity == NONE) return false;
+        if (isTypingName()) return true;
+        for (ComponentSection s : sections) if (s != null && s.isShown() && s.isTyping()) return true;
+        return false;
     }
 
-    /** Finds which field the user changed this frame. Called by the shell after the update. */
+    /** Call it after the interface's update and before it is drawn: makes an open menu fit its section. */
     void readChanges() {
-        changed = null;
-        if (entity == -1) return;
-        if (ae.wasChanged(fieldName)) changed = Field.NAME;
-        for (int i = 0; i < 3; i++) {
-            if (ae.wasChanged(position[i])) changed = Field.POSITION;
-            if (ae.wasChanged(rotation[i])) changed = Field.ROTATION;
-            if (ae.wasChanged(scale[i]))    changed = Field.SCALE;
-            // A channel's slider and spinner move together: the one the user changed sets the other.
-            if (ae.wasChanged(color[i])) {
-                ae.setSpinnerValue(colorNumber[i], Math.round(ae.sliderValue(color[i])));
-                changed = Field.COLOR;
-            }
-            if (ae.wasChanged(colorNumber[i])) {
-                ae.setSliderValue(color[i], ae.spinnerValue(colorNumber[i]));
-                changed = Field.COLOR;
-            }
+        if (!ae.isMenuOpen(menuComponent)) return;
+        for (ComponentSection s : sections) if (s != null && s.more == ae.contextTarget()) menuOf = s;
+        ae.setEnabled(itemRemove, ComponentLifeEdit.isRemovable(menuOf.type));
+    }
+
+    /**
+     * Applies what the user did in the last update to the entity shown: values changed, a
+     * component added, removed or put back as it starts. Call it after the frame, with the lock
+     * the registry is changed under.
+     *
+     * @param record given each edit, already done
+     */
+    public void apply(Registry registry, Consumer<UndoableEdit> record) {
+        if (entity == NONE) return;
+        applyName(registry, record);
+        for (ComponentSection s : sections) if (s != null) s.apply(registry, entity, record);
+        if (playing) return;
+
+        if (menuOf != null && ae.wasActivated(itemReset)) menuOf.reset(registry, entity, record);
+        if (menuOf != null && ae.wasActivated(itemRemove)) give(record, ComponentLifeEdit.remove(registry, entity, menuOf.type));
+        for (int i = 0; i < types.length; i++) {
+            if (ae.wasActivated(addItems[i])) give(record, ComponentLifeEdit.add(registry, entity, types[i]));
         }
     }
 
-    /** @return the field the user changed this frame, or null */
-    public Field changed() { return changed; }
-
-    /** @return the entity the change was made to: the one shown when it was made */
-    public int entity() { return entity; }
-
-    /** @return the name as it reads now */
-    public String name() { return ae.text(fieldName).toString(); }
-
-    /**
-     * The position, rotation or scale as its spinners read now.
-     *
-     * @param field {@link Field#POSITION}, {@link Field#ROTATION} or {@link Field#SCALE}
-     * @param dest  set to the value
-     * @return {@code dest}
-     */
-    public Vector3f vector(Field field, Vector3f dest) {
-        int[] spinners = field == Field.POSITION ? position : field == Field.ROTATION ? rotation : scale;
-        return dest.set(ae.spinnerValue(spinners[0]), ae.spinnerValue(spinners[1]), ae.spinnerValue(spinners[2]));
+    private void applyName(Registry registry, Consumer<UndoableEdit> record) {
+        if (!isTypingName() || tree.focused() == fieldName && !ae.wasActivated(fieldName)) return;
+        String typed = ae.text(fieldName).toString().strip();
+        ae.setText(fieldName, nameShown);   // show() puts the new one there; an empty one is not taken
+        if (!typed.isEmpty()) give(record, ComponentEdit.set(registry, entity, NameComponent.class, name, typed));
     }
 
-    /**
-     * The colour as the sliders read now, from 0–255 back to 0–1; the alpha, which they do not
-     * show, is left as it is.
-     *
-     * @param dest set to the colour
-     * @return {@code dest}
-     */
-    public Vector4f color(Vector4f dest) {
-        // Whole steps of 255, as the spinners show: what is typed is what is kept.
-        return dest.set(Math.round(ae.sliderValue(color[0])) / 255.0f,
-                        Math.round(ae.sliderValue(color[1])) / 255.0f,
-                        Math.round(ae.sliderValue(color[2])) / 255.0f, dest.w);
+    private static void give(Consumer<UndoableEdit> record, UndoableEdit edit) {
+        if (edit != null) record.accept(edit);
     }
 }

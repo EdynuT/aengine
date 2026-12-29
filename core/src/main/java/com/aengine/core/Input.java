@@ -1,5 +1,7 @@
 package com.aengine.core;
 
+import java.util.Arrays;
+
 import static org.lwjgl.glfw.GLFW.*;
 
 /**
@@ -75,11 +77,15 @@ public class Input {
 
     private static final boolean[] keys         = new boolean[GLFW_KEY_LAST + 1];
     private static final boolean[] mouseButtons = new boolean[GLFW_MOUSE_BUTTON_LAST + 1];
+    /** The buttons that went down this frame, even if they came up in it too. */
+    private static final boolean[] mousePressed = new boolean[GLFW_MOUSE_BUTTON_LAST + 1];
     
     private static double mouseX, mouseY;
     private static double lastMouseX, lastMouseY;
     private static double mouseDeltaX, mouseDeltaY;
     private static boolean firstMouseInput = true;
+    /** What GLFW writes the position in when asked for it. */
+    private static final double[] positionX = new double[1], positionY = new double[1];
     private static long activeWindowHandle;
 
     private Input() {}
@@ -135,13 +141,7 @@ public class Input {
             pushEvent(EventType.CHAR, codepoint, 0, 0.0f, 0.0f);
         });
 
-        glfwSetMouseButtonCallback(windowHandle, (window, button, action, mods) -> {
-            if (button >= 0 && button <= GLFW_MOUSE_BUTTON_LAST)
-                mouseButtons[button] = (action != GLFW_RELEASE);
-
-            pushEvent(action == GLFW_PRESS ? EventType.MOUSE_PRESS : EventType.MOUSE_RELEASE,
-                      button, mods, 0.0f, 0.0f);
-        });
+        glfwSetMouseButtonCallback(windowHandle, (window, button, action, mods) -> mouseButton(button, action, mods));
 
         glfwSetScrollCallback(windowHandle, (window, xoffset, yoffset) ->
             pushEvent(EventType.SCROLL, 0, 0, (float) xoffset, (float) yoffset));
@@ -150,6 +150,17 @@ public class Input {
             mouseX = xpos;
             mouseY = ypos;
         });
+    }
+
+    /** A mouse button went down or came up. */
+    static void mouseButton(int button, int action, int mods) {
+        if (button >= 0 && button <= GLFW_MOUSE_BUTTON_LAST) {
+            mouseButtons[button] = (action != GLFW_RELEASE);
+            if (action == GLFW_PRESS) mousePressed[button] = true;
+        }
+
+        pushEvent(action == GLFW_PRESS ? EventType.MOUSE_PRESS : EventType.MOUSE_RELEASE,
+                  button, mods, 0.0f, 0.0f);
     }
 
     /** Appends to this frame's queue, or counts the event as dropped if the queue is full. */
@@ -194,9 +205,15 @@ public class Input {
      * no locking.
      */
     public static void poll() {
-        eventCount = 0;
+        beginFrame();
         glfwPollEvents();
         if (ownKeyRepeat) repeatHeldKey();
+    }
+
+    /** Forgets the last frame's events. */
+    static void beginFrame() {
+        eventCount = 0;
+        Arrays.fill(mousePressed, false);
     }
 
     /**
@@ -293,7 +310,8 @@ public class Input {
      *
      * <p>While grabbed, the cursor is hidden and the mouse position keeps counting past the
      * window edges, so read movement from {@link #getMouseDeltaX()} and
-     * {@link #getMouseDeltaY()}.</p>
+     * {@link #getMouseDeltaY()}. Released, it is back where it was grabbed, which counts as no
+     * movement.</p>
      *
      * @param grabbed {@code true} to hide and capture the cursor, {@code false} to release it
      */
@@ -303,26 +321,12 @@ public class Input {
             firstMouseInput = true; // Prevents sudden rotation snaps on context lock
         } else {
             glfwSetInputMode(activeWindowHandle, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+            // It is back where it was grabbed, and GLFW says so only once the mouse moves.
+            glfwGetCursorPos(activeWindowHandle, positionX, positionY);
+            mouseX = positionX[0];
+            mouseY = positionY[0];
+            firstMouseInput = true;
         }
-    }
-
-    /**
-     * Moves the cursor to a point of the window's content area, as an interface does to wrap
-     * it around while something is dragged. The move is not counted as movement:
-     * {@link #getMouseDeltaX()} and {@link #getMouseDeltaY()} do not see the jump.
-     *
-     * <p>Wayland does not let a program move the cursor, so there it stays where it is.</p>
-     *
-     * @param x where, from the left edge, in GLFW screen coordinates as {@link #getMouseX()}
-     * @param y where, from the top edge
-     */
-    public static void setMousePosition(double x, double y) {
-        if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND) return;
-        glfwSetCursorPos(activeWindowHandle, x, y);
-        mouseX = x;
-        mouseY = y;
-        lastMouseX = x;
-        lastMouseY = y;
     }
 
     /**
@@ -369,13 +373,14 @@ public class Input {
     }
 
     /**
-     * Tells whether a mouse button is held down right now.
+     * Tells whether a mouse button is held down, or went down this frame. A click shorter than
+     * a frame, as a tap on a touchpad is, is seen for one frame.
      *
      * @param button a button from {@link Keys} ({@code MOUSE_LEFT} and so on); out-of-range
      *               values return {@code false}
-     * @return {@code true} while the button is down
+     * @return {@code true} while the button is down, and in the frame it went down in
      */
     public static boolean isMouseButtonPressed(int button) {
-        return button >= 0 && button <= GLFW_MOUSE_BUTTON_LAST && mouseButtons[button];
+        return button >= 0 && button <= GLFW_MOUSE_BUTTON_LAST && (mouseButtons[button] || mousePressed[button]);
     }
 }

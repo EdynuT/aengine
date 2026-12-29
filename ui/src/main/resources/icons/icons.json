@@ -24,6 +24,17 @@
     "locked":   "U+E10F",
     "settings": "U+E158",
     "undo":     "U+E2A1",
-    "redo":     "U+E2A0"
+    "redo":     "U+E2A0",
+    "cube":     "U+E065",
+    "quad":     "U+E37A",
+    "entity":   "U+E1CB",
+    "sound":    "U+E1AB",
+    "camera":   "U+E1A5",
+    "grid":     "U+E0EC",
+    "snap":     "U+E2B5",
+    "axesGlobal": "U+E0EB",
+    "axesLocal":  "U+E2FE",
+    "more":     "U+E0BB",
+    "warning":  "U+E193"
   }
 }

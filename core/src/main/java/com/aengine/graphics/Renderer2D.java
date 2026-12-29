@@ -70,6 +70,9 @@ public class Renderer2D {
     /** Textures already reported as larger than the GPU accepts, so each is reported once. */
     private static final java.util.Set<Integer> oversizeReported = new java.util.HashSet<>();
 
+    /** In place of a texture's slot: the colour alone with the squares of what has no texture over it. */
+    private static final float SQUARES = -2.0f;
+
     /** The tint of an untinted quad. Read only. */
     private static final Vector4f WHITE = new Vector4f(1.0f);
 
@@ -266,37 +269,40 @@ public class Renderer2D {
      * Specialized ECS integration path. Evaluates packed component data arrays sequentially
      * without creating auxiliary wrapper objects during batch submission. Supports full 3D rotations.
      *
-     * @param transform position, rotation (degrees, applied X then Y then Z) and scale of the quad
+     * @param transform position, rotation (degrees) and scale of the quad
      * @param sprite    texture and colour; a {@code null} texture draws the colour alone
      */
     public static void drawEntityQuad(com.aengine.ecs.components.TransformComponent transform, com.aengine.ecs.components.SpriteComponent sprite) {
+        drawEntityQuad(transform.modelMatrix(transformMatrix), sprite);
+    }
+
+    /**
+     * The same, placed by a matrix, as an entity inside another is (see
+     * {@link com.aengine.ecs.EntityTree#world}).
+     *
+     * @param model from the quad's space, a unit square about its centre, to the world's
+     */
+    public static void drawEntityQuad(Matrix4f model, com.aengine.ecs.components.SpriteComponent sprite) {
         if (indexCount >= MAX_INDICES) {
             nextBatch();
         }
 
         // Fetch dynamic hardware texture slot mappings via pre-existing optimized cache scanner
-        float textureIndex = getOrCreateTextureIndex(sprite.texture);
-
-        // Enforce strict zero-allocation matrix construction supporting complete pitch, yaw and roll Euler rotations
-        transformMatrix.identity()
-                       .translate(transform.position)
-                       .rotateXYZ(
-                           (float) Math.toRadians(transform.rotation.x),
-                           (float) Math.toRadians(transform.rotation.y),
-                           (float) Math.toRadians(transform.rotation.z)
-                       )
-                       .scale(transform.scale);
+        boolean plain = sprite.texture == null;
+        float textureIndex = plain ? SQUARES : getOrCreateTextureIndex(sprite.texture);
+        float width  = plain ? length(model.m00(), model.m01(), model.m02()) : 0;
+        float height = plain ? length(model.m10(), model.m11(), model.m12()) : 0;
 
         for (int i = 0; i < VERTICES_PER_QUAD; i++) {
             // Stream position values into shared static vector container to shield L1 cache from object allocation
-            tempVertexPos.set(LOCAL_VERTEX_POSITIONS[i]).mul(transformMatrix);
+            tempVertexPos.set(LOCAL_VERTEX_POSITIONS[i]).mul(model);
 
             int baseIndex = vertexCount;
             vertexBuffer[baseIndex + 0] = tempVertexPos.x;
             vertexBuffer[baseIndex + 1] = tempVertexPos.y;
             vertexBuffer[baseIndex + 2] = tempVertexPos.z; // Complete Z positioning injected into rendering pipeline
-            vertexBuffer[baseIndex + 3] = LOCAL_UV_COORDS[i].x;
-            vertexBuffer[baseIndex + 4] = LOCAL_UV_COORDS[i].y;
+            vertexBuffer[baseIndex + 3] = plain ? LOCAL_VERTEX_POSITIONS[i].x * width  : LOCAL_UV_COORDS[i].x;
+            vertexBuffer[baseIndex + 4] = plain ? LOCAL_VERTEX_POSITIONS[i].y * height : LOCAL_UV_COORDS[i].y;
             vertexBuffer[baseIndex + 5] = sprite.color.x;
             vertexBuffer[baseIndex + 6] = sprite.color.y;
             vertexBuffer[baseIndex + 7] = sprite.color.z;
@@ -308,6 +314,8 @@ public class Renderer2D {
 
         indexCount += INDICES_PER_QUAD;
     }
+
+    private static float length(float x, float y, float z) { return (float) Math.sqrt(x * x + y * y + z * z); }
 
     /** Deletes the batch pipelines, their shader and the batch's mesh. */
     public static void cleanup() {

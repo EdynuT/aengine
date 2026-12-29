@@ -22,36 +22,39 @@ public final class FactoryLayout {
     public static final String SOURCE = "factory layout";
 
     /**
-     * The editor screen, arranged as Godot's and Unity's are — step 4a. The menu bar and the
-     * toolbar across the top, the status bar across the bottom; between them the hierarchy
-     * over the assets on the left, the viewport over the console and output in the middle,
-     * taking the room the sides leave, and the inspector the whole height on the right. Every
-     * dock is a {@code "tabs"}, so each shows its title and more panels can share it, and the
-     * docks beside the viewport and the hierarchy are {@code "resizable"}: the user drags the
-     * edge they share with them. Sizes and spacing between panels are here; spacing inside a
-     * panel is its code's.
+     * Raised when the arrangement below changes shape. The user's own arrangement is of one version,
+     * so theirs of an earlier one is set aside, not applied to a screen it was not made for.
      */
-    private static final String TEXT = """
+    static final int VERSION = 2;
+
+    /**
+     * The editor screen; see {@code docs/EDITOR_INTERFACE.md}. The menu bar and the toolbar across
+     * the top, the status bar across the bottom. Between them the hierarchy beside the scene,
+     * whose tabs the game shares, with the assets and the console under both, and the inspector the
+     * whole height on the right. Every dock is a {@code "tabs"}, so each shows its title and more
+     * panels can share it, and those beside the scene are {@code "resizable"}: the user drags the edge they share with it. Sizes
+     * and spacing between panels are here; spacing inside a panel is its code's.
+     */
+    static final String TEXT = """
         {
           "name": "Factory",
-          "description": "Menu bar and toolbar on top, status bar below; hierarchy over assets on the left, viewport over console and output in the middle, inspector on the right.",
+          "description": "Menu bar and toolbar on top, status bar below; the hierarchy beside the scene and the game, assets and console under both, the inspector the whole height on the right.",
           "format": 1,
 
           "screens": {
             "editor": {
-              "root": { "type": "column", "padding": 6, "gap": 6, "alignX": "stretch", "children": [
-                { "type": "panel", "panel": "menu",    "height": 28 },
+              "root": { "type": "column", "alignX": "stretch", "children": [
+                { "type": "panel", "panel": "menu",    "height": 32 },
                 { "type": "panel", "panel": "toolbar", "height": 40 },
-                { "type": "row", "grow": 1, "gap": 6, "alignY": "stretch", "children": [
-                  { "type": "column", "width": 260, "resizable": true, "gap": 6, "alignX": "stretch", "children": [
-                    { "type": "tabs", "grow": 1, "panels": ["hierarchy"] },
-                    { "type": "tabs", "height": 280, "resizable": true, "panels": ["assets"] }
+                { "type": "row", "grow": 1, "padding": 4, "gap": 4, "alignY": "stretch", "children": [
+                  { "type": "column", "grow": 1, "gap": 4, "alignX": "stretch", "children": [
+                    { "type": "row", "grow": 1, "gap": 4, "alignY": "stretch", "children": [
+                      { "type": "tabs", "width": 262, "resizable": true, "panels": ["hierarchy"] },
+                      { "type": "tabs", "grow": 1, "panels": ["viewport", "game"] }
+                    ]},
+                    { "type": "tabs", "height": 236, "resizable": true, "panels": ["assets", "console"] }
                   ]},
-                  { "type": "column", "grow": 1, "gap": 6, "alignX": "stretch", "children": [
-                    { "type": "tabs", "grow": 1, "panels": ["viewport"] },
-                    { "type": "tabs", "height": 200, "resizable": true, "panels": ["console", "output"] }
-                  ]},
-                  { "type": "tabs", "width": 320, "resizable": true, "panels": ["inspector"] }
+                  { "type": "tabs", "width": 336, "resizable": true, "panels": ["inspector"] }
                 ]},
                 { "type": "panel", "panel": "status", "height": 24 }
               ]}

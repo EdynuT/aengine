@@ -66,6 +66,9 @@ final class AegisFindings {
         problem(line, message, message);
     }
 
+    /** @return how many findings there are, of any weight */
+    int count() { return findings.size(); }
+
     /**
      * Records a note: something that changes nothing but is worth fixing.
      *

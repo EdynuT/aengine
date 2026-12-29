@@ -14,6 +14,11 @@ import java.nio.file.Files;
  */
 public class ProjectWizard {
 
+    /** The file that says what a project is, in its folder. */
+    public static final String MANIFEST = "config/project.json";
+    /** The manifest's key for whether the project is {@link #TYPE_2D} or {@link #TYPE_3D}. */
+    public static final String TYPE = "type", TYPE_2D = "2D", TYPE_3D = "3D";
+
     private ProjectWizard() {}
 
     /**
@@ -27,12 +32,13 @@ public class ProjectWizard {
      * @param projectName     The name of the sub-folder and project instance. Written into
      *                        the JSON manifest as is, so it must not contain {@code "} or
      *                        {@code \}.
+     * @param flat            Whether it is a 2D project, and not a 3D one. It stays what it is made.
      * @return The absolute path to the newly created project root directory.
      * @throws IllegalArgumentException if {@code targetDirectory} is not an existing directory
      * @throws IllegalStateException    if the project folder already exists
      * @throws RuntimeException         if a folder or the manifest cannot be written
      */
-    public static String createProject(String targetDirectory, String projectName) {
+    public static String createProject(String targetDirectory, String projectName, boolean flat) {
         File parentDir = new File(targetDirectory);
         if (!parentDir.exists() || !parentDir.isDirectory()) {
             Logger.error(Logger.System.CORE, "Project deployment failed: Parent directory does not exist -> %s", targetDirectory);
@@ -82,17 +88,17 @@ public class ProjectWizard {
         }
 
         // 4. Generate project configuration metadata file (Manifest)
-        generateProjectManifest(projectRoot, projectName);
+        generateProjectManifest(projectRoot, projectName, flat);
 
         Logger.info(Logger.System.CORE, "Project '%s' deployed successfully at: %s", projectName, projectRoot.getAbsolutePath());
         return projectRoot.getAbsolutePath();
     }
 
-    private static void generateProjectManifest(File projectRoot, String projectName) {
-        File configFile = new File(projectRoot, "config/project.json");
+    private static void generateProjectManifest(File projectRoot, String projectName, boolean flat) {
+        File configFile = new File(projectRoot, MANIFEST);
         
         try {
-            Files.writeString(configFile.toPath(), manifestJson(projectName), StandardCharsets.UTF_8);
+            Files.writeString(configFile.toPath(), manifestJson(projectName, flat), StandardCharsets.UTF_8);
             Logger.info(Logger.System.CORE, "Project manifest descriptor serialized to disk.");
         } catch (IOException e) {
             Logger.error(Logger.System.CORE, "Critical I/O fault writing manifest: %s", e.getMessage());
@@ -105,11 +111,13 @@ public class ProjectWizard {
      * and backslashes included, comes out as valid JSON.
      *
      * @param projectName the name as the user typed it
+     * @param flat        whether it is a 2D project
      * @return the manifest, pretty-printed, ending in a newline
      */
-    static String manifestJson(String projectName) {
+    static String manifestJson(String projectName, boolean flat) {
         JsonObject manifest = new JsonObject();
         manifest.addProperty("projectName", projectName);
+        manifest.addProperty(TYPE, flat ? TYPE_2D : TYPE_3D);
         manifest.addProperty("engineVersion", "1.0.0-alpha");
         manifest.addProperty("targetAPI", "OPENGL");
         return new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(manifest) + "\n";

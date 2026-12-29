@@ -22,6 +22,10 @@ import java.util.TreeSet;
  */
 public final class Registry {
 
+    /** How high the ground is, in world units. */
+    public static final float GROUND_Y = -1.5f;
+
+    private boolean solidGround;
     private int entityCounter = 0;
     /** Destroyed IDs waiting to be reused, the lowest first. */
     private final TreeSet<Integer> freeEntities = new TreeSet<>();
@@ -108,13 +112,17 @@ public final class Registry {
     /**
      * Destroys an entity: removes its components from every pool and queues its ID for reuse.
      *
+     * <p>What is inside it goes with it (see {@link EntityTree}).</p>
+     *
      * <p>An ID that is not alive (never created, or already destroyed) is ignored, so a
      * repeated destroy cannot queue the same ID twice for reuse.</p>
      *
      * @param entity the entity to destroy
      */
     public void destroyEntity(int entity) {
-        if (!activeEntities.remove(Integer.valueOf(entity))) return;
+        if (!activeEntities.contains(entity)) return;
+        destroyInside(entity);
+        activeEntities.remove(Integer.valueOf(entity));
         Logger.debug(Logger.System.CORE, "Initiating global teardown sequence for Entity ID: %d", entity);
         freeEntities.add(entity);
 
@@ -300,27 +308,49 @@ public final class Registry {
     }
 
     /**
-     * Purges all dynamic entities from the world, preserving infrastructure (like the Editor Camera).
+     * Whether the scene has a ground: level, endless, at {@link #GROUND_Y}. Bodies with a
+     * collider stop on it, and it is drawn. Without one they fall for ever.
      *
-     * <p>The rule is by component, not by name: every entity that has a
-     * {@link com.aengine.ecs.components.CameraComponent} survives, including cameras
-     * that came from the scene itself.</p>
+     * @return whether it has one; a new scene does not
      */
+    public boolean isGroundSolid() { return solidGround; }
+
+    /** Gives the scene its ground, or takes it away: see {@link #isGroundSolid}. */
+    public void setGroundSolid(boolean solid) { solidGround = solid; }
+
+    /** Destroys every entity and takes the ground away, to make room for another scene. */
     public void clearScene() {
+        solidGround = false;
         Logger.info(Logger.System.CORE, "Teardown of dynamic scene entities...");
         List<Integer> toDestroy = new ArrayList<>();
         
         for (int i = 0; i < activeEntities.size(); i++) {
-            int entity = activeEntities.get(i);
-            // Preserve the editor camera
-            if (!hasComponent(entity, com.aengine.ecs.components.CameraComponent.class)) {
-                toDestroy.add(entity);
-            }
+            toDestroy.add(activeEntities.get(i));
         }
         
         for (int entity : toDestroy) {
             destroyEntity(entity);
         }
+    }
+
+    private void destroyInside(int entity) {
+        ComponentPool<ParentComponent> pool = getPool(ParentComponent.class);
+        if (pool == null || pool.size() == 0) return;
+        FastEntityView children = new FastEntityView();
+        EntityTree.childrenOf(this, entity, children);
+        for (int i = 0; i < children.size(); i++) destroyEntity(children.get(i));
+    }
+
+    /**
+     * Every live entity, by number, lowest first. Into a list of the caller's own, unlike
+     * {@link #getEntitiesWith}, whose list the next call reuses.
+     *
+     * @param out emptied, then filled
+     */
+    public void entities(FastEntityView out) {
+        out.clear();
+        for (int i = 0; i < activeEntities.size(); i++) out.add(activeEntities.get(i));
+        java.util.Arrays.sort(out.data, 0, out.size);
     }
 
     /**

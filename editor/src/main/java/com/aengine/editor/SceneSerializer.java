@@ -1,30 +1,34 @@
 package com.aengine.editor;
 
+import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
-import com.aengine.ecs.components.ColliderComponent;
-import com.aengine.ecs.components.ScriptComponent;
-import com.aengine.ecs.components.RigidbodyComponent;
-import com.aengine.ecs.components.SpriteComponent;
-import com.aengine.ecs.components.MeshComponent;
-import com.aengine.ecs.components.NameComponent;
-import com.aengine.ecs.components.TransformComponent;
+import com.aengine.ecs.components.UnknownComponents;
+import com.aengine.ecs.serialization.ComponentRegistry;
+import com.aengine.ecs.serialization.SceneLoader;
 import com.aengine.utils.FileSystem;
 import com.aengine.utils.Logger;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 
-import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Serialises the live ECS state back to the scene JSON format understood by
  * {@link com.aengine.ecs.serialization.SceneLoader}.
  *
- * <p>Only entities that possess a {@link TransformComponent} and a
- * {@link SpriteComponent} or a {@link MeshComponent} are written out — camera
- * entities and other infrastructure entities are intentionally excluded.</p>
+ * <p>Every entity is written, with every component that
+ * {@link ComponentRegistry#engine()} describes and what was read and not understood.</p>
  *
  * <p>Entities are written as inline component blocks (not prefab references)
  * to preserve any runtime mutations (colour changes, texture assignments, etc.)
@@ -44,8 +48,8 @@ public final class SceneSerializer {
     /**
      * Serializes the ECS state directly into a memory JSON Object. Used for RAM backups.
      *
-     * <p>Each entity with a transform and a sprite or a mesh is written inline with its
-     * name, transform, sprite, mesh, collider, script and rigidbody (without velocity).</p>
+     * <p>Entities are written by number, lowest first, each inline with its components and,
+     * in {@code "children"}, the entities inside it.</p>
      *
      * @param registry  the world to write
      * @param sceneName the value of the scene's {@code "name"}
@@ -56,89 +60,31 @@ public final class SceneSerializer {
         root.addProperty("name", sceneName);
 
         JsonArray entities = new JsonArray();
-
-        // Entities that are drawn: a transform and a sprite or a mesh. Cameras and the like are not scene content.
-        var view = registry.getEntitiesWith(TransformComponent.class);
-        for (int i = 0; i < view.size(); i++) {
-            int entityId = view.get(i);
-            if (!registry.hasComponent(entityId, SpriteComponent.class)
-                    && !registry.hasComponent(entityId, MeshComponent.class)) continue;
-            JsonObject entityObj = new JsonObject();
-            JsonObject components = new JsonObject();
-
-            // --- TransformComponent ---
-            TransformComponent t = registry.getComponent(entityId, TransformComponent.class);
-            if (t != null) {
-                JsonObject tObj = new JsonObject();
-                tObj.add("position", toArray(t.position.x, t.position.y, t.position.z));
-                tObj.add("rotation", toArray(t.rotation.x, t.rotation.y, t.rotation.z));
-                tObj.add("scale",    toArray(t.scale.x,    t.scale.y,    t.scale.z));
-                components.add("TransformComponent", tObj);
+        Registry.FastEntityView all = new Registry.FastEntityView();
+        registry.entities(all);
+        Map<Integer, JsonObject> written = new HashMap<>();
+        for (int i = 0; i < all.size(); i++) {
+            int entity = all.get(i);
+            UnknownComponents unknown = registry.getComponent(entity, UnknownComponents.class);
+            JsonObject entry = unknown == null ? new JsonObject() : unknown.entry.deepCopy();
+            entry.add("components", ComponentRegistry.engine().write(registry, entity));
+            written.put(entity, entry);
+        }
+        for (int i = 0; i < all.size(); i++) {
+            JsonObject entry = written.get(all.get(i));
+            if (entry == null) continue;
+            JsonObject parent = written.get(EntityTree.parentOf(registry, all.get(i)));
+            if (parent == null) {
+                entities.add(entry);
+            } else {
+                if (!parent.has("children")) parent.add("children", new JsonArray());
+                parent.getAsJsonArray("children").add(entry);
             }
-
-            // --- SpriteComponent ---
-            SpriteComponent s = registry.getComponent(entityId, SpriteComponent.class);
-            if (s != null) {
-                JsonObject sObj = new JsonObject();
-                if (s.texturePath != null && !s.texturePath.isEmpty()) {
-                    sObj.addProperty("texture", s.texturePath);
-                }
-                sObj.add("color", toArray(s.color.x, s.color.y, s.color.z, s.color.w));
-                components.add("SpriteComponent", sObj);
-            }
-
-            // --- NameComponent ---
-            NameComponent n = registry.getComponent(entityId, NameComponent.class);
-            if (n != null) {
-                JsonObject nObj = new JsonObject();
-                nObj.addProperty("name", n.name);
-                components.add("NameComponent", nObj);
-            }
-
-            // --- MeshComponent ---
-            MeshComponent m = registry.getComponent(entityId, MeshComponent.class);
-            if (m != null) {
-                JsonObject mObj = new JsonObject();
-                mObj.addProperty("mesh", m.mesh);
-                mObj.add("color", toArray(m.color.x, m.color.y, m.color.z, m.color.w));
-                components.add("MeshComponent", mObj);
-            }
-
-            // --- ColliderComponent ---
-            ColliderComponent c = registry.getComponent(entityId, ColliderComponent.class);
-            if (c != null) {
-                JsonObject cObj = new JsonObject();
-                cObj.addProperty("type", c.type.name());
-                cObj.add("size", toArray(c.size.x, c.size.y, c.size.z));
-                cObj.add("offset", toArray(c.offset.x, c.offset.y, c.offset.z));
-                cObj.addProperty("isTrigger", c.isTrigger);
-                components.add("ColliderComponent", cObj);
-            }
-
-            // --- RigidbodyComponent ---
-            RigidbodyComponent rb = registry.getComponent(entityId, RigidbodyComponent.class);
-
-            ScriptComponent scriptCmp = registry.getComponent(entityId, ScriptComponent.class);
-            if (scriptCmp != null && scriptCmp.scriptPath != null && !scriptCmp.scriptPath.isEmpty()) {
-                JsonObject scriptObj = new JsonObject();
-                scriptObj.addProperty("scriptPath", scriptCmp.scriptPath);
-                components.add("ScriptComponent", scriptObj);
-            }
-
-            if (rb != null) {
-                JsonObject rbObj = new JsonObject();
-                rbObj.addProperty("mass", rb.mass);
-                rbObj.addProperty("friction", rb.friction);
-                rbObj.addProperty("restitution", rb.restitution);
-                rbObj.addProperty("isKinematic", rb.isKinematic);
-                components.add("RigidbodyComponent", rbObj);
-            }
-
-            entityObj.add("components", components);
-            entities.add(entityObj);
         }
 
+        root.addProperty(SceneLoader.ROTATION_ORDER, SceneLoader.YXZ);
         root.add("entities", entities);
+        if (registry.isGroundSolid()) root.addProperty(SceneLoader.SOLID_GROUND, true);
         return root;
     }
 
@@ -152,14 +98,18 @@ public final class SceneSerializer {
      */
     public static boolean save(Registry registry, String virtualPath, String sceneName) {
         JsonObject root = serializeScene(registry, sceneName);
-        File file = FileSystem.resolve(virtualPath);
+        Path file = FileSystem.resolve(virtualPath).toPath();
         try {
-            if (file.getParentFile() != null) file.getParentFile().mkdirs();
-            try (FileWriter writer = new FileWriter(file)) {
-                writer.write(GSON.toJson(root));
+            if (file.getParent() != null) Files.createDirectories(file.getParent());
+            if (Files.exists(file)) {
+                file = file.toRealPath();   // a link stays one, and what it points at is written
+                keepWhatIsThere(file, root);
             }
+            Path temporary = file.resolveSibling(file.getFileName() + ".tmp");
+            Files.writeString(temporary, GSON.toJson(root), StandardCharsets.UTF_8);
+            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             Logger.info(Logger.System.CORE,
-                "Scene serialized: %d entities → %s", root.getAsJsonArray("entities").size(), file.getAbsolutePath());
+                "Scene serialized: %d entities → %s", root.getAsJsonArray("entities").size(), file.toAbsolutePath());
             return true;
         } catch (IOException e) {
             Logger.error(Logger.System.CORE, e,
@@ -168,13 +118,24 @@ public final class SceneSerializer {
         }
     }
 
-    // =========================================================================
-    // Helpers
-    // =========================================================================
+    /** What a scene says that is the registry's to say. Its name is not: the file keeps the one it has. */
+    private static final Set<String> WRITTEN_ANEW = Set.of("entities", SceneLoader.SOLID_GROUND, SceneLoader.ROTATION_ORDER);
 
-    private static JsonArray toArray(float... values) {
-        JsonArray a = new JsonArray(values.length);
-        for (float v : values) a.add(v);
-        return a;
+    /**
+     * Before a scene file is written over: what it says besides what is written anew goes into the new
+     * one, and one that cannot be read, which the editor could not show, is copied beside it.
+     */
+    private static void keepWhatIsThere(Path file, JsonObject root) throws IOException {
+        try {
+            JsonObject old = SceneLoader.parse(Files.readString(file, StandardCharsets.UTF_8));
+            for (Map.Entry<String, JsonElement> e : old.entrySet()) {
+                if (!WRITTEN_ANEW.contains(e.getKey())) root.add(e.getKey(), e.getValue());
+            }
+        } catch (JsonParseException | CharacterCodingException e) {
+            Path copy = file.resolveSibling(file.getFileName() + ".unreadable");
+            for (int i = 2; Files.exists(copy); i++) copy = file.resolveSibling(file.getFileName() + ".unreadable-" + i);
+            Files.copy(file, copy);
+            Logger.warn(Logger.System.CORE, "%s could not be read, so it was copied to %s before being written over", file, copy.getFileName());
+        }
     }
 }

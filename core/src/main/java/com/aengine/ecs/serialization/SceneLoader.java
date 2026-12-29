@@ -1,19 +1,27 @@
 package com.aengine.ecs.serialization;
 
+import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
-import com.aengine.ecs.components.ColliderComponent;
-import com.aengine.ecs.components.ColliderType;
-import com.aengine.ecs.components.RigidbodyComponent;
+import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.utils.FileSystem;
 import com.aengine.utils.Logger;
-import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+import org.joml.Matrix4f;
 
 import java.io.File;
-import java.io.FileReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * HARDWARE CONTEXT: DATA-DRIVEN SCENE ORCHESTRATOR
@@ -21,7 +29,11 @@ import java.io.FileReader;
  * (Transformations) to prevent all prefabs from spawning at the exact same origin coordinate.
  */
 public class SceneLoader {
-    private static final Gson gson = new Gson();
+    /** What {@link PrefabLoader} answers for a file it cannot read. */
+    static final int NOT_READ = -1;
+
+    /** The key of what {@link Registry#isGroundSolid} answers. */
+    public static final String SOLID_GROUND = "solidGround";
 
     private SceneLoader() {}
 
@@ -32,21 +44,46 @@ public class SceneLoader {
      * @param activeRegistry the registry to add the entities to
      * @param virtualPath    virtual path of the scene file, resolved through
      *                       {@link com.aengine.utils.FileSystem#resolve(String)}
+     * @return whether it was read; if not, the reason is logged and the registry is as it was
      */
-    public static void load(Registry activeRegistry, String virtualPath) {
+    public static boolean load(Registry activeRegistry, String virtualPath) {
         File file = FileSystem.resolve(virtualPath);
-        
         if (!file.exists()) {
             Logger.error(Logger.System.CORE, "Scene load failed. Physical map not found: %s", file.getAbsolutePath());
-            return;
+            return false;
         }
 
-        try (FileReader reader = new FileReader(file)) {
-            JsonObject root = gson.fromJson(reader, JsonObject.class);
-            load(activeRegistry, root);
+        Registry.FastEntityView before = new Registry.FastEntityView();
+        activeRegistry.entities(before);
+        try {
+            load(activeRegistry, parse(Files.readString(file.toPath(), StandardCharsets.UTF_8)));
+            return true;
         } catch (Exception e) {
             Logger.error(Logger.System.CORE, e, "Failed to parse .scene format: %s. Reason: %s", virtualPath, e.getMessage());
+            Registry.FastEntityView after = new Registry.FastEntityView();
+            activeRegistry.entities(after);
+            for (int i = 0; i < after.size(); i++) {
+                if (Arrays.binarySearch(before.data, 0, before.size, after.get(i)) < 0) activeRegistry.destroyEntity(after.get(i));
+            }
+            return false;
         }
+    }
+
+    /**
+     * Reads the text of a scene file as far as its shape: one object, whose entities are a list.
+     *
+     * @param text the file's text
+     * @return the scene's root
+     * @throws com.google.gson.JsonParseException if it is anything else
+     */
+    public static JsonObject parse(String text) {
+        if (!(JsonParser.parseString(text) instanceof JsonObject root)) {
+            throw new JsonParseException("a scene is one object, { ... }");
+        }
+        if (root.has("entities") && !root.get("entities").isJsonArray()) {
+            throw new JsonParseException("\"entities\" is a list, [ ... ]");
+        }
+        return root;
     }
 
     /**
@@ -55,164 +92,168 @@ public class SceneLoader {
      * <p>The scene holds a {@code "name"} and an {@code "entities"} array. Each entity is
      * written in one of two ways:</p>
      * <ul>
-     *   <li><b>Prefab</b> — {@code {"prefab": "<virtual path>", "transform": {...}}}: the
-     *       prefab is instantiated through {@link PrefabLoader}, then any
-     *       {@code position}, {@code rotation} or {@code scale} under {@code "transform"}
-     *       replaces the prefab's value.</li>
-     *   <li><b>Inline</b> — {@code {"components": {...}}}, as written by the editor.
-     *       {@code TransformComponent}, {@code NameComponent}, {@code SpriteComponent}, {@code MeshComponent}, {@code ScriptComponent},
-     *       {@code ColliderComponent} and {@code RigidbodyComponent} are read; rigidbody
-     *       velocity is not.</li>
+     *   <li><b>Prefab</b> — {@code {"prefab": "<virtual path>"}}: the prefab is instantiated
+     *       through {@link PrefabLoader}; then {@code "components"}, if given, override its
+     *       values field by field, and add components it lacks. {@code "transform"} —
+     *       {@code position}, {@code rotation}, {@code scale} — is read as an override of its
+     *       transform, as older scenes write it.</li>
+     *   <li><b>Inline</b> — {@code {"components": {...}}}, as written by the editor.</li>
      * </ul>
      *
-     * <p>An entry with neither {@code "prefab"} nor {@code "components"} is skipped.</p>
+     * <p>The components and their fields are those of {@link ComponentRegistry#engine()}. A
+     * value that cannot be used is logged with the entity it belongs to, and its component keeps
+     * its default; an entry with neither {@code "prefab"} nor {@code "components"} is skipped.
+     * One whose prefab cannot be read is an entity all the same, and saving writes the prefab
+     * back.</p>
+     *
+     * <p>{@code "solidGround": true} gives the scene its ground: see {@link Registry#isGroundSolid}.</p>
+     *
+     * <p>{@code "rotationOrder": "YXZ"} says its rotations are as {@link TransformComponent#modelMatrix}
+     * applies them. A scene without it is from when X came first: its angles are changed, in
+     * {@code root} too, to those that turn its entities as they were.</p>
+     *
+     * <p>An entity may hold others, written the same two ways, in a {@code "children"} list: they
+     * are inside it (see {@link EntityTree}), and their transforms are measured from it. A prefab
+     * may hold them too.</p>
      *
      * @param activeRegistry the registry to add the entities to
      * @param root           the scene's root JSON object
      */
     public static void load(Registry activeRegistry, JsonObject root) {
-        String sceneName = root.has("name") ? root.get("name").getAsString() : "Unnamed_Scene";
-        Logger.info(Logger.System.CORE, "Mounting Scene Workspace: [%s]", sceneName);
-
-        if (root.has("entities")) {
-            JsonArray entities = root.getAsJsonArray("entities");
-            
-            for (JsonElement element : entities) {
-                JsonObject entityData = element.getAsJsonObject();
-                
-                // =========================================================
-                // MODE 1: Loading by Prefab (Empty Scene / Blueprint)
-                // =========================================================
-                if (entityData.has("prefab")) {
-                    String prefabPath = entityData.get("prefab").getAsString();
-                    
-                    int entityId = PrefabLoader.instantiate(activeRegistry, prefabPath);
-                    if (entityId == -1) continue;
-
-                    if (entityData.has("transform")) {
-                        JsonObject transformOverride = entityData.getAsJsonObject("transform");
-                        TransformComponent transform = activeRegistry.getComponent(entityId, TransformComponent.class);
-                        
-                        if (transform != null) {
-                            if (transformOverride.has("position")) {
-                                JsonArray pos = transformOverride.getAsJsonArray("position");
-                                transform.position.set(pos.get(0).getAsFloat(), pos.get(1).getAsFloat(), pos.get(2).getAsFloat());
-                            }
-                            if (transformOverride.has("rotation")) {
-                                JsonArray rot = transformOverride.getAsJsonArray("rotation");
-                                transform.rotation.set(rot.get(0).getAsFloat(), rot.get(1).getAsFloat(), rot.get(2).getAsFloat());
-                            }
-                            if (transformOverride.has("scale")) {
-                                JsonArray scale = transformOverride.getAsJsonArray("scale");
-                                transform.scale.set(scale.get(0).getAsFloat(), scale.get(1).getAsFloat(), scale.get(2).getAsFloat());
-                            }
-                        }
-                    }
-                } 
-                // =========================================================
-                // MODE 2: Inline Loading (File saved by the Editor / RAM Backup)
-                // =========================================================
-                else if (entityData.has("components")) {
-                    JsonObject components = entityData.getAsJsonObject("components");
-                    int entityId = activeRegistry.createEntity();
-
-                    // Read TransformComponent
-                    if (components.has("TransformComponent")) {
-                        JsonObject tObj = components.getAsJsonObject("TransformComponent");
-                        TransformComponent t = new TransformComponent();
-                        if (tObj.has("position")) {
-                            JsonArray pos = tObj.getAsJsonArray("position");
-                            t.position.set(pos.get(0).getAsFloat(), pos.get(1).getAsFloat(), pos.get(2).getAsFloat());
-                        }
-                        if (tObj.has("rotation")) {
-                            JsonArray rot = tObj.getAsJsonArray("rotation");
-                            t.rotation.set(rot.get(0).getAsFloat(), rot.get(1).getAsFloat(), rot.get(2).getAsFloat());
-                        }
-                        if (tObj.has("scale")) {
-                            JsonArray scale = tObj.getAsJsonArray("scale");
-                            t.scale.set(scale.get(0).getAsFloat(), scale.get(1).getAsFloat(), scale.get(2).getAsFloat());
-                        }
-                        activeRegistry.addComponent(entityId, t);
-                    }
-
-                    // Read SpriteComponent, as a prefab's is read: without it every entity
-                    // leaving Play mode came back with no sprite (KNOWN_ISSUES #1).
-                    if (components.has("SpriteComponent")) {
-                        activeRegistry.addComponent(entityId,
-                            PrefabLoader.readSprite(components.getAsJsonObject("SpriteComponent")));
-                    }
-
-                    // Read NameComponent, as a prefab's is read.
-                    if (components.has("NameComponent")) {
-                        activeRegistry.addComponent(entityId,
-                            PrefabLoader.readName(components.getAsJsonObject("NameComponent")));
-                    }
-
-                    // Read MeshComponent, as a prefab's is read.
-                    if (components.has("MeshComponent")) {
-                        activeRegistry.addComponent(entityId,
-                            PrefabLoader.readMesh(components.getAsJsonObject("MeshComponent")));
-                    }
-
-                    // Read ScriptComponent
-                    if (components.has("ScriptComponent")) {
-                        JsonObject scriptObj = components.getAsJsonObject("ScriptComponent");
-                        com.aengine.ecs.components.ScriptComponent scriptCmp = new com.aengine.ecs.components.ScriptComponent();
-                        
-                        if (scriptObj.has("scriptPath")) {
-                            scriptCmp.scriptPath = scriptObj.get("scriptPath").getAsString();
-                        }
-                        
-                        // O internalRuntimeState começa a null. O ScriptSystem fará a compilação no primeiro frame.
-                        activeRegistry.addComponent(entityId, scriptCmp);
-                    }
-
-                    // Read ColliderComponent
-                    if (components.has("ColliderComponent")) {
-                        JsonObject cObj = components.getAsJsonObject("ColliderComponent");
-                        
-                        // 1. Extraction of the collider type from the JSON, with a fallback to AABB if not specified
-                        ColliderType cType = ColliderType.AABB; // Fallback nativo
-                        if (cObj.has("type")) {
-                            cType = ColliderType.valueOf(cObj.get("type").getAsString());
-                        }
-                        
-                        // 2. Instantiation of the ColliderComponent with the extracted type
-                        ColliderComponent c = new ColliderComponent(cType);
-                        
-                        // 3. Filling vectors and flags
-                        if (cObj.has("size")) { 
-                            JsonArray arr = cObj.getAsJsonArray("size"); 
-                            c.size.set(arr.get(0).getAsFloat(), arr.get(1).getAsFloat(), arr.get(2).getAsFloat()); 
-                        }
-                        if (cObj.has("offset")) { 
-                            JsonArray arr = cObj.getAsJsonArray("offset"); 
-                            c.offset.set(arr.get(0).getAsFloat(), arr.get(1).getAsFloat(), arr.get(2).getAsFloat()); 
-                        }
-                        if (cObj.has("isTrigger")) {
-                            c.isTrigger = cObj.get("isTrigger").getAsBoolean();
-                        }
-                        
-                        activeRegistry.addComponent(entityId, c);
-                    }
-
-                    // Read RigidbodyComponent
-                    if (components.has("RigidbodyComponent")) {
-                        JsonObject rbObj = components.getAsJsonObject("RigidbodyComponent");
-                        RigidbodyComponent rb = new RigidbodyComponent();
-                        if (rbObj.has("mass")) { 
-                            rb.mass = rbObj.get("mass").getAsFloat();
-                            // In a real scenario, you might want to recalculate inverse mass here
-                            // if it's cached in the component logic. 
-                        }
-                        if (rbObj.has("friction")) rb.friction = rbObj.get("friction").getAsFloat();
-                        if (rbObj.has("restitution")) rb.restitution = rbObj.get("restitution").getAsFloat();
-                        if (rbObj.has("isKinematic")) rb.isKinematic = rbObj.get("isKinematic").getAsBoolean();
-                        activeRegistry.addComponent(entityId, rb);
-                    }
-                }
-            }
+        if (!root.has(ROTATION_ORDER)) {
+            if (root.get("entities") instanceof JsonArray entities) reorderRotations(entities);
+            root.addProperty(ROTATION_ORDER, YXZ);   // so it is not done again
         }
+        String sceneName = root.get("name") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : "Unnamed_Scene";
+        Logger.info(Logger.System.CORE, "Mounting Scene Workspace: [%s]", sceneName);
+        if (root.get("entities") instanceof JsonArray entities) {
+            readAll(activeRegistry, entities, EntityTree.NONE, "entity ", new ArrayDeque<>(),
+                problem -> Logger.warn(Logger.System.CORE, "Scene [%s], %s", sceneName, problem));
+        }
+        if (root.get(SOLID_GROUND) instanceof JsonPrimitive p && p.isBoolean()) activeRegistry.setGroundSolid(p.getAsBoolean());
         Logger.info(Logger.System.CORE, "Scene [%s] loaded successfully into active ECS.", sceneName);
+    }
+
+    /** A scene's or a prefab's {@code "rotationOrder"}, and the only one there is; see {@link #load(Registry, JsonObject)}. */
+    public static final String ROTATION_ORDER = "rotationOrder", YXZ = "YXZ";
+
+    /** Changes the angles of these entities, and of those inside them, from X, Y, Z to the engine's order. */
+    private static void reorderRotations(JsonArray entities) {
+        for (JsonElement element : entities) if (element instanceof JsonObject entry) reorderRotations(entry);
+    }
+
+    /** The same for one entity and those inside it. A prefab it names says the order of its own file. */
+    static void reorderRotations(JsonObject entry) {
+        if (entry.get("transform") instanceof JsonObject transform) reorderRotation(transform);
+        if (entry.get("components") instanceof JsonObject own && own.get("TransformComponent") instanceof JsonObject transform) {
+            reorderRotation(transform);
+        }
+        if (entry.get("children") instanceof JsonArray children) reorderRotations(children);
+    }
+
+    private static void reorderRotation(JsonObject transform) {
+        if (!(transform.get("rotation") instanceof JsonArray angles) || angles.size() != 3) return;
+        float[] turn = new float[3];
+        int turned = 0;
+        for (int i = 0; i < 3; i++) {
+            if (!(angles.get(i) instanceof JsonPrimitive p) || !p.isNumber()) return;   // reported when it is read
+            turn[i] = p.getAsFloat();
+            if (!Float.isFinite(turn[i])) return;
+            if (turn[i] != 0) turned++;
+        }
+        if (turned < 2) return;   // about one axis there is no order
+
+        TransformComponent t = new TransformComponent();
+        EntityTree.takeApart(new Matrix4f().rotateXYZ((float) Math.toRadians(turn[0]), (float) Math.toRadians(turn[1]),
+            (float) Math.toRadians(turn[2])), t);
+        JsonArray changed = new JsonArray();
+        for (int i = 0; i < 3; i++) changed.add(t.rotation.get(i));
+        transform.add("rotation", changed);
+    }
+
+    /**
+     * Reads the entities a scene, a prefab or another entity holds.
+     *
+     * @param parent  the entity to put them inside, or {@link EntityTree#NONE}
+     * @param what    what a problem calls one of them, its index to follow
+     * @param reading the prefab files being read, the one that holds these last
+     */
+    private static void readAll(Registry registry, JsonArray entries, int parent, String what, Deque<File> reading,
+                                Consumer<String> problems) {
+        for (int i = 0; i < entries.size(); i++) {
+            String which = what + i + ": ";
+            readOne(registry, entries.get(i), parent, reading, problem -> problems.accept(which + problem));
+        }
+    }
+
+    private static void readOne(Registry registry, JsonElement read, int parent, Deque<File> reading, Consumer<String> problems) {
+        if (!(read instanceof JsonObject entry)) {
+            problems.accept("should be an object, { ... }; it is skipped");
+            return;
+        }
+        String prefab = entry.get("prefab") instanceof JsonPrimitive p && p.isString() ? p.getAsString() : null;
+        if (prefab == null && !(entry.get("components") instanceof JsonObject)) {
+            problems.accept("has neither \"prefab\" nor \"components\"; it is skipped");
+            return;
+        }
+        if (prefab != null && reading.contains(FileSystem.find(prefab))) {
+            problems.accept(prefab + " is inside itself; it is skipped");
+            return;
+        }
+
+        boolean found = true;
+        int entity = NOT_READ;
+        if (prefab != null) {
+            entity = PrefabLoader.instantiate(registry, prefab, parent, reading);
+            found = entity != NOT_READ;
+            if (!found) problems.accept(prefab + " could not be read; the entity has only what the scene says of it");
+        }
+        if (!found || prefab == null) {
+            entity = registry.createEntity();
+            putInside(registry, entity, parent, problems);
+        }
+
+        ComponentRegistry components = ComponentRegistry.engine();
+        if (prefab != null && entry.get("transform") instanceof JsonObject transform) {
+            JsonObject override = new JsonObject();
+            override.add("TransformComponent", transform);
+            components.read(registry, entity, override, problems);
+        }
+        if (entry.get("components") instanceof JsonObject own) components.read(registry, entity, own, problems);
+        for (Map.Entry<String, JsonElement> e : entry.entrySet()) {
+            boolean kept = switch (e.getKey()) {
+                case "components", "children" -> false;
+                case "transform" -> prefab == null;
+                case "prefab" -> !found;
+                default -> true;
+            };
+            if (kept) ComponentRegistry.keep(registry, entity).entry.add(e.getKey(), e.getValue());
+        }
+        name(registry, entity, found ? null : prefab);
+        readInside(registry, entry, entity, reading, problems);
+    }
+
+    /** Reads the entities an entity's object holds, in its {@code "children"}. */
+    static void readInside(Registry registry, JsonObject holder, int entity, Deque<File> reading, Consumer<String> problems) {
+        JsonElement children = holder.get("children");
+        if (children instanceof JsonArray list) readAll(registry, list, entity, "child ", reading, problems);
+        else if (children != null) problems.accept("\"children\" should be a list, [ ... ]; it is skipped");
+    }
+
+    /**
+     * Puts a new entity inside another, before it has a transform: what the file says of that is
+     * measured from the parent already. Past the deepest level it goes beside the parent.
+     */
+    static void putInside(Registry registry, int entity, int parent, Consumer<String> problems) {
+        if (EntityTree.put(registry, entity, parent)) return;
+        problems.accept("is more than " + EntityTree.DEEPEST + " levels deep; it is put beside the one it was in");
+        EntityTree.put(registry, entity, EntityTree.parentOf(registry, parent));
+    }
+
+    /** Names an entity whose file does not: scenes were saved without names once. */
+    private static void name(Registry registry, int entity, String missingPrefab) {
+        if (!registry.hasComponent(entity, NameComponent.class)) {
+            registry.addComponent(entity, new NameComponent(missingPrefab != null ? missingPrefab : "Entity #" + (entity + 1)));
+        }
     }
 }

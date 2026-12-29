@@ -15,6 +15,7 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 
+import static org.lwjgl.stb.STBTruetype.stbtt_FindGlyphIndex;
 import static org.lwjgl.stb.STBTruetype.stbtt_GetCodepointKernAdvance;
 import static org.lwjgl.stb.STBTruetype.stbtt_GetFontVMetrics;
 import static org.lwjgl.stb.STBTruetype.stbtt_InitFont;
@@ -28,7 +29,7 @@ import static org.lwjgl.stb.STBTruetype.stbtt_ScaleForPixelHeight;
  * A TrueType font baked into a glyph atlas at one fixed size.
  *
  * <p>This is stage 1 of the text stack in §6 of the design document: stb_truetype, Latin-1
- * plus the punctuation pasted text carries, legacy {@code kern}-table kerning, measuring and
+ * plus the punctuation pasted text carries, kerning, measuring and
  * wrapping, one pixel size per font. Scale-independent glyphs (MSDF) and real shaping
  * (HarfBuzz) are later stages, and replace the rasterising and the pair lookup here rather
  * than extending them.</p>
@@ -173,10 +174,9 @@ public final class AegisFont {
      * moment the atlas covers CJK the square grows past any sane allocation and this has to
      * become a sparse structure.</p>
      *
-     * <p>Read from the legacy {@code kern} table, which is all stb_truetype parses. Fonts
-     * that keep their kerning only in {@code GPOS} yield nothing here and need HarfBuzz —
-     * stage 3 of the text stack. DejaVu Sans was checked before this was written: it has a
-     * {@code kern} table of 2,727 entries.</p>
+     * <p>stb_truetype reads it from the font's {@code kern} table or, as in IBM Plex, from the
+     * pairs in {@code GPOS}; what else {@code GPOS} holds needs HarfBuzz — stage 3 of the text
+     * stack.</p>
      */
     private final float[] kerning = new float[CHAR_COUNT * CHAR_COUNT];
 
@@ -203,7 +203,7 @@ public final class AegisFont {
      * metrics and kerning, and uploads the atlas to the GPU. All native memory used on the way
      * is freed before this returns.
      *
-     * @param resourcePath classpath path of the .ttf, e.g. {@code /fonts/DejaVuSans/DejaVuSans.ttf}
+     * @param resourcePath classpath path of the .ttf, e.g. {@code /fonts/IBMPlex/IBMPlexSans-Regular.ttf}
      * @param pixelHeight  size the glyphs are rasterised at, in pixels
      * @param atlasWidth   atlas width in pixels
      * @param atlasHeight  atlas height in pixels; baking fails loudly if the glyphs do not fit
@@ -230,7 +230,7 @@ public final class AegisFont {
         atlasHeight = this.atlasHeight;
 
         ByteBuffer ttf    = readResource(resourcePath);
-        ByteBuffer bitmap = MemoryUtil.memAlloc(atlasWidth * atlasHeight);
+        ByteBuffer bitmap = MemoryUtil.memCalloc(atlasWidth * atlasHeight);
         STBTTFontinfo info = STBTTFontinfo.malloc();
 
         STBTTPackContext        packer      = STBTTPackContext.malloc();
@@ -282,7 +282,11 @@ public final class AegisFont {
                   .chardata_for_range(extraChars);
             ranges.get(1).num_chars(EXTRA_CODEPOINTS.length);
 
-            if (!stbtt_PackBegin(packer, bitmap, atlasWidth, atlasHeight, 0, 1, MemoryUtil.NULL)) {
+            // A font with no arrows, as most have none, leaves a strip at the atlas's foot for ours.
+            boolean ownArrows = stbtt_FindGlyphIndex(info, ARROW_DOWN) == 0;
+            int strip = ownArrows ? arrowSize(bakeHeight) + 2 : 0;
+
+            if (!stbtt_PackBegin(packer, bitmap, atlasWidth, atlasHeight - strip, 0, 1, MemoryUtil.NULL)) {
                 throw new IllegalStateException("Could not start packing the glyph atlas for " + resourcePath);
             }
             stbtt_PackSetOversampling(packer, 1, 1);
@@ -300,6 +304,14 @@ public final class AegisFont {
             }
             for (int k = 0; k < EXTRA_CODEPOINTS.length; k++) {
                 copyGlyph(extraChars.get(k), CHAR_COUNT + k);
+            }
+            if (ownArrows) {
+                int x = 1;
+                for (int k = 0; k < EXTRA_CODEPOINTS.length; k++) {
+                    char c = (char) EXTRA_CODEPOINTS[k];
+                    if (c != ARROW_UP && c != ARROW_DOWN && c != ARROW_LEFT && c != ARROW_RIGHT) continue;
+                    x += drawArrow(bitmap, c, x, atlasHeight - strip + 1, CHAR_COUNT + k, bakeHeight) + 1;
+                }
             }
 
             // Every pair in the baked range, asked once here rather than per character per
@@ -326,13 +338,10 @@ public final class AegisFont {
                 resourcePath, bakeHeight, scale * 100.0f, pixelHeight, GLYPH_COUNT, EXTRA_CODEPOINTS.length, atlasWidth, atlasHeight,
                 this.ascent, this.descent, this.lineGap, this.lineHeight, kernPairs);
 
-            // A font with no readable kern table is not an error — it is a font whose kerning
-            // lives in GPOS, which stb_truetype does not parse. Saying so is better than text
-            // quietly staying loose and nobody knowing why.
-            if (kernPairs == 0) {
-                Logger.warn(Logger.System.RENDERER,
-                    "No kerning available in %s: stb_truetype reads only the legacy 'kern' "
-                    + "table, and this font has none. Text will render unkerned.", resourcePath);
+            // Letters of one width have nothing to correct. Any other font does, and saying it
+            // could not be read is better than text quietly staying loose and nobody knowing why.
+            if (kernPairs == 0 && advanceOf('i') != advanceOf('W')) {
+                Logger.warn(Logger.System.RENDERER, "No kerning could be read in %s; its text is drawn without.", resourcePath);
             }
         } finally {
             // The texture holds its own copy of the pixels, and the glyph placements, the
@@ -363,6 +372,50 @@ public final class AegisFont {
         metrics[m + 4] = glyph.xoff() / scale;
         metrics[m + 5] = glyph.yoff() / scale;
         metrics[m + 6] = glyph.xadvance() / scale;
+    }
+
+    private float advanceOf(char latin) { return metrics[(latin - FIRST_CHAR) * STRIDE + 6]; }
+
+    /** The long side of an arrow drawn here, in atlas pixels: about as wide as a letter. */
+    private static int arrowSize(float bakeHeight) { return Math.max(4, Math.round(bakeHeight * 0.42f)); }
+
+    /**
+     * Draws one of the arrows, a filled triangle, for a font that has none, with its middle at the
+     * height of the middle of a small letter.
+     *
+     * @return how wide it is, in atlas pixels
+     */
+    private int drawArrow(ByteBuffer bitmap, char arrow, int atX, int atY, int row, float bakeHeight) {
+        int across = arrowSize(bakeHeight), along = Math.max(2, Math.round(across * 0.6f));
+        boolean vertical = arrow == ARROW_UP || arrow == ARROW_DOWN;
+        int w = vertical ? across : along, h = vertical ? along : across;
+        final int grid = 8;   // samples across a pixel, for smooth edges
+        for (int py = 0; py < h; py++) {
+            for (int px = 0; px < w; px++) {
+                int inside = 0;
+                for (int s = 0; s < grid * grid; s++) {
+                    float x = (px + (s % grid + 0.5f) / grid) / w, y = (py + (s / grid + 0.5f) / grid) / h;
+                    float fromPoint = switch (arrow) {
+                        case ARROW_UP   -> y;
+                        case ARROW_DOWN -> 1.0f - y;
+                        case ARROW_LEFT -> x;
+                        default         -> 1.0f - x;
+                    };
+                    if (Math.abs((vertical ? x : y) - 0.5f) <= fromPoint * 0.5f) inside++;
+                }
+                bitmap.put((atY + py) * atlasWidth + atX + px, (byte) (inside * 255 / (grid * grid)));
+            }
+        }
+        float side = Math.round(bakeHeight * 0.06f);
+        int m = row * STRIDE;
+        metrics[m]     = atX;
+        metrics[m + 1] = atY;
+        metrics[m + 2] = atX + w;
+        metrics[m + 3] = atY + h;
+        metrics[m + 4] = side / scale;
+        metrics[m + 5] = (-bakeHeight * 0.2f - h * 0.5f) / scale;
+        metrics[m + 6] = (w + side * 2.0f) / scale;
+        return w;
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.aengine.ecs.components;
 
+import com.aengine.ecs.Editable;
 /**
  * ECS Component: Audio Source
  * Define the acoustic properties of an entity and stores the OpenAL hardware emitter pointer.
@@ -17,6 +18,7 @@ public class AudioSourceComponent {
      * Virtual path of the baked audio asset to play, e.g. {@code "assets://baked/audio/x.aaud"}.
      * {@code null} means no sound; the source is then never created.
      */
+    @Editable(label = "Sound")
     public String audioPath = null;
 
     // Hardware IDs
@@ -29,19 +31,25 @@ public class AudioSourceComponent {
     // Acoustic Properties
 
     /** Volume multiplier; {@code 1.0} is the sound's own level, {@code 0.0} is silent. */
+    @Editable(label = "Volume", min = 0)
     public float gain = 1.0f;
     /** Playback speed and pitch multiplier; {@code 1.0} is unchanged, {@code 2.0} is an octave up. */
+    @Editable(label = "Pitch", min = 0)
     public float pitch = 1.0f;
     /** Whether the sound restarts from the beginning when it ends. */
+    @Editable(label = "Loop")
     public boolean loop = false;
     /** Whether the sound starts playing as soon as its source is created. */
+    @Editable(label = "Play on start")
     public boolean playOnAwake = true;
 
     // 3D Distance (From how many meters the sound starts to decay)
 
     /** Distance, in world units, within which the sound plays at full {@link #gain}; beyond it the volume starts to fall off. */
+    @Editable(label = "Full volume within", min = 0)
     public float referenceDistance = 2.0f;
     /** Distance, in world units, beyond which the sound stops getting quieter. */
+    @Editable(label = "Quietest beyond", min = 0)
     public float maxDistance = 50.0f;
 
     // Internal State

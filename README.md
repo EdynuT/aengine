@@ -2,7 +2,7 @@
 
 A 2D/3D graphics engine and editor written in Java, running as a single process.
 
-The engine is a reusable runtime, separate from the editor that hosts it. Game code talks to the graphics hardware only through an abstraction layer (`GraphicsDevice`, `PipelineAPI`, `MeshAPI`, `TextureAPI` and others), so a second backend, such as Vulkan, can be added later without changing game code. Today the only backend is OpenGL.
+The engine is a reusable runtime, separate from the editor that hosts it. Game code talks to the graphics hardware only through an abstraction layer (`GraphicsDevice`, `PipelineAPI`, `MeshAPI`, `TextureAPI` and others), and it runs on OpenGL or Vulkan without any change to it.
 
 ---
 
@@ -117,7 +117,8 @@ The framework dynamically switches execution pipelines at startup using JVM comm
   ```
 
 * **2. Hybrid Core 2D Perspective Pipeline**
-    Starts the editor with the batched 2D renderer, for sprites and 2D scenes.
+    Starts the editor with the batched 2D renderer, for sprites and 2D scenes. The option counts when the
+    project is made: a project is 2D or 3D, and stays so.
 
   ```bash
   ./gradlew :editor:run --args="--2d"

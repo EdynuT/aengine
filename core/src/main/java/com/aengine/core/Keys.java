@@ -204,6 +204,8 @@ public final class Keys {
     public static final int MOD_CONTROL = GLFW_MOD_CONTROL;
     /** Bit set in {@link Input#eventMods(int)} while either Alt is held. */
     public static final int MOD_ALT     = GLFW_MOD_ALT;
+    /** Bit set in {@link Input#eventMods(int)} while either Super (the Windows key, or Command) is held. */
+    public static final int MOD_SUPER   = GLFW_MOD_SUPER;
 
     /**
      * Whether modifiers make a Ctrl shortcut: Control held, Alt not. Windows reports AltGr as

@@ -15,6 +15,17 @@ open.
 | 4 | Exporting a finished game | Folder structure sketched; not started |
 | 5 | Textures compressed for the GPU | Format chosen, tools open; not started |
 | 6 | An interface anyone can extend: actions, settings, plugins | Direction sketched, to be reviewed; next after Vulkan |
+| 7 | Parameters a script declares | How it works decided; not started |
+| 8 | Keeping what was changed while playing | How it works decided; not started |
+| 9 | Running scripts | The engine's side exists; no language runs yet |
+| 10 | Collision events | Idea; goes with 9 |
+| 11 | Collision layers and raycasts | Idea |
+| 12 | Baking only the assets that changed | Idea |
+| 13 | Deeper foundations: render graph, job system, ECS in blocks, memory arenas, moving origin | Ideas; each waits for a need |
+| 14 | Networking | Idea |
+| 15 | Materials: textures and reflections on geometry | Idea; order of work sketched |
+| 16 | An empty entity as one body, and bodies that turn when hit | What it does decided; how to turn bodies open |
+| 17 | More for the scene view | Ideas, left out of stage 3 of the interface |
 
 ---
 
@@ -40,7 +51,7 @@ started by hand, from a terminal or a shortcut, with a project path.
 
 - **The editor already takes the project as its argument**: `Main` reads the first argument
   that is not an option as the project's path (`--2d` and `--3d` are options), and falls back
-  to `~/AeternumSandbox` with a warning when there is none. The launcher's half of the
+  to `~/DefaultProject` with a warning when there is none. The launcher's half of the
   conversation is therefore already understood by the editor.
 - **It is a client, built like the rest of the engine** — in Java, its window drawn with
   Aegis, sharing the editor's theme and font. Spring Boot is a server framework and does not
@@ -210,6 +221,9 @@ with its mipmaps.
 
 ## 6. An interface anyone can extend: actions, settings, plugins
 
+> Now a project of its own, with the editor's new screen: [EDITOR_INTERFACE.md](EDITOR_INTERFACE.md).
+> What follows is the idea it started from.
+
 A layout file arranges the widgets the editor's code made. It cannot make a button, nor say what one
 does, so whoever writes a layout can only move what is already there. New behaviour needs code, and
 the files must stay data (*The files are data, never behaviour*, in
@@ -252,3 +266,291 @@ editor's own layout cannot be rewritten by a file, which here it can. Worth taki
 - Whether a layout and its jar travel together, in one folder, or apart.
 - What of the engine a plugin may call, which has to stay stable between versions.
 - A visual editor of layouts, so that nobody has to write JSON by hand.
+
+---
+
+## 7. Parameters a script declares
+
+A script used by two entities cannot behave differently in each without a copy of it.
+
+**Decided:** the script declares its parameters, with their types and what they start with, in a
+table at the top of the Lua file: `params = { health = 100, debris = "stone_chunks" }`. The Inspector
+shows them under the script, and the scene holds only those that were changed. A free list of names
+and values, typed in the scene, was weighed and refused: a name misspelt would do nothing and say
+nothing.
+
+**Open:** what happens to a value whose parameter the script no longer has; reading the table
+without running the script; the same for scripts in other languages.
+
+---
+
+## 8. Keeping what was changed while playing
+
+While the game plays the Inspector can be used to try values, and Stop puts the scene back as it was.
+
+**Decided:** on Stop the editor asks whether to keep what was changed in the Inspector, as one step
+Undo takes back. Unity drops it without a word.
+
+**Open:** what to do with a value both the user and the game changed. Only the user's own changes are
+to be offered, never where physics left things.
+
+---
+
+## 9. Running scripts
+
+Without scripts a project has no game logic: a scene can fall, collide and sound, and nothing more.
+It is the largest gap between the engine and a game made with it.
+
+**What there is:**
+
+- `ScriptComponent` holds the script's file, and is saved with the scene.
+- `ScriptSystem` runs every frame while the scene plays, and picks a runtime by the file's
+  extension: `.lua`, `.js` or `.py`. Its `ScriptRuntime` interface has `initialize` and `update`.
+- The libraries are in the build: LuaJ, GraalVM's JavaScript and jep.
+
+**What is missing:** the runtimes. `ScriptSystem` looks for `LuaRuntime`, `JavascriptRuntime` and
+`PythonRuntime` in `com.aengine.ecs.systems.plugins`, and none of them is in the repository. A script
+is reported once as an error, and is then switched off.
+
+**Open:**
+
+- Which language comes first. Entry 7 is written for Lua. The others could then leave the build, and
+  the package, until they have a runtime.
+- What a script can reach. `initialize` gives it its own entity's transform and nothing else: no
+  input, no other entity, no way to create or destroy one, no sound.
+- When it is called, besides once at the start and once a frame: at each step of the physics, on a
+  collision (entry 10), when its entity is destroyed.
+- What happens when a script fails. One must not stop the others, nor the editor.
+- Whether a script saved while the game plays is read again.
+
+---
+
+## 10. Collision events
+
+Nothing tells the game that two bodies touched. The physics finds the pair, pushes the two apart and
+forgets it. A trigger lets things through and tells nobody, so today it has no use.
+
+**The idea:** for each pair, say when it starts to touch, while it does, and when it stops, for solid
+colliders and for triggers. The event names both entities, and has the normal and the depth.
+
+**What is known:**
+
+- `NarrowPhase` already gives the normal, the depth and whether either collider is a trigger. There
+  is one `CollisionManifold`, used again for each pair, so an event has to copy what it needs.
+- Start and stop need the pairs of the step before, which nothing keeps.
+- The physics runs at 120 Hz on its own thread, and scripts once a frame on the main one. The events
+  have to wait in a queue, and a pair that touches and parts between two frames must still be told.
+- The queue should allocate nothing in a step, as the rest of the physics.
+
+**Open:** whether scripts read a list each frame or are called; what a script gets when one of the
+two entities was destroyed meanwhile; how the solid ground, which is no entity, is named.
+
+Worth doing with entry 9: neither is of much use without the other.
+
+---
+
+## 11. Collision layers and raycasts
+
+Two things a game asks of the physics that it cannot answer yet.
+
+**Layers.** Every collider that moves meets every other, except the parts of its own body. A bullet
+hits whoever fired it. The usual answer is a layer for each collider and a mask of the layers it
+meets, compared before the narrow phase, which also saves the test.
+
+**Raycasts.** Asking what lies along a line: whether the player stands on something, what a shot
+hits, whether an enemy sees the player.
+
+- `Picking` casts rays already, but for the editor's mouse: against the boxes of meshes and the quads
+  of sprites, and never against colliders.
+- `SpatialHashGrid` finds pairs of colliders that may touch. It has no way to be asked what is along
+  a ray, or in an area.
+
+**Open:** how many layers, and whether the project gives them names; whether a ray meets triggers;
+whether to have shapes swept along a line too, and what is inside a sphere or a box; which thread asks,
+as the colliders move under the physics thread's lock.
+
+---
+
+## 12. Baking only the assets that changed
+
+`Workspace.open` bakes every image and sound of the project each time the editor opens, whether or not
+it changed, and the editor waits for it. The larger the project, the longer it takes to open.
+
+**The idea:** skip a file whose baked copy is still good.
+
+**What is known:**
+
+- The date of the file is quick to compare, but a copy or a checkout changes it. A hash of the contents
+  is sure, and has to read the whole file.
+- A file baked by an older version of the engine has to be baked again. `.atex` has a version in its
+  header, which nothing checks; `.aaud` has none.
+- The baker never deletes. The baked copy of an image that was removed or renamed stays there, and
+  could go in the same pass.
+
+**Open:** what is compared, and where it is kept. Entry 5 needs this first: compressing to BC7 is slow.
+
+---
+
+## 13. Deeper foundations
+
+Five changes to how the engine works inside. None gives the user anything by itself, and each makes
+the code harder to follow, so each waits for the need named with it. Those that are about speed also
+wait for a measurement that shows the problem.
+
+**Render graph.** Each pass says which images it reads and writes, and the engine works out the order,
+what to wait for, and which images can share memory. Today there are three passes: the scene, the
+Game tab and the window. Their order is written by hand, and is easy to read.
+
+- *Worth it when* shadows and post-processing bring passes that read one another's images.
+
+**Job system.** Work cut into small tasks, spread over the processor's cores, with what each has to
+wait for. Today the main loop does the logic and the drawing, the physics has a thread, and textures
+load on four.
+
+- *Worth it when* a frame spends its time on work that can be cut up: culling, animation, particles.
+- `Registry` is not thread-safe, and all its queries share one result, so two tasks cannot search it
+  at once. That has to change first.
+
+**ECS in blocks.** Entities with the same components are stored together, in blocks of memory that a
+system walks from end to end. Today each type of component has a pool of its own, a sparse set.
+
+- *Worth it when* walking the components is what takes the time. With many meshes, the first things to
+  try are instancing and leaving out what is out of view.
+- In Java the pools hold references to objects. Blocks only pay off if the fields themselves are kept in
+  arrays, which changes every component, every system and what `ComponentRegistry` reads. Particles
+  could have arrays of their own without touching the rest.
+
+**Memory arenas.** Memory taken in one large block and given back all at once, at the end of a frame
+or a step. The Vulkan backend already does this with each frame's data. Elsewhere, the paths that run
+every frame avoid allocating by using the same objects again.
+
+- *Worth it when* the garbage collector's pauses show in the frame times, or native memory freed by
+  hand becomes hard to keep right.
+- Java has had `Arena`, in `java.lang.foreign`, since version 22.
+
+**Moving origin.** The world is moved now and then so that the camera stays near zero, where a `float`
+is precise. At 10,000 units from zero the smallest step is about 0.001; at 100,000 it is about 0.008,
+and objects tremble.
+
+- *Worth it when* a game has a world some tens of thousands of units wide.
+- Whatever keeps a position has to move along: transforms, the physics, sounds, and what scripts
+  remember. The other way is to keep positions in `double` and draw relative to the camera.
+
+---
+
+## 14. Networking
+
+**What:** games played by several people, each on their own machine. Nothing of it exists.
+
+**What is known:**
+
+- The physics runs in fixed steps, which helps: a step can have a number, and both sides can speak of
+  the same one.
+- An entity's number is used again once the entity is destroyed, and differs from one machine to the
+  other. Whatever goes over the network needs an identity of its own.
+- `ComponentRegistry` knows the fields of each component, and could say which are to be sent. It
+  describes what is saved, though: velocity, for one, is not in it.
+
+**Open:** a server that decides, or players that connect to one another; what is sent, and how often;
+how to hide the delay; how a game runs without a window, as a server would.
+
+It comes after scripts (entry 9) and collision events (entry 10): without them there is no game to
+share. The server in entry 3 is another matter, for the launcher and telemetry.
+
+---
+
+## 15. Materials: textures and reflections on geometry
+
+**What:** a mesh made to look like metal, wet stone or painted wood. A material says which textures
+cover the surface, how rough and how metallic it is, and so how it reflects light and what is around
+it. Today a mesh has one flat colour and takes diffuse light only: nothing shines.
+
+**One step at a time,** each of use without the next:
+
+1. **A texture on a mesh.** The mesh's vertex has a position and a normal, and needs a UV as well.
+2. **Shine from the light.** Roughness and metalness, as numbers or as textures, in the usual physically
+   based model (PBR), which is also what models in glTF files bring.
+3. **Normal maps,** for relief without more geometry. The vertex needs a tangent too.
+4. **Reflection of the surroundings.** An image of the sky or of a room, stored as a cube map with a
+   blurrier copy in each mipmap: the rougher the surface, the blurrier the copy it reads.
+5. **Reflection of the scene's own objects,** as on a wet floor or a mirror. Either the scene is drawn
+   into a cube map from a chosen point, or the reflection is searched for in the image just drawn
+   (SSR), which only finds what is on screen.
+
+**What has to change:**
+
+- The `Scene` block has no camera position, and a reflection depends on where it is seen from.
+- `Draw` holds 128 bytes and the mesh already uses 96 with alignment, so a material's values need a
+  block of their own.
+- Textures are 2D only: neither backend can make a cube map.
+- Project textures are read with the nearest filter, right for pixel art and wrong for a material. The
+  filter has to be a choice for each texture.
+- There is no gamma correction. Colours have to be read as sRGB and the light worked out in linear
+  values, or the shine comes out wrong. Normal and roughness maps are not colours, and are read as
+  they are.
+- Bright reflections go over 1, and the scene's image holds 8 bits a channel. It needs a format with a
+  wider range (HDR) and a last pass that brings it back to the screen's.
+
+**Open:**
+
+- Whether a material is a file of its own, shared by many meshes, or fields of `MeshComponent`.
+- Whether a project can bring its own shader, or only choose values and textures for the engine's.
+- Lights the user can place: today there is one, fixed.
+- Whether sprites take materials too.
+
+It goes with importing models, as the cube is the only mesh today. Step 5 is among the needs the render
+graph in entry 13 waits for, and entry 5 matters more here, as each material brings several textures.
+
+---
+
+## 16. An empty entity as one body, and bodies that turn when hit
+
+**What:** while the game plays, the objects inside an empty entity are one body. If one of them falls,
+hits something or rests on it, all of them answer together, about the middle they have in common. And
+a body hit away from its middle turns: a box over an edge topples, a table pushed at a corner swings.
+
+**What is known:**
+
+- A collider belongs to the nearest rigidbody, on itself or above. So objects already move as one if
+  the empty has the only rigidbody. If each has its own, each falls alone.
+- The physics only moves bodies: it has no angular velocity, torque or inertia.
+- `CollisionManifold` has the normal and the depth, but not where the two touch, which a turn needs.
+- Each pair is solved once a step. With turning, a stack of boxes would tremble.
+
+**Decided:**
+
+- In the editor nothing changes for the objects inside: each has its own Inspector. To move or turn
+  them all, the empty's Inspector is used.
+- Two steps, each of use without the next: first the objects move as one, then bodies turn.
+
+**Proposed, to be confirmed when work starts:**
+
+- *Moving as one:* the masses add up and there is one velocity. Each object keeps its own friction and
+  bounce where it touches. If one is kinematic, the physics does not move any. Turning the empty in the
+  Inspector turns the objects about their middle, wherever the empty was created.
+- *Turning:* about the centre of mass, for every body the physics moves. In a 2D project, only in the
+  plane of the screen. A box that cannot tilt (AABB) acts as one that can (OBB) on a body that turns.
+- A *Lock rotation* option on the rigidbody, for characters. Scenes from before open with it on, so
+  that nothing in them starts to topple.
+
+**Open:**
+
+- Whether to extend the engine's own physics (recommended: contact points, inertia, several passes of
+  the solver) or to take a library such as Jolt or Bullet, stable from the start, but with native code
+  for each system, and today's scenes would behave differently.
+- An empty used only as a folder of loose boxes would fall as one piece. Whether that needs a way out.
+
+---
+
+## 17. More for the scene view
+
+**What:** what stage 3 of the [interface](EDITOR_INTERFACE.md) left out. None of it is needed to place
+things in a level, and each can be added to what the stage made:
+
+- **Several entities selected,** by Ctrl and by a rectangle, with the handles at their middle. The
+  selection is one entity in `EditorState` today, and the Inspector shows one.
+- **Handles that resize a collider,** on its faces, rather than typing its size.
+- **The Game tab at a chosen size or shape,** as 16:9 or 1920 by 1080. Today it is the tab's, and so
+  is the shape of what a camera is shown to see.
+- **Snapping to a surface or to another entity,** besides the steps.
+- **The steps on a screen:** they are written by hand in `editor.json` until the settings of stage 6.

@@ -1,5 +1,6 @@
 package com.aengine.ecs.components;
 
+import com.aengine.ecs.Editable;
 /**
  * HARDWARE CONTEXT: ECS SCRIPT MEMORY BLOCK
  * Stores the virtual path to the script and caches the JIT-compiled function 
@@ -11,6 +12,7 @@ public class ScriptComponent {
      * the runtime. The script system sets it to {@code null} when no runtime is installed for
      * that extension, which switches the script off.
      */
+    @Editable(label = "Script")
     public String scriptPath;
 
     /**
