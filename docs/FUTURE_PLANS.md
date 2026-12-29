@@ -24,6 +24,7 @@ open.
 | 13 | Deeper foundations: render graph, job system, ECS in blocks, memory arenas, moving origin | Ideas; each waits for a need |
 | 14 | Networking | Idea |
 | 15 | Materials: textures and reflections on geometry | Idea; order of work sketched |
+| 16 | An empty entity as one body, and bodies that turn when hit | What it does decided; how to turn bodies open |
 
 ---
 
@@ -498,3 +499,42 @@ it. Today a mesh has one flat colour and takes diffuse light only: nothing shine
 
 It goes with importing models, as the cube is the only mesh today. Step 5 is among the needs the render
 graph in entry 13 waits for, and entry 5 matters more here, as each material brings several textures.
+
+---
+
+## 16. An empty entity as one body, and bodies that turn when hit
+
+**What:** while the game plays, the objects inside an empty entity are one body. If one of them falls,
+hits something or rests on it, all of them answer together, about the middle they have in common. And
+a body hit away from its middle turns: a box over an edge topples, a table pushed at a corner swings.
+
+**What is known:**
+
+- A collider belongs to the nearest rigidbody, on itself or above. So objects already move as one if
+  the empty has the only rigidbody. If each has its own, each falls alone.
+- The physics only moves bodies: it has no angular velocity, torque or inertia.
+- `CollisionManifold` has the normal and the depth, but not where the two touch, which a turn needs.
+- Each pair is solved once a step. With turning, a stack of boxes would tremble.
+
+**Decided:**
+
+- In the editor nothing changes for the objects inside: each has its own Inspector. To move or turn
+  them all, the empty's Inspector is used.
+- Two steps, each of use without the next: first the objects move as one, then bodies turn.
+
+**Proposed, to be confirmed when work starts:**
+
+- *Moving as one:* the masses add up and there is one velocity. Each object keeps its own friction and
+  bounce where it touches. If one is kinematic, the physics does not move any. Turning the empty in the
+  Inspector turns the objects about their middle, wherever the empty was created.
+- *Turning:* about the centre of mass, for every body the physics moves. In a 2D project, only in the
+  plane of the screen. A box that cannot tilt (AABB) acts as one that can (OBB) on a body that turns.
+- A *Lock rotation* option on the rigidbody, for characters. Scenes from before open with it on, so
+  that nothing in them starts to topple.
+
+**Open:**
+
+- Whether to extend the engine's own physics (recommended: contact points, inertia, several passes of
+  the solver) or to take a library such as Jolt or Bullet, stable from the start, but with native code
+  for each system, and today's scenes would behave differently.
+- An empty used only as a folder of loose boxes would fall as one piece. Whether that needs a way out.
