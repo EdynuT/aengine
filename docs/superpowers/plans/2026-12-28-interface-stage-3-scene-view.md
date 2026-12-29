@@ -132,25 +132,27 @@
 
 ### Task 5: The mathematics of the handles
 
+**As it was made:** the angles below are for the order Y, X, Z, which came after this plan was first written: it is X at 90 degrees, and no longer Y, where two of them turn alike. `alongAxis` is NaN as well when the closest place is behind the ray, or a pointer past where an axis vanishes would throw the entity behind the camera. `scaled` takes the step, and `turnedLocally` says whether it was exact.
+
 **Files:**
 - Create: `editor/src/main/java/com/aengine/editor/handles/HandleMath.java`
 - Test: `editor/src/test/java/com/aengine/editor/handles/HandleMathTest.java`
 
 **Interfaces:** static functions, which allocate nothing:
-- `float alongAxis(Vector3f rayOrigin, Vector3f rayDirection, Vector3f centre, Vector3f axis)`: how far along the axis the ray passes closest; NaN when they are within 5 degrees of parallel.
+- `float alongAxis(Vector3f rayOrigin, Vector3f rayDirection, Vector3f centre, Vector3f axis)`: how far along the axis the ray passes closest; NaN when they are within 5 degrees of parallel, or when that place is behind the ray.
 - `boolean onPlane(Vector3f rayOrigin, Vector3f rayDirection, Vector3f centre, Vector3f normal, Vector3f dest)`: where the ray meets the plane; false when it does not, or within 5 degrees of edge-on.
 - `float turn(Vector3f centre, Vector3f normal, Vector3f from, Vector3f to)`: degrees from one point to the other around the normal, -180 to 180.
 - `float snapped(float value, float step)`: the nearest multiple; the value itself for a step of 0.
-- `void turned(Matrix3f parent, Vector3f start, Vector3f axis, float degrees, Vector3f previous, Vector3f dest)`: the local angles of an entity that began the drag at `start`, after turning `degrees` in all around an axis of the world. `parent` is the parents' turn without scale, its columns made square to one another, and with its mirroring: a `Matrix3f` P and never a quaternion, which would lose it. The local turn is Pᵀ · R(axis, degrees) · P · R(start). Always worked out from `start`, so nothing drifts, and at 0 degrees it is `start` itself. `previous`, the last frame's angles, only chooses among those that mean the same: (x, y, z) or (180 + x, 180 - y, 180 + z), each give or take whole turns. Where `|cos Y|` is below that of 89.99 degrees, so at 270 and 450 as well, Z stays as in `previous` and X takes the rest: X + Z is what is known at 90, X - Z at -90.
-- `void turnedLocally(Vector3f start, int axis, float degrees, Vector3f dest)`, when it can be exact: Z always, Y when Z is 0, X when both are 0. It adds the degrees to that one number. Under a mirrored parent (det P below 0) the caller gives them with the opposite sign.
-- `float scaled(float start, float factor)`: `start * factor`; for a start of 0, `factor - 1`, so that a flattened entity can be opened again. A result within 0.001 of 0 becomes 0.001 on the side it is on; at 0 itself, on the side of `start`, and above 0 if that was 0. With snapping, a step of 0 becomes one step on that side.
+- `void turned(Matrix3f parent, Vector3f start, Vector3f axis, float degrees, Vector3f previous, Vector3f dest)`: the local angles of an entity that began the drag at `start`, after turning `degrees` in all around an axis of the world. `parent` is the parents' turn without scale, its columns made square to one another, and with its mirroring: a `Matrix3f` P and never a quaternion, which would lose it. The local turn is Pᵀ · R(axis, degrees) · P · R(start). Always worked out from `start`, so nothing drifts, and at 0 degrees it is `start` itself. `previous`, the last frame's angles, only chooses among those that mean the same: (x, y, z) or (180 - x, 180 + y, 180 + z), each give or take whole turns. Where `|cos X|` is below that of 89.99 degrees, so at 270 and 450 as well, Z stays as in `previous` and Y takes the rest: Y - Z is what is known at 90, Y + Z at -90.
+- `boolean turnedLocally(Vector3f start, int axis, float degrees, Vector3f dest)`, true when it can be exact: Z always, X when Z is 0, Y when both are 0. It adds the degrees to that one number. Under a mirrored parent (det P below 0) the caller gives them with the opposite sign.
+- `float scaled(float start, float factor, float step)`: `start * factor`; for a start of 0, `factor - 1`, so that a flattened entity can be opened again. A result within 0.001 of 0 becomes 0.001 on the side it is on; at 0 itself, on the side of `start`, and above 0 if that was 0. With snapping, a step of 0 becomes one step on that side.
 - `float factor(float along, float alongAtPress, float handleLength)`: `1 + (along - alongAtPress) / handleLength`, all in world units, so that it is the same at any zoom and does not run away near 0. The square in the middle uses the pointer's way right and up in place of `along`.
 - `boolean segment(Matrix4f viewProjection, Vector3f from, Vector3f to, Vector4f dest)`: a line of the world on the screen, cut where Z = -W before dividing by W; false when all of it is behind. `Camera` has the depth of OpenGL, -1 to 1, on both graphics APIs: Vulkan's shaders convert it. The handles' lengths and the 8 units of a hit are in the interface's units, as everything Aegis draws, so they hold at any scale of the screen.
 
-- [ ] **Step 1: Write the failing tests,** one for each sentence above, and `turningOnYPast90DoesNotTouchXAndZ`, `twoFullTurnsRead720`, `aTurnThroughExactly90HasNoJump`, `aTurnUnderAMirroredParentGoesTheWayThePointerDoes` (parents of scale (-1, 1, 1), both functions, all three axes), `atMinus90XLessZIsKept`, `scalingThroughZeroMirrors`, `aLineThatPassesBehindTheCameraIsCutThere`, `turningBackGivesTheVeryStart`, `aTurnInsideATurnedParentIsAroundTheWorldsAxis`.
-- [ ] **Step 2: Run them.** `./gradlew :editor:test --tests '*HandleMathTest'`. Expected: they do not compile.
-- [ ] **Step 3: Implement.** The drag adds up the degrees of each frame, which is how it passes 180, and gives `turned` their sum.
-- [ ] **Step 4: Run them.** Expected: all pass.
+- [x] **Step 1: Write the failing tests,** one for each sentence above, and `turningOnYPast90DoesNotTouchXAndZ`, `turningOnXPast90DoesNotTouchYAndZ`, `twoFullTurnsRead720`, `aTurnThroughExactly90HasNoJump`, `aTurnUnderAMirroredParentGoesTheWayThePointerDoes` (parents of scale (-1, 1, 1), both functions, all three axes), `at90ZIsKeptAndYTakesTheRest`, `scalingThroughZeroMirrors`, `aLineThatPassesBehindTheCameraIsCutThere`, `turningBackGivesTheVeryStart`, `aTurnInsideATurnedParentIsAroundTheWorldsAxis`.
+- [x] **Step 2: Run them.** `./gradlew :editor:test --tests '*HandleMathTest'`. Expected: they do not compile.
+- [x] **Step 3: Implement.** The drag adds up the degrees of each frame, which is how it passes 180, and gives `turned` their sum.
+- [x] **Step 4: Run them.** Expected: all pass.
 
 ### Task 6: Move, Rotate and Scale
 
