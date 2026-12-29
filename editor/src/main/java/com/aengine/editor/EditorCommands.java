@@ -16,12 +16,6 @@ public final class EditorCommands implements EditorActions.Commands {
     public interface Host {
         /** @return the camera the scene is seen through; null if there is none */
         Camera camera();
-
-        /** @return whether the scene is seen flat, as a 2D game is */
-        boolean isFlat();
-
-        /** Shows the scene flat, or in 3D. */
-        void setFlat(boolean flat);
         /** Closes the editor. */
         void stop();
         /** Asks whether to save before closing. */
@@ -116,7 +110,6 @@ public final class EditorCommands implements EditorActions.Commands {
     @Override public void createCube()      { create(Kind.CUBE); }
     @Override public void createQuad()      { create(Kind.QUAD); }
     @Override public void createEmpty()     { create(Kind.EMPTY); }
-    @Override public boolean isFlat()       { return host.isFlat(); }
     @Override public boolean isGridShown()  { return gridShown; }
     @Override public void toggleGrid()      { gridShown = !gridShown; }
     @Override public boolean areCollidersShown() { return collidersShown; }
@@ -143,12 +136,6 @@ public final class EditorCommands implements EditorActions.Commands {
     private boolean gridShown = true;
     /** Whether every collider is drawn, and not only the selected entity's. */
     private boolean collidersShown;
-
-    @Override
-    public void toggleFlat() {
-        picking.release();   // what it is held by is not in the other view
-        host.setFlat(!host.isFlat());
-    }
 
     /** What {@link #create} makes. */
     private enum Kind { CUBE, QUAD, EMPTY }

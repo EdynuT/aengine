@@ -32,9 +32,6 @@ class EditorCommandsTest {
         @Override public void stop() { stopped = true; }
         @Override public void askToQuit() { asked = true; }
         @Override public void renameEntity(int entity) {}
-        @Override public boolean isFlat() { return flat; }
-        @Override public void setFlat(boolean flat) { this.flat = flat; }
-        private boolean flat;
     }
 
     @TempDir Path folder;
@@ -151,11 +148,7 @@ class EditorCommandsTest {
     }
 
     @Test
-    void theFlatViewAndTheGridAreTurnedOnAndOff() {
-        commands.toggleFlat();
-        assertTrue(commands.isFlat());
-        commands.toggleFlat();
-        assertFalse(commands.isFlat());
+    void theGridIsTurnedOnAndOff() {
         assertTrue(commands.isGridShown());
         commands.toggleGrid();
         assertFalse(commands.isGridShown());

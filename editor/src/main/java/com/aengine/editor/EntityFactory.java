@@ -94,11 +94,12 @@ public final class EntityFactory {
         return id;
     }
 
-    /** What a new 3D scene has: solid ground, and a camera of the game that looks along it. */
-    public static void createNewScene(Registry registry) {
+    /** What a new scene has: solid ground, and a camera of the game that sees it. */
+    public static void createNewScene(Registry registry, boolean flat) {
         registry.setGroundSolid(true);
         Camera view = Camera.perspective(60, 1, 0.1f, 100);
-        view.setPosition(0, 1, 8);
+        if (flat) view.setOrthographic(10, 1, -1, 1);
+        else      view.setPosition(0, 1, 8);
         createCamera(registry, view);
     }
 

@@ -117,7 +117,8 @@ The framework dynamically switches execution pipelines at startup using JVM comm
   ```
 
 * **2. Hybrid Core 2D Perspective Pipeline**
-    Starts the editor with the batched 2D renderer, for sprites and 2D scenes.
+    Starts the editor with the batched 2D renderer, for sprites and 2D scenes. The option counts when the
+    project is made: a project is 2D or 3D, and stays so.
 
   ```bash
   ./gradlew :editor:run --args="--2d"

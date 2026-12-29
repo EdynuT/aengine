@@ -22,7 +22,6 @@
   "action.play.toggle": "Executar",
   "action.play.pause": "Pausar",
   "action.play.stop": "Parar",
-  "action.view.flat": "2D",
   "action.view.grid": "Grade",
   "action.view.colliders": "Todos os colisores",
   "action.view.hierarchy": "Hierarquia",

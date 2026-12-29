@@ -6,6 +6,7 @@ import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.NameComponent;
+import com.aengine.ecs.components.Projection;
 import com.aengine.ecs.serialization.SceneLoader;
 import com.aengine.utils.FileSystem;
 import com.google.gson.JsonObject;
@@ -101,6 +102,15 @@ class SceneFileTest {
         assertTrue(file.save());
         assertEquals(0, opened().getEntityCount(), "what was deleted does not come back");
         assertFalse(opened().isGroundSolid());
+    }
+
+    @Test
+    void aNew2DSceneHasThemToo() {
+        Registry scene = new Registry();
+        new SceneFile(scene, new UndoHistory(new Object()), true).open();
+        assertTrue(scene.isGroundSolid());
+        int camera = CameraComponent.inUse(scene);
+        assertEquals(Projection.ORTHOGRAPHIC, scene.getComponent(camera, CameraComponent.class).projection);
     }
 
     /** The 3D scene as its file says it is. */

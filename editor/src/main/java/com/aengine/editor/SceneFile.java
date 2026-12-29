@@ -13,6 +13,7 @@ public final class SceneFile {
 
     private final Registry registry;
     private final UndoHistory history;
+    private final boolean flat;
     private final String path;
     /** What {@link UndoHistory#changes} was when the scene was last saved, or opened. */
     private int savedAt;
@@ -22,21 +23,27 @@ public final class SceneFile {
      *
      * @param registry where the scene's entities are
      * @param history  the scene's changes
-     * @param flat     whether it is the project's 2D scene, and not its 3D one
+     * @param flat     whether the project is 2D, and not 3D
      */
     public SceneFile(Registry registry, UndoHistory history, boolean flat) {
         this.registry = registry;
         this.history = history;
-        this.path = flat ? SCENE_2D : SCENE_3D;
+        this.flat = flat;
+        this.path = pathOf(flat);
     }
+
+    private static String pathOf(boolean flat) { return flat ? SCENE_2D : SCENE_3D; }
+
+    /** @return whether the project that is open has the scene of a 2D project, or of a 3D one */
+    static boolean exists(boolean flat) { return FileSystem.resolve(pathOf(flat)).exists(); }
 
     /** @return the file's name, without its folder */
     public String name() { return path.substring(path.lastIndexOf('/') + 1); }
 
-    /** Adds the file's entities to the registry, or what a new 3D scene starts with if it has no file yet. */
+    /** Adds the file's entities to the registry, or what a new scene starts with if it has no file yet. */
     public void open() {
-        if (path.equals(SCENE_3D) && !FileSystem.resolve(path).exists()) EntityFactory.createNewScene(registry);
-        else SceneLoader.load(registry, path);
+        if (exists(flat)) SceneLoader.load(registry, path);
+        else EntityFactory.createNewScene(registry, flat);
     }
 
     /**

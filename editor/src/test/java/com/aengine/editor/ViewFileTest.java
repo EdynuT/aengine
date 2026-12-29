@@ -12,7 +12,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The editor's view is where it was left in each scene, and a broken file only costs that. */
 class ViewFileTest {
@@ -39,20 +38,10 @@ class ViewFileTest {
 
     @Test
     void theFlatViewIsToo() {
-        left.setFlat(true);
-        left.wheel(-3, 0.5f, 0.5f);
-        scene("a.scene").save(left);
-        EditorCamera back = reopened("a.scene", false);
-        assertTrue(back.isFlat());
-        assertEquals(seenBy(left), seenBy(back));
-        left.setFlat(false);
-        back.setFlat(false);
-        assertEquals(seenBy(left), seenBy(back), "the 3D one behind it");
-        scene("a.scene").save(left);
-        back = reopened("a.scene", false);
-        left.setFlat(true);
-        back.setFlat(true);
-        assertEquals(seenBy(left), seenBy(back), "the flat one, left behind the 3D one");
+        EditorCamera flat = fresh(true);
+        flat.wheel(-3, 0.5f, 0.5f);
+        scene("a.scene").save(flat);
+        assertEquals(seenBy(flat), seenBy(reopened("a.scene", true)));
     }
 
     @Test

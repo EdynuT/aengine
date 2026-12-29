@@ -31,8 +31,6 @@ public final class SceneRenderer {
     private static final Vector4f GROUND = new Vector4f(0.55f, 0.55f, 0.55f, 1.0f);
     /** How far the ground is drawn around the camera. */
     private static final float GROUND_SIZE = 1024.0f;
-    /** How thick its edge is drawn, as a part of the height seen. */
-    private static final float EDGE = 0.006f;
     private Camera camera;
 
     /** Creates it; {@link Renderer2D} and {@link Renderer3D} are to be open before it draws. */
@@ -49,8 +47,8 @@ public final class SceneRenderer {
     public void entities(Registry registry) {
         if (registry.isGroundSolid()) {
             Vector3f eye = camera.getPosition();
-            // A plane has no thickness. Without perspective it is seen from its edge, as a thin line.
-            float thick = camera.isOrthographic() ? EDGE * 2.0f / camera.getProjection().m11() : 0.001f;
+            // In 3D it is a layer that nothing goes through. A 2D game sees it from the side, down from its top.
+            float thick = camera.isOrthographic() ? GROUND_SIZE : 0.001f;
             place.translation(eye.x, Registry.GROUND_Y - thick / 2, eye.z).scale(GROUND_SIZE, thick, GROUND_SIZE);
             Renderer3D.drawMesh(MeshComponent.CUBE, place, GROUND);
         }

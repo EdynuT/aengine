@@ -11,7 +11,7 @@ import com.aengine.graphics.RenderContext;
  * Starts the editor: reads the command line and opens an {@link Editor}.
  *
  * <p>Command line: an optional project path, plus {@code --2d} or {@code --3d} for the scene
- * to open, seen flat or in 3D (3D by default). Without a path it uses {@code ~/DefaultProject}, creating it if
+ * to open; a new one is made 2D or 3D (3D by default), and stays so. Without a path it uses {@code ~/DefaultProject}, creating it if
  * needed.</p>
  */
 public final class Main {
@@ -31,7 +31,7 @@ public final class Main {
     public static void main(String[] args) {
         String project = null;
         GraphicsAPI api = null;
-        boolean flat = false;
+        Boolean flat = null;   // not said
         for (String arg : args) {
             if (arg.equalsIgnoreCase("--2d")) {
                 flat = true;
@@ -49,7 +49,7 @@ public final class Main {
         if (api == null && System.getProperty("aengine.api") == null) api = ShellFiles.readGraphicsApi();
         if (api != null) RenderContext.setAPI(api);
 
-        Editor editor = new Editor(new Workspace(project), flat);
+        Editor editor = new Editor(new Workspace(project, flat));
         editor.run();
         if (editor.isReopening()) Restart.start(Main.class, args);
     }

@@ -95,59 +95,8 @@ class EditorCameraTest {
     }
 
     @Test
-    void goingFlatAndBackKeepsTheView() {
-        camera.camera().setPosition(3, 2, 10);
-        Matrix4f view = new Matrix4f(camera.camera().getView()), projection = new Matrix4f(camera.camera().getProjection());
-        camera.setFlat(true);
-        assertTrue(camera.isFlat());
-        assertTrue(camera.camera().isOrthographic());
-        assertEquals(new Vector3f(3, 2, 0), camera.camera().getPosition(), "the middle of the view stays in the middle");
-        assertEquals(1 / (10 * Math.tan(Math.toRadians(22.5))), camera.camera().getProjection().m11(), 1e-5, "and what is at Z 0 as large");
-        camera.setFlat(false);
-        assertEquals(view, camera.camera().getView());
-        assertEquals(projection, camera.camera().getProjection());
-    }
-
-    @Test
-    void theFlatViewIsAsItWasLeftUntilThe3DOneMoves() {
-        camera.setFlat(true);
-        camera.wheel(3, 0.5f, 0.5f);
-        Matrix4f left = new Matrix4f(camera.camera().getViewProjection());
-        camera.setFlat(false);
-        camera.setFlat(true);
-        assertEquals(left, camera.camera().getViewProjection());
-        camera.setFlat(false);
-        camera.camera().setPosition(20, 0, 5);
-        camera.setFlat(true);
-        assertEquals(20, camera.camera().getPosition().x, 1e-4);
-    }
-
-    @Test
-    void lookingAlongTheGroundOrAwayTheFlatViewIsWhatIsAhead() {
-        camera.camera().setPosition(0, 0, 5);
-        for (float[] turn : new float[][] { { 0, 0 }, { 90, 0 }, { -90, 89.9f }, { -90, -89.9f } }) {
-            camera.camera().setYaw(turn[0]);
-            camera.camera().setPitch(turn[1]);
-            camera.setFlat(true);
-            assertTrue(camera.camera().getPosition().length() < 30, "not at the end of the world");
-            assertTrue(camera.camera().getViewProjection().isFinite());
-            camera.setFlat(false);
-        }
-    }
-
-    @Test
-    void aFlatEditorTurned3DSeesTheSamePlace() {
-        EditorCamera flat = new EditorCamera(true);
-        flat.resize(800, 600);
-        flat.setFlat(false);
-        assertFalse(flat.camera().isOrthographic());
-        Vector4f edge = flat.camera().getViewProjection().transform(new Vector4f(0, 5, 0, 1));
-        assertEquals(1, edge.y / edge.w, 1e-4, "ten units from top to bottom at Z 0, as when flat");
-    }
-
-    @Test
     void theWheelZoomsTowardsThePointer() {
-        camera.setFlat(true);
+        inTwoDimensions();
         Vector3f before = under(0.5f, -0.8f);
         float height = camera.camera().getProjection().m11();
         camera.wheel(2, 0.5f, -0.8f);
@@ -161,7 +110,7 @@ class EditorCameraTest {
 
     @Test
     void panningKeepsTheSceneUnderThePointerAtAnyZoom() throws ReflectiveOperationException {
-        camera.setFlat(true);
+        inTwoDimensions();
         for (int zoom = 0; zoom < 2; zoom++) {
             mouse(400, 300);
             camera.update(0, true);
@@ -180,11 +129,16 @@ class EditorCameraTest {
 
     @Test
     void whatIsFarInZIsSeenInTheFlatView() {
-        camera.setFlat(true);
+        inTwoDimensions();
         for (float z : new float[] { -900, 900 }) {
             Vector4f at = camera.camera().getViewProjection().transform(new Vector4f(0, 0, z, 1));
             assertTrue(Math.abs(at.z / at.w) < 1);
         }
+    }
+
+    private void inTwoDimensions() {
+        camera = new EditorCamera(true);
+        camera.resize(800, 600);
     }
 
     /** The place in the world, at Z 0, that the flat view shows there. */

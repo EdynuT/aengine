@@ -61,10 +61,6 @@ public final class EditorActions {
        void createChild();
        /** Creates a camera of the game that sees what the editor's view sees. */
        void createCamera();
-       /** @return whether the scene is seen flat, as a 2D game is, and not in 3D */
-       boolean isFlat();
-       /** Shows it the other way. */
-       void toggleFlat();
        /** @return whether the editor draws a grid under the scene */
        boolean isGridShown();
        /** Draws it, or no longer does. */
@@ -185,7 +181,6 @@ public final class EditorActions {
        actions.add("play.stop", "Stop", "stop", null, commands::stopPlaying)
               .enabledWhen(commands::isPlaying);
 
-       actions.add("view.flat", "2D", null, null, commands::toggleFlat).checkedWhen(commands::isFlat);
        actions.add("view.grid", "Grid", "grid", null, commands::toggleGrid).checkedWhen(commands::isGridShown);
        actions.add("view.colliders", "All colliders", null, null, commands::toggleColliders).checkedWhen(commands::areCollidersShown);
 

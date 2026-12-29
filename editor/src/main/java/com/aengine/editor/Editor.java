@@ -64,19 +64,15 @@ public final class Editor extends Engine implements EditorCommands.Host {
     private EditorCommands commands;
 
     private final Workspace workspace;
-    /** Whether the project's 2D scene is the one open, and seen flat until it has been left otherwise. */
-    private final boolean flat;
 
     /**
      * Creates the editor. The window, and the interface with it, open in {@link #run()}.
      *
      * @param workspace the project
-     * @param flat      whether to open its 2D scene, seen flat, and not its 3D one
      */
-    public Editor(Workspace workspace, boolean flat) {
+    public Editor(Workspace workspace) {
         super("AEngine - ECS Fly-Camera Runtime");
         this.workspace = workspace;
-        this.flat = flat;
     }
 
     @Override
@@ -94,7 +90,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
         setClearColor(0.30f, 0.30f, 0.30f, 1.0f);
         
         audioSystem = new AudioSystem();
-        view = new EditorCamera(flat);
+        view = new EditorCamera(workspace.isFlat());
         sceneRenderer = new SceneRenderer();
 
         // Construct PhysicsSystem, wrap it in a dedicated background thread, and start it.
@@ -109,7 +105,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
         // and the language applied. See EditorShell.
         history = new UndoHistory(physicsThread.getSyncLock());
         picking = new ViewportPicking(registry, physicsThread.getSyncLock(), recorder);
-        scene = new SceneFile(registry, history, flat);
+        scene = new SceneFile(registry, history, workspace.isFlat());
         viewFile = new ViewFile(workspace.path(), scene.name());
         viewFile.restore(view);
         commands = new EditorCommands(registry, physicsThread.getSyncLock(), history, recorder, playMode, picking, scene, this);
@@ -309,8 +305,6 @@ public final class Editor extends Engine implements EditorCommands.Host {
     // =========================================================================
 
     @Override public Camera camera() { return view.camera(); }
-    @Override public boolean isFlat() { return view.isFlat(); }
-    @Override public void setFlat(boolean flat) { view.setFlat(flat); }
     @Override public void askToQuit() { shell.askToQuit(); }
     @Override public void renameEntity(int entity) { shell.renameEntity(entity); }
 

@@ -40,7 +40,7 @@ data on save, or a command could work from the menu and not from its key.
 | Part | What it holds |
 |---|---|
 | Menu bar | File, Edit, Create, View, Help; the scene's name; the layout in use |
-| Toolbar | Select, Move, Rotate, Scale; snapping and global or local axes; Play, Pause, Stop in the middle; grid, 2D or 3D, settings |
+| Toolbar | Select, Move, Rotate, Scale; snapping and global or local axes; Play, Pause, Stop in the middle; grid, settings |
 | Hierarchy, left | The scene's entities, with a filter and a button to create |
 | Scene and Game, centre | The scene as edited, and as the game's camera sees it |
 | Assets and Console, below both | The project's folders and files, with thumbnails; the log |
@@ -125,7 +125,7 @@ it was asked, and a test in `Main`. It becomes the first line above.
 | `edit.clearSelection` | Selects nothing | Esc |
 | `create.empty`, `create.child` | Creates an empty entity: in the scene, or inside the selected one | |
 | `create.cube`, `create.quad` | Creates an entity | |
-| `scene.solidGround` | Gives the scene a ground that bodies stop on, endless and at the grid, or takes it away. A new 3D scene has one, and a camera | |
+| `scene.solidGround` | Gives the scene a ground that bodies stop on, endless and at the grid, or takes it away. A new scene has one, and a camera | |
 | `play.toggle` | Plays the scene, and stops it | F5 |
 | `play.pause`, `play.stop` | Pauses while playing; puts the scene back as it was | |
 | `view.hierarchy`, `view.assets`, `view.inspector`, `view.console` | Shows or hides a dock | |
@@ -228,7 +228,7 @@ font weight, thumbnails, handles over the scene), and it already does what is ha
 
 ## Open, to be decided at its stage
 
-- **3:** switching between 2D and 3D, which today is chosen as the editor starts.
+- **3:** ~~switching between 2D and 3D~~ decided: a project is 2D or 3D from when it is made (`"type"` in `config/project.json`), and does not change.
 - **4:** which model and sound files can be brought in.
 - **7:** how far a jar is trusted. See *plugins* in
   [UI_FRAMEWORK_ARCHITECTURE.md](UI_FRAMEWORK_ARCHITECTURE.md).

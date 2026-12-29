@@ -62,12 +62,10 @@ class EditorActionsTest {
     }
 
     @Test
-    void theFlatViewAndTheGridAreShownAsOnAndOff() {
-        assertFalse(actions.find("view.flat").isChecked());
+    void theGridIsShownAsOnAndOff() {
         assertTrue(actions.find("view.grid").isChecked());
-        editor.toggleFlat();
-        assertTrue(actions.find("view.flat").isChecked());
-        assertTrue(actions.find("create.cube").isEnabled(), "a mesh is seen in either view");
+        editor.toggleGrid();
+        assertFalse(actions.find("view.grid").isChecked());
     }
 
     @Test

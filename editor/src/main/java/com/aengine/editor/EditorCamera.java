@@ -1,6 +1,5 @@
 package com.aengine.editor;
 
-import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import com.aengine.core.Input;
@@ -11,8 +10,8 @@ import com.aengine.graphics.Camera;
  * The view the scene is edited through. It is the editor's, not an entity of the scene: the game is
  * seen through a {@link com.aengine.ecs.components.CameraComponent}.
  *
- * <p>It looks at the scene in 3D, or flat: along -Z without perspective, as a 2D game is seen. It
- * changes from one to the other while the scene is edited, and each is as it was left.</p>
+ * <p>It looks at the scene in 3D, or flat: along -Z without perspective, as a 2D game is
+ * seen. Which of the two is the project's, and does not change.</p>
  *
  * <p>Controls, all while the scene has the focus:</p>
  * <ul>
@@ -49,21 +48,12 @@ public final class EditorCamera {
     private static final float FLAT_ZOOM = 1.15f;
     /** How far it sees, and flat, how far behind it too: a mesh at any Z is there. */
     private static final float REACH = 1000.0f;
-    /** From 3D, the flat view is of the place looked at, if it is no farther than this, or of what is ahead. */
-    private static final float FARTHEST_LOOKED_AT = 200.0f, AHEAD = 10.0f;
-
     private final Camera camera = Camera.perspective(45.0f, 1.0f, 0.1f, REACH);
     private float width = 1.0f, height = 1.0f;
     private float fov = 45.0f;
 
-    private boolean flat;
-    /** The 3D view while it is flat, and the flat one while it is not. */
-    private final Vector3f place3D = new Vector3f(0.0f, 0.0f, 5.0f), placeFlat = new Vector3f();
+    private final boolean flat;
     private float flatHeight = FLAT_HEIGHT;
-    /** Whether the other view was ever seen: if not, it starts at what this one shows. */
-    private boolean seen3D, seenFlat;
-    /** The 3D view the flat one was taken from: until it moves, the flat one is as it was left. */
-    private final Matrix4f takenFrom = new Matrix4f();
 
     private final Vector3f movement = new Vector3f();
     private final Vector3f forward = new Vector3f();
@@ -78,14 +68,12 @@ public final class EditorCamera {
     /**
      * Creates the view: in 3D 5 units back from the middle of the scene, flat over it.
      *
-     * @param flat how it is at first
+     * @param flat whether the project is 2D
      */
     public EditorCamera(boolean flat) {
         this.flat = flat;
-        seen3D = !flat;
-        seenFlat = flat;
         project();
-        standAt(flat ? placeFlat : place3D);
+        camera.setPosition(0.0f, 0.0f, flat ? 0.0f : 5.0f);
     }
 
     /** @return what the scene is seen through, always the same object */
@@ -98,59 +86,30 @@ public final class EditorCamera {
     public boolean isFlat() { return flat; }
 
     /**
-     * Looks at the scene flat, or in 3D. Going flat, the place in the middle of the view stays there,
-     * as large as it was; going back, the 3D view is as it was left.
-     */
-    public void setFlat(boolean flat) {
-        if (flat == this.flat) return;
-        if (flat) {
-            place3D.set(camera.getPosition());
-            // Moved or turned since; or the first time.
-            if (!seenFlat || !takenFrom.equals(camera.getView())) lookAtTheSamePlace();
-            takenFrom.set(camera.getView());
-        } else {
-            placeFlat.set(camera.getPosition());
-            if (!seen3D) place3D.set(placeFlat).z = flatHeight * 0.5f / halfOpening();
-        }
-        this.flat = flat;
-        seen3D = seenFlat = true;
-        project();
-        standAt(flat ? placeFlat : place3D);
-        if (!flat) takenFrom.set(camera.getView());
-    }
-
-    /**
-     * Where the view is, in 3D and flat, as {@link ViewFile} keeps it.
+     * Where the view is, as {@link ViewFile} keeps it. Of a flat one the turn and the field of view
+     * say nothing, and of a 3D one the height seen.
      *
-     * @param flat       which of the two is seen
-     * @param x          where the 3D one stands
+     * @param x          where it stands
      * @param y          its height
      * @param z          its depth
      * @param yaw        how far it is turned, in degrees
      * @param pitch      how far it looks up, in degrees
      * @param fov        its field of view, in degrees
-     * @param seen3D     whether it was ever seen
-     * @param flatX      the middle of the flat one
-     * @param flatY      its middle, up
-     * @param flatHeight how much it sees from top to bottom
-     * @param seenFlat   whether it was ever seen
-     * @param unmoved    whether the 3D one has stayed since the flat one was seen, which is then as it was left
+     * @param flatHeight how much a flat one sees from top to bottom
      */
-    public record Place(boolean flat, float x, float y, float z, float yaw, float pitch, float fov, boolean seen3D,
-                        float flatX, float flatY, float flatHeight, boolean seenFlat, boolean unmoved) {
+    public record Place(float x, float y, float z, float yaw, float pitch, float fov, float flatHeight) {
 
         /** What a file has been given by hand may be no place at all. */
         private boolean isOne() {
-            return Float.isFinite(x + y + z + yaw + flatX + flatY) && Math.abs(pitch) <= STEEPEST
+            return Float.isFinite(x + y + z + yaw) && Math.abs(pitch) <= STEEPEST
                 && fov >= NARROWEST && fov <= WIDEST && flatHeight >= LOWEST && flatHeight <= HIGHEST;
         }
     }
 
     /** @return where it is now */
     public Place place() {
-        Vector3f at3D = flat ? place3D : camera.getPosition(), atFlat = flat ? camera.getPosition() : placeFlat;
-        return new Place(flat, at3D.x, at3D.y, at3D.z, camera.getYaw(), camera.getPitch(), fov, seen3D,
-                         atFlat.x, atFlat.y, flatHeight, seenFlat, flat || takenFrom.equals(camera.getView()));
+        Vector3f at = camera.getPosition();
+        return new Place(at.x, at.y, at.z, camera.getYaw(), camera.getPitch(), fov, flatHeight);
     }
 
     /**
@@ -161,34 +120,14 @@ public final class EditorCamera {
      */
     public boolean stand(Place place) {
         if (!place.isOne()) return false;
-        flat = place.flat;
-        seen3D = place.seen3D || !flat;
-        seenFlat = place.seenFlat || flat;
         fov = place.fov;
         flatHeight = place.flatHeight;
-        place3D.set(place.x, place.y, place.z);
-        placeFlat.set(place.flatX, place.flatY, 0.0f);
         camera.setYaw(place.yaw);
         camera.setPitch(place.pitch);
         project();
-        standAt(flat ? placeFlat : place3D);
-        if (!flat && place.unmoved) takenFrom.set(camera.getView());
+        camera.setPosition(place.x, place.y, flat ? 0.0f : place.z);
         return true;
     }
-
-    private void standAt(Vector3f place) { camera.setPosition(place.x, place.y, place.z); }
-
-    /** Puts the flat view over what is in the middle of the 3D one, at Z 0, and at its size there. */
-    private void lookAtTheSamePlace() {
-        look();
-        float distance = -place3D.z / forward.z;
-        if (!(distance > 0.0f && distance < FARTHEST_LOOKED_AT)) distance = AHEAD;   // away from Z 0, or along it
-        placeFlat.set(forward).mul(distance).add(place3D).z = 0.0f;
-        flatHeight = Math.clamp(2.0f * distance * halfOpening(), LOWEST, HIGHEST);
-    }
-
-    /** How much of what is one unit ahead is seen above the middle of the 3D view. */
-    private float halfOpening() { return (float) Math.tan(Math.toRadians(fov * 0.5f)); }
 
     /**
      * Fits the view to the panel that shows it. A panel without room changes nothing.
