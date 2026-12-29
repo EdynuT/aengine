@@ -312,13 +312,11 @@ class InspectorPanelTest {
         assertTrue(edits.isEmpty());
     }
 
-    /** To each side first, then up and down, as a view is turned; a place and a scale are in the usual order. */
     @Test
-    void aRotationIsShownWithYBeforeX() {
-        for (String field : new String[] { "Position", "Scale" }) {
+    void everyVectorIsShownXThenYThenZ() {
+        for (String field : new String[] { "Position", "Rotation", "Scale" }) {
             assertTrue(x(field + "X") < x(field + "Y") && x(field + "Y") < x(field + "Z"), field);
         }
-        assertTrue(x("RotationY") < x("RotationX") && x("RotationX") < x("RotationZ"));
 
         TransformComponent t = of(selected, TransformComponent.class);
         t.rotation.set(10, 20, 30);

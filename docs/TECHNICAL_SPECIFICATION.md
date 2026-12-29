@@ -1449,7 +1449,7 @@ component gets its own without any interface code.
 |---|---|
 | Number | Spinner with 3 decimal places; steps of 0.1, or 0.01 if the range is up to 1 |
 | Integer, angle | Steps of 1; an angle goes round |
-| Vector | Three numbers; angles in the order Y, X, Z |
+| Vector | Three numbers: X, Y, Z |
 | Colour | Four channels from 0 to 255, each with a slider and a number |
 | Text | A field; a path that does not exist gets a red border |
 | Option | Dropdown |
