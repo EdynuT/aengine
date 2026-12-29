@@ -73,6 +73,8 @@ public final class EditorShell {
     private boolean viewportPressed;
     private float pressNdcX, pressNdcY;
     private float viewportWheel;
+    /** Whether the last key pressed was a shortcut: its letter, which comes after it, is not typed too. */
+    private boolean keyTaken;
     private boolean rightWasDown;
     /** Whether the pointer is held for a number being dragged. */
     private boolean holdsPointer;
@@ -237,13 +239,14 @@ public final class EditorShell {
                 continue;
             }
             switch (type) {
-                case CHAR -> { if (!notTyped) ae.character(Input.eventCode(i)); }
+                case CHAR -> { if (!notTyped && !keyTaken) ae.character(Input.eventCode(i)); }
                 case KEY_PRESS -> {
                     int key = Input.eventCode(i), mods = Input.eventMods(i);
                     // The editor's own keys come first, so the way out of an unusable interface
                     // works whatever the theme and the layout have done to it.
                     boolean typing = ae.isTyping() || ae.isAnyOverlayOpen();
-                    if (EditorActions.key(aegis.actions(), commands, screen, key, mods, typing)) ae.key(key, mods, false);
+                    keyTaken = !EditorActions.key(aegis.actions(), commands, screen, key, mods, typing);
+                    if (!keyTaken) ae.key(key, mods, false);
                 }
                 case KEY_REPEAT -> { if (!notTyped) ae.key(Input.eventCode(i), Input.eventMods(i), true); }
                 default -> { }   // releases and mouse buttons: the tree already has them
