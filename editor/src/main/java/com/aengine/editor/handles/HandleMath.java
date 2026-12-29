@@ -126,7 +126,10 @@ public final class HandleMath {
     /** The nearest multiple of a step; the value itself for a step of 0. */
     public static float snapped(float value, float step) {
         if (step <= 0.0f) return value;
-        return (float) (Math.floor((double) value / step + 0.5) * step) + 0.0f;   // + 0: no "-0.0"
+        double steps = Math.floor((double) value / step + 0.5), inOne = Math.rint(1.0 / step);
+        // A tenth is no exact float, and 13 of them would be 1.3000001: 13 divided by 10 is not.
+        boolean divides = inOne >= 1.0 && Math.abs(inOne * step - 1.0) < 1e-6;
+        return (float) (divides ? steps / inOne : steps * step) + 0.0f;   // + 0: no "-0.0"
     }
 
     /**

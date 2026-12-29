@@ -1427,7 +1427,11 @@ Pitch stops at ±89.9°, because at 90° the view would flip. Each scene's posit
   dragged as a line, one handle's length to the radian. In 2D there are X, Y and the ring of Z.
 - **A drag** is worked out from where it began, and is one change to undo. Esc gives it up, and no
   other key does anything meanwhile. While the scene plays, what is held has no speed.
-- **There is no snapping yet.**
+- **Local axes** (X): Move and Rotate go by the object's own axes. Scale always does.
+- **Snapping:** a button, and Ctrl held does the opposite. Steps of 0.5 unit, 15 degrees and 0.1 of
+  scale, from `editor.json`. A move along the world's axes lands on multiples of the step; along the
+  object's own, it goes by steps from where it began.
+- **F** goes to where the selected object, with what is inside it, is seen whole.
 
 ### 14.6 What is drawn over the scene
 
@@ -1506,7 +1510,7 @@ In `~/.local/share/AEngine/gui` (Linux, respecting `XDG_DATA_HOME`) or `%LOCALAP
 
 | File | Contents |
 |---|---|
-| `editor.json` | Theme, layout, graphics API, shortcuts |
+| `editor.json` | Theme, layout, graphics API, shortcuts, snapping |
 | `themes/`, `layouts/` | The user's own |
 | `arrangements/` | Docks resized or closed, one file for each layout |
 
@@ -1589,7 +1593,7 @@ interface up without a window or a GPU, which lets widgets and layouts be tested
   solver, sleeping, collision events, collision layers, raycasts.
 - **Sound:** streaming, Doppler, the listener's orientation.
 - **Engine:** animation, particles, networking.
-- **Editor:** snapping, the Assets and Console panels, a settings screen, plugins,
+- **Editor:** the Assets and Console panels, a settings screen, plugins,
   exporting a game.
 
 ### 16.3 Known defects and mismatches
@@ -1612,7 +1616,7 @@ interface up without a window or a GPU, which lets widgets and layouts be tested
 |---|---|---|
 | 1 | Actions, keys, appearance | Done |
 | 2 | Components, Inspector, Hierarchy | Done |
-| 3 | Scene view | Under way: there are the Game tab, grid, colliders and handles; snapping is missing |
+| 3 | Scene view | Under way: there are the Game tab, grid, colliders, handles and snapping; icons for cameras and sounds are missing |
 | 4 | Assets and Console | To do |
 | 5 | Panels of one's own in JSON | To do |
 | 6 | Settings | To do |

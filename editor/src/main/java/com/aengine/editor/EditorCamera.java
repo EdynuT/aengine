@@ -165,6 +165,27 @@ public final class EditorCamera {
         camera.move(movement.set(ndcX * closer * width / height, ndcY * closer, 0.0f));
     }
 
+    /**
+     * Goes to where something is seen whole, looking the way it does now.
+     *
+     * @param centre its middle
+     * @param radius how far it reaches from there
+     */
+    public void frame(Vector3f centre, float radius) {
+        float aspect = width / height, room = radius * 1.25f;
+        if (flat) {
+            flatHeight = Math.clamp(2.0f * room / Math.min(aspect, 1.0f), LOWEST, HIGHEST);
+            project();
+            camera.setPosition(centre.x, centre.y, 0.0f);
+            return;
+        }
+        double up = Math.tan(Math.toRadians(fov * 0.5));
+        double half = Math.atan(up * Math.min(aspect, 1.0f));   // the narrower of the two ways
+        float distance = Math.max(room / (float) Math.sin(half), radius + 0.2f);   // past the nearest it sees
+        look();
+        camera.setPosition(centre.x - forward.x * distance, centre.y - forward.y * distance, centre.z - forward.z * distance);
+    }
+
     private void project() {
         if (flat) camera.setOrthographic(flatHeight, width / height, -REACH, REACH);
         else      camera.setPerspective(fov, width / height, 0.1f, REACH);

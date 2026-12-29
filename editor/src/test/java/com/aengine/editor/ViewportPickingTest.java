@@ -8,6 +8,7 @@ import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.RigidbodyComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
+import com.aengine.editor.handles.Snapping;
 import com.aengine.graphics.Camera;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.AfterEach;
@@ -20,7 +21,8 @@ class ViewportPickingTest {
 
     private final Registry registry = new Registry();
     private final List<UndoableEdit> edits = new ArrayList<>();
-    private final ViewportPicking picking = new ViewportPicking(registry, new Object(), edits::add);
+    private final Snapping snapping = new Snapping();
+    private final ViewportPicking picking = new ViewportPicking(registry, new Object(), edits::add, snapping);
     /** Ten units to each side: a tenth of the viewport's half is one unit. */
     private final Camera flat = Camera.orthographic(-10, 10, -10, 10);
     /** The same, seeing far ahead and behind, as the editor's flat view does. */
@@ -212,5 +214,27 @@ class ViewportPickingTest {
         picking.drag(flat, 0.3f, 0);
         assertEquals(0, new Vector3f(3, 0, 0).distance(position(e)), 1e-4f, "the pointer did not move");
         assertEquals(new Vector3f(), body.velocity);
+    }
+
+    @Test
+    void aBodyDraggedWithSnappingLandsOnTheGrid() {
+        snapping.setOn(true);
+        int e = sprite(0.2f, 0.1f);
+        position(e).z = 0.3f;
+        picking.press(deep, 0, 0, true);
+        picking.drag(deep, 0, 0);
+        assertEquals(new Vector3f(0.2f, 0.1f, 0.3f), position(e), "a press alone moves nothing");
+        picking.drag(deep, 0.12f, -0.09f);
+        assertEquals(new Vector3f(1.5f, -1, 0.3f), position(e), "flat, its Z is kept");
+        picking.release();
+
+        Camera camera = Camera.perspective(60, 1, 0.1f, 100);
+        camera.setYaw(-90);
+        camera.setPosition(0, 0, 10);
+        int mesh = mesh(new Vector3f(0.1f, 0.2f, 0.3f));
+        picking.press(camera, 0.01f, 0.01f, true);
+        assertEquals(mesh, EditorState.getSelectedEntity());
+        picking.drag(camera, 0.3f, 0.2f);
+        for (int i = 0; i < 3; i++) assertEquals(0, position(mesh).get(i) % 0.5f, "on the grid: " + position(mesh));
     }
 }

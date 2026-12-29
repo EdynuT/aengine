@@ -108,6 +108,15 @@ it was asked, and a test in `Main`. It becomes the first line above.
   Several keys for one action are written in one text, `"Ctrl+Y, Ctrl+Shift+Z"`; `null` leaves it
   with none. The file is read when the editor starts.
 
+### Steps
+
+What drags in the scene go by when snapping is on, in `editor.json` as well. The button writes only
+`on`; the steps are written by hand until there is a settings screen:
+
+```json
+"snap": { "on": false, "move": 0.5, "rotate": 15, "scale": 0.1 }
+```
+
 - **A text field being typed into comes first:** Delete removes a letter there, not the entity.
 - **One key, one action.** Two on the same key is a warning, and the one the user chose wins.
 - `Ctrl+Shift+F12`, the way out of an unusable interface, cannot be changed.
@@ -129,6 +138,9 @@ it was asked, and a test in `Main`. It becomes the first line above.
 | `scene.solidGround` | Gives the scene a ground that bodies stop on, endless and at the grid, or takes it away. A new scene has one, and a camera | |
 | `play.toggle` | Plays the scene, and stops it. With a camera in the scene, the Game comes forward, and Stop goes back to the tab before it | F5 |
 | `play.pause`, `play.stop` | Pauses while playing; puts the scene back as it was | |
+| `view.snap` | Has drags go by steps; holding Ctrl does the opposite | |
+| `view.localAxes` | Has the handles go by the entity's own axes | X |
+| `view.focus` | Goes to where the selected entity is seen whole, with what is inside it | F |
 | `view.game`, `view.hierarchy`, `view.assets`, `view.inspector`, `view.console` | Shows or hides a dock | |
 | `look.reloadTheme` | Applies the theme's file again | Ctrl+R |
 | `look.undoArrangement` | Puts the docks back as the layout has them | |

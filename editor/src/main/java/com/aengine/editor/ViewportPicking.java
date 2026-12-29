@@ -7,6 +7,7 @@ import com.aengine.ecs.components.MeshComponent;
 import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.editor.handles.Handles;
+import com.aengine.editor.handles.Snapping;
 import com.aengine.graphics.Camera;
 import com.aengine.graphics.Picking;
 import org.joml.Matrix4f;
@@ -30,6 +31,7 @@ public final class ViewportPicking {
     private final Registry registry;
     private final Object lock;
     private final Consumer<UndoableEdit> recorder;
+    private final Snapping snapping;
 
     private boolean dragging;
     /** What is held, and its transform when the drag began, to record the move for undo. */
@@ -63,11 +65,13 @@ public final class ViewportPicking {
      * @param registry where the scene's entities are
      * @param lock     held while an entity is moved: the physics writes to them too
      * @param recorder takes each finished move, to be undone
+     * @param snapping the steps a move goes by
      */
-    public ViewportPicking(Registry registry, Object lock, Consumer<UndoableEdit> recorder) {
+    public ViewportPicking(Registry registry, Object lock, Consumer<UndoableEdit> recorder, Snapping snapping) {
         this.registry = registry;
         this.lock = lock;
         this.recorder = recorder;
+        this.snapping = snapping;
     }
 
     /** @return whether an entity is held by the pointer */
@@ -136,7 +140,10 @@ public final class ViewportPicking {
             dragPlace.z = holdZ;
         } else {
             dragPlace.set(rayDirection).mul(holdDistance).add(rayOrigin).add(holdOffset);
+            dragPlace.z = snapping.place(dragPlace.z);
         }
+        dragPlace.x = snapping.place(dragPlace.x);
+        dragPlace.y = snapping.place(dragPlace.y);
         EntityTree.toParentSpace(registry, entity, dragPlace);   // its parent may see the place otherwise
         target.position.set(dragPlace);
     }

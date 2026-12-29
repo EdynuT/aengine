@@ -31,7 +31,8 @@ class HandlesTest {
 
     private final Registry registry = new Registry();
     private final List<UndoableEdit> edits = new ArrayList<>();
-    private final Handles handles = new Handles(registry, new Object(), edits::add);
+    private final Snapping snapping = new Snapping();
+    private final Handles handles = new Handles(registry, new Object(), edits::add, snapping);
     private final Camera camera = Camera.perspective(60, 1, 0.1f, 1000);
     private final Camera flat = Camera.orthographic(-10, 10, -10, 10);
 
@@ -396,6 +397,113 @@ class HandlesTest {
             long before = threads.getCurrentThreadAllocatedBytes();
             for (int i = 0; i < 1_000; i++) frame.run();
             assertEquals(0, (threads.getCurrentThreadAllocatedBytes() - before) / 1_000, tool + ", bytes a frame");
+        }
+    }
+
+    private void turn(Snapping.Steps steps) {
+        snapping.setSteps(steps);
+        snapping.setOn(true);
+    }
+
+    @Test
+    void aGlobalMoveLandsOnTheGrid() {
+        turn(Snapping.Steps.FACTORY);
+        assertTrue(press(camera, on(camera, 60, 0, 0)));
+        drag(camera, on(camera, 60, 0, 0).add(0.9f, 0, 0));
+        assertEquals(new Vector3f(1, 0.2f, -0.1f), t.position, "from 0.3 to near 1.2; what is not dragged stays off the grid");
+        handles.release();
+        assertTrue(press(camera, on(camera, 33, 0, 33)));
+        drag(camera, on(camera, 33, 0, 33).add(0.6f, 0, 0.7f));
+        assertEquals(new Vector3f(1.5f, 0.2f, 0.5f), t.position);
+    }
+
+    @Test
+    void aLocalMoveGoesByStepsFromWhereItBegan() {
+        turn(Snapping.Steps.FACTORY);
+        handles.setLocalAxes(true);
+        t.rotation.set(0, 30, 0);
+        Vector3f start = new Vector3f(t.position), ahead = new Vector3f(1, 0, 0).rotateY((float) Math.toRadians(30));
+        Vector3f grabbed = on(camera, 60 * ahead.x, 0, 60 * ahead.z);
+        assertTrue(press(camera, grabbed), "the arrow of X is turned as the entity is");
+        drag(camera, new Vector3f(grabbed).fma(1.1f, ahead));
+        near(new Vector3f(start).fma(1, ahead), t.position, 1e-4f, "two steps of a half");
+    }
+
+    @Test
+    void aTurnAndAScaleGoBySteps() {
+        turn(Snapping.Steps.FACTORY);
+        handles.setTool(Tool.ROTATE);
+        assertTrue(press(flat, on(flat, 90, 0, 0)));
+        turnTo(5);
+        assertEquals(new Vector3f(), t.rotation);
+        turnTo(50);
+        assertEquals(new Vector3f(0, 0, 45), t.rotation);
+        handles.cancel();
+
+        handles.setTool(Tool.SCALE);
+        assertTrue(press(flat, on(flat, 80, 0, 0)));
+        drag(flat, on(flat, 80 + 90 * 0.33f, 0, 0));
+        assertEquals(new Vector3f(1.3f, 1, 1), t.scale);
+        handles.cancel();
+        t.scale.set(1, 2, 4);
+        assertTrue(press(flat, world(entity)));
+        drag(flat, on(flat, 90 * 0.52f, 0, 0));
+        near(new Vector3f(1.5f, 3, 6), t.scale, 1e-5f, "all three together keep their proportions");
+    }
+
+    @Test
+    void ctrlDoesTheOppositeOfTheButton() {
+        assertTrue(press(camera, on(camera, 60, 0, 0)));
+        Vector3f to = on(camera, 60, 0, 0).add(0.9f, 0, 0);
+        drag(camera, to);
+        assertEquals(1.2f, t.position.x, 1e-3f);
+        snapping.reverse(true);   // during the drag
+        drag(camera, to);
+        assertEquals(1, t.position.x);
+        snapping.setOn(true);
+        drag(camera, to);
+        assertEquals(1.2f, t.position.x, 1e-3f);
+        snapping.reverse(false);
+        drag(camera, to);
+        assertEquals(1, t.position.x);
+    }
+
+    @Test
+    void ctrlHeldSinceBeforeThePressCounts() {
+        snapping.reverse(true);
+        assertTrue(press(camera, on(camera, 60, 0, 0)));
+        Vector3f p = seen(camera, on(camera, 60, 0, 0));
+        handles.drag(camera, p.x, p.y);
+        assertEquals(0.3f, t.position.x, "a press alone still moves nothing");
+        drag(camera, on(camera, 60, 0, 0).add(0.9f, 0, 0));
+        assertEquals(1, t.position.x);
+    }
+
+    @Test
+    void localAxesTurnWithTheEntity() {
+        int mirrored = entity(EntityTree.NONE, new Vector3f(), new Vector3f(0, 30, 0), new Vector3f(-1, 1, 1));
+        int hand = entity(mirrored, new Vector3f(0.1f, 0.4f, -0.2f), new Vector3f(0, 0, 20), new Vector3f(1));
+        t.rotation.set(20, 40, 0);
+        handles.setLocalAxes(true);
+        handles.setTool(Tool.ROTATE);
+        for (int e : new int[] { entity, hand }) {
+            select(e);
+            Matrix4f before = EntityTree.world(registry, e, new Matrix4f());
+            Vector3f y = before.transformDirection(new Vector3f(0, 1, 0)).normalize(), x = before.transformDirection(new Vector3f(1, 0, 0)).normalize();
+            Vector3f way = null;   // a place of the ring of Y that the camera sees from the front
+            for (int i = 0; i < 12 && way == null; i++) {
+                Vector3f w = new Vector3f(x).rotateAxis((float) Math.toRadians(30 * i + 15), y.x, y.y, y.z);
+                if (w.dot(new Vector3f(4, 5, 9).sub(world(e)).normalize()) > 0.7f) way = w;
+            }
+            Vector3f grabbed = new Vector3f(way).mul(90 * unit(camera)).add(world(e));
+            Vector3f local = before.invert(new Matrix4f()).transformPosition(new Vector3f(grabbed));
+            Vector3f to = new Vector3f(way).rotateAxis((float) Math.toRadians(25), y.x, y.y, y.z).mul(90 * unit(camera)).add(world(e));
+            assertTrue(press(camera, grabbed));
+            drag(camera, to);
+            Matrix4f after = EntityTree.world(registry, e, new Matrix4f());
+            near(to, after.transformPosition(local), 1e-2f, "what was grabbed is where the pointer is");
+            near(y, after.transformDirection(new Vector3f(0, 1, 0)).normalize(), 1e-3f, "its own Y did not move");
+            handles.release();
         }
     }
 }

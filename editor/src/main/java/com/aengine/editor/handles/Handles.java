@@ -27,14 +27,14 @@ public final class Handles {
     /** The sine of 15 degrees: a ring nearer to edge-on than this is dragged along, as a line. */
     private static final float EDGE_ON = 0.2588f;
 
-    private static final Vector3f[] WORLD = { new Vector3f(1, 0, 0), new Vector3f(0, 1, 0), new Vector3f(0, 0, 1) };
-
     private final Registry registry;
     private final Object lock;
     private final Consumer<UndoableEdit> recorder;
+    private final Snapping snapping;
     private final HandleShapes shapes = new HandleShapes();
 
     private Tool tool = Tool.MOVE;
+    private boolean localAxes;
     private float width = 1.0f, height = 1.0f;
     private int hovered = HandleShapes.NONE;
 
@@ -46,6 +46,7 @@ public final class Handles {
     private final TransformComponent before = new TransformComponent(), now = new TransformComponent();
     /** Where it was in the world, and the axis or the normal of the handle. */
     private final Vector3f start = new Vector3f(), axis = new Vector3f();
+    private final Vector3f[] startAxes = { new Vector3f(), new Vector3f(), new Vector3f() };
     private final Matrix3f startParent = new Matrix3f();
     private boolean hasParent;
     /** Where on the handle it was pressed: along the axis, on the plane, and in the view. */
@@ -67,11 +68,13 @@ public final class Handles {
      * @param registry where the scene's entities are
      * @param lock     held while an entity is changed: the physics writes to them too
      * @param recorder takes each finished drag, to be undone
+     * @param snapping the steps drags go by
      */
-    public Handles(Registry registry, Object lock, Consumer<UndoableEdit> recorder) {
+    public Handles(Registry registry, Object lock, Consumer<UndoableEdit> recorder, Snapping snapping) {
         this.registry = registry;
         this.lock = lock;
         this.recorder = recorder;
+        this.snapping = snapping;
     }
 
     /** @return the tool in use */
@@ -83,6 +86,12 @@ public final class Handles {
         this.tool = tool;
         hovered = HandleShapes.NONE;
     }
+
+    /** @return whether Move and Rotate go by the entity's own axes, and not by the world's; Scale always does */
+    public boolean areAxesLocal() { return localAxes; }
+
+    /** Chooses between them. */
+    public void setLocalAxes(boolean local) { localAxes = local; }
 
     /** Says how large the view is, in the interface's units: the handles are the same size in any. */
     public void resize(float width, float height) {
@@ -115,8 +124,8 @@ public final class Handles {
         TransformComponent t = registry.getComponent(selected, TransformComponent.class);
         if (t == null) return false;
         EntityTree.world(registry, selected, place).getTranslation(centre);
-        if (tool == Tool.SCALE) turned(t, parentTurn(selected, turn));
-        else                    turn.identity();
+        if (tool == Tool.SCALE || localAxes) turned(t, parentTurn(selected, turn));
+        else                                 turn.identity();
         for (int i = 0; i < 3; i++) turn.getColumn(i, axes[i]);
         shapes.lay(tool, camera, centre, axes, stretch, width, height);
         return true;
@@ -182,6 +191,7 @@ public final class Handles {
             degrees = 0.0;
             hasParent = EntityTree.parentOf(registry, entity) != EntityTree.NONE;
             parentTurn(entity, startParent);
+            for (int i = 0; i < 3; i++) startAxes[i].set(axes[i]);
             if (handle != HandleShapes.ALL) axis.set(axes[handle % HandleShapes.PLANE]);
             Picking.ray(camera.getViewProjection(), ndcX, ndcY, rayOrigin, rayDirection);
             if (!begin(handle)) return false;
@@ -253,7 +263,18 @@ public final class Handles {
             now.position.set(before.position);
             return;
         }
-        met.add(start);
+        float step = snapping.move();
+        if (localAxes) {   // by steps from where it began
+            float x = HandleMath.snapped(met.dot(startAxes[0]), step), y = HandleMath.snapped(met.dot(startAxes[1]), step),
+                  z = HandleMath.snapped(met.dot(startAxes[2]), step);
+            if (step > 0.0f) met.set(start).fma(x, startAxes[0]).fma(y, startAxes[1]).fma(z, startAxes[2]);
+            else             met.add(start);
+        } else {           // to the world's grid, along what is dragged
+            met.add(start);
+            for (int i = 0; i < 3; i++) {
+                if (held < HandleShapes.PLANE ? held == i : held - HandleShapes.PLANE != i) met.setComponent(i, snapping.place(met.get(i)));
+            }
+        }
         EntityTree.toParentSpace(registry, entity, met);
         if (met.isFinite()) now.position.set(met);
     }
@@ -268,8 +289,11 @@ public final class Handles {
             double raw = HandleMath.turn(start, axis, pressed, met);
             degrees = raw + 360.0 * Math.rint((degrees - raw) / 360.0);   // on from the last frame, past 180
         }
-        float turned = (float) degrees;
-        if (!hasParent && HandleMath.turnedInTheWorld(before.rotation, held, turned, now.rotation)) return;
+        float turned = HandleMath.snapped((float) degrees, snapping.rotate());
+        // One number, where that is exact. Under parents that mirror, it goes the other way round.
+        if (localAxes) {
+            if (HandleMath.turnedLocally(before.rotation, held, startParent.determinant() < 0.0f ? -turned : turned, now.rotation)) return;
+        } else if (!hasParent && HandleMath.turnedInTheWorld(before.rotation, held, turned, now.rotation)) return;
         HandleMath.turned(startParent, before.rotation, axis, turned, now.rotation, now.rotation);
     }
 
@@ -286,10 +310,17 @@ public final class Handles {
         now.scale.set(before.scale);
         stretch.set(1);
         if (factor == 1.0f) return;
+        // All three keep their proportions: it is how many times larger that goes by steps.
+        float step = snapping.scale();
+        if (held == HandleShapes.ALL && step > 0.0f) {
+            factor = HandleMath.scaled(1.0f, factor, step);
+            step = 0.0f;
+        }
         for (int i = 0; i < 3; i++) {
             if (held != HandleShapes.ALL && held != i) continue;
-            now.scale.setComponent(i, HandleMath.scaled(before.scale.get(i), factor, 0));
-            stretch.setComponent(i, factor);
+            float was = before.scale.get(i), is = HandleMath.scaled(was, factor, step);
+            now.scale.setComponent(i, is);
+            stretch.setComponent(i, was == 0.0f ? factor : is / was);
         }
     }
 

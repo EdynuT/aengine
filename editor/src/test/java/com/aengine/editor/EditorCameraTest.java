@@ -185,4 +185,38 @@ class EditorCameraTest {
         field.setAccessible(true);
         return (boolean[]) field.get(null);
     }
+
+    @Test
+    void framingShowsTheEntityWholeInBothViews() {
+        Vector3f centre = new Vector3f(10, -3, 7), seen = new Vector3f();
+        for (boolean flat : new boolean[] { false, true }) {
+            for (int[] size : new int[][] { { 800, 600 }, { 200, 600 } }) {
+                EditorCamera view = new EditorCamera(flat);
+                view.resize(size[0], size[1]);
+                if (!flat) {
+                    view.camera().setYaw(30);
+                    view.camera().setPitch(-40);
+                }
+                view.frame(centre, 2);
+                var m = view.camera().getViewProjection();
+                m.transformProject(seen.set(centre));
+                assertEquals(0, Math.hypot(seen.x, seen.y), 1e-3, "it is in the middle");
+                float most = 0;
+                for (int i = 0; i < 500; i++) {   // all over the ball around it
+                    double up = Math.acos(1 - 2 * (i + 0.5) / 500), round = i * 2.39996;
+                    seen.set((float) (Math.sin(up) * Math.cos(round)), (float) (Math.sin(up) * Math.sin(round)), (float) Math.cos(up)).mul(2).add(centre);
+                    m.transformProject(seen);
+                    most = Math.max(most, Math.max(Math.abs(seen.x), Math.abs(seen.y)));
+                }
+                assertTrue(most < 1 && most > 0.6f, "whole, and not far away: " + most);
+                if (!flat) assertEquals(30, view.camera().getYaw(), "it looks the way it did");
+            }
+        }
+    }
+
+    @Test
+    void framingAnEmptyEntityKeepsADistance() {
+        camera.frame(new Vector3f(1, 2, 3), 0.05f);
+        assertTrue(camera.camera().getPosition().distance(1, 2, 3) >= 0.2f, "past the nearest it sees");
+    }
 }

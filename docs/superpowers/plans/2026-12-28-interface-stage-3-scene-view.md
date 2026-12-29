@@ -184,6 +184,8 @@
 
 ### Task 7: Snapping, axes, and going to the selected entity
 
+**As it was made:** the steps are in a class of their own, `Snapping`, which the handles and a body dragged both go by. The square in the middle of Scale goes by steps of how many times larger, so the three keep their proportions. A body dragged goes to the world's grid with local axes too.
+
 **Files:**
 - Modify: `handles/Handles.java`, `ViewportPicking.java`, `EditorCamera.java`, `EditorActions.java`, `gui/Toolbar.java`, `gui/ShellFiles.java`
 - Test: `HandlesTest`, `EditorCameraTest`, `ShellFilesTest`
@@ -194,10 +196,10 @@
 - Produces, in `EditorCamera`: `void frame(Vector3f centre, float radius)`.
 - Produces the actions `view.snap`; `view.localAxes`, X; and `view.focus`, F, *Go to the selected entity*, with what is inside it. What has no shape counts as 1 unit across, and nothing as less than 0.1. All yield to typing.
 
-- [ ] **Step 1: Write the failing tests:** `aGlobalMoveLandsOnTheGrid`, `aLocalMoveGoesByStepsFromWhereItBegan`, `aTurnAndAScaleGoBySteps`, `ctrlDoesTheOppositeOfTheButton`, `aBodyDraggedWithSnappingLandsOnTheGrid`, `localAxesTurnWithTheEntity`, `framingShowsTheEntityWholeInBothViews`, `framingAnEmptyEntityKeepsADistance`, `aStepOfZeroOrLessIsRefused`.
-- [ ] **Step 2: Run them.** Expected: they do not compile.
-- [ ] **Step 3: Implement.** Ctrl is read each frame, so it can be pressed or let go during a drag.
-- [ ] **Step 4: Run every test.** Expected: all pass, and the user's own `editor.json` is unchanged.
+- [x] **Step 1: Write the failing tests:** `aGlobalMoveLandsOnTheGrid`, `aLocalMoveGoesByStepsFromWhereItBegan`, `aTurnAndAScaleGoBySteps`, `ctrlDoesTheOppositeOfTheButton`, `aBodyDraggedWithSnappingLandsOnTheGrid`, `localAxesTurnWithTheEntity`, `framingShowsTheEntityWholeInBothViews`, `framingAnEmptyEntityKeepsADistance`, `aStepOfZeroOrLessIsRefused`.
+- [x] **Step 2: Run them.** Expected: they do not compile.
+- [x] **Step 3: Implement.** Ctrl is read each frame, so it can be pressed or let go during a drag.
+- [x] **Step 4: Run every test.** Expected: all pass, and the user's own `editor.json` is unchanged.
 
 ### Task 8: What has no shape
 

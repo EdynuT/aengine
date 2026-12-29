@@ -385,7 +385,7 @@ exists.
 | Panel | Code lays it out as | Widgets |
 |---|---|---|
 | `menu` | row | `menuBarMain`: the menu bar with File, Edit, Create and View; `boxMenuSpaceBefore`, `labelScene`, `boxMenuSpaceAfter`, `labelLayout`, `labelLayoutName`, `boxMenuRight` |
-| `toolbar` | row | `buttonSave`, `separatorSave`, `buttonUndo`, `buttonRedo`, `separatorHistory`, `toggleSelect`, `toggleMove`, `toggleRotate`, `toggleScale`, `separatorTools`, `buttonCreateCube`, `buttonCreateQuad`, `boxSpaceBefore`, `togglePlay`, `togglePause`, `buttonStop`, `boxSpaceAfter` |
+| `toolbar` | row | `buttonSave`, `separatorSave`, `buttonUndo`, `buttonRedo`, `separatorHistory`, `toggleSelect`, `toggleMove`, `toggleRotate`, `toggleScale`, `toggleSnap`, `toggleLocalAxes`, `separatorTools`, `buttonCreateCube`, `buttonCreateQuad`, `boxSpaceBefore`, `togglePlay`, `togglePause`, `buttonStop`, `boxSpaceAfter` |
 | `hierarchy` | column | None yet |
 | `assets` | column | `labelAssetsLater` |
 | `viewport` | column | `surfaceScene`: the scene |

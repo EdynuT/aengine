@@ -5,6 +5,7 @@ import com.aengine.aegis.AegisLocale;
 import com.aengine.aegis.AegisTheme;
 import com.aengine.graphics.GraphicsAPI;
 import com.aengine.utils.Logger;
+import com.aengine.editor.handles.Snapping;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -547,6 +548,56 @@ public final class ShellFiles {
             Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); the shortcuts in it are passed over.", file, e.getMessage());
         }
         return shortcuts;
+    }
+
+    /**
+     * The steps drags in the scene go by, {@code "snap"} in {@code editor.json}, as in {@code {"on":
+     * true, "move": 0.5, "rotate": 15, "scale": 0.1}}. What is not there stays as it is.
+     *
+     * @param snapping given what the file says; a step that is not a number above 0 is passed over,
+     *                 with a warning
+     */
+    public static void readSnapping(Snapping snapping) {
+        Path file = settingsFile();
+        if (!Files.exists(file)) return;
+        try (java.io.Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            if (!(JsonParser.parseReader(reader) instanceof JsonObject top)) return;   // readChoices says so
+            JsonElement e = top.get("snap");
+            if (e == null) return;
+            if (!(e instanceof JsonObject snap)) {
+                Logger.warn(Logger.System.UI, "%s: \"snap\" should be an object, {\"on\": true, \"move\": 0.5}; it is passed over.", file);
+                return;
+            }
+            Snapping.Steps steps = snapping.steps();
+            snapping.setSteps(new Snapping.Steps(step(snap, "move", steps.move(), file), step(snap, "rotate", steps.rotate(), file),
+                                                 step(snap, "scale", steps.scale(), file)));
+            JsonElement on = snap.get("on");
+            if (on instanceof JsonPrimitive p && p.isBoolean()) snapping.setOn(p.getAsBoolean());
+            else if (on != null) Logger.warn(Logger.System.UI, "%s: \"on\" of \"snap\" should be true or false; it is passed over.", file);
+        } catch (IOException | RuntimeException e) {
+            Logger.warn(Logger.System.UI, e, "%s cannot be read (%s); the steps in it are passed over.", file, e.getMessage());
+        }
+    }
+
+    private static float step(JsonObject snap, String name, float otherwise, Path file) {
+        JsonElement e = snap.get(name);
+        if (e == null) return otherwise;
+        if (e instanceof JsonPrimitive p && p.isNumber() && p.getAsFloat() > 0.0f && Float.isFinite(p.getAsFloat())) return p.getAsFloat();
+        Logger.warn(Logger.System.UI, "%s: \"%s\" of \"snap\" should be a number above 0; it stays %s.", file, name, otherwise);
+        return otherwise;
+    }
+
+    /**
+     * Keeps whether drags go by steps, for {@link #readSnapping}. The steps written there are kept.
+     *
+     * @param on whether they do
+     */
+    public static void saveSnapping(boolean on) {
+        changeSettings(top -> {
+            JsonObject snap = top.get("snap") instanceof JsonObject o ? o : new JsonObject();
+            snap.addProperty("on", on);
+            top.add("snap", snap);
+        });
     }
 
     /** Changes {@code editor.json}, keeping what {@code change} does not touch. */

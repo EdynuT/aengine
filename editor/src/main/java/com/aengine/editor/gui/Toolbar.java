@@ -29,6 +29,8 @@ final class Toolbar {
         ae.actionToggle(panel, "toggleMove",   "tool.move");
         ae.actionToggle(panel, "toggleRotate", "tool.rotate");
         ae.actionToggle(panel, "toggleScale",  "tool.scale");
+        ae.actionToggle(panel, "toggleSnap",      "view.snap");
+        ae.actionToggle(panel, "toggleLocalAxes", "view.localAxes");
         ae.separator(panel, "separatorTools");
         button(ae, panel, "buttonCreateCube", "create.cube");
         button(ae, panel, "buttonCreateQuad", "create.quad");

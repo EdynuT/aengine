@@ -102,6 +102,8 @@ class HandleMathTest {
         assertEquals(-1.5f, HandleMath.snapped(-1.3f, 0.5f));
         assertEquals(0.3f, HandleMath.snapped(0.32f, 0.1f), "and not 0.3000001");
         assertEquals(1.3f, HandleMath.snapped(1.3f, 0));
+        for (int i = -50; i <= 50; i++) assertEquals(i / 10f, HandleMath.snapped(i / 10f + 0.02f, 0.1f), "nor 1.3000001");
+        assertEquals(-45, HandleMath.snapped(-50, 15));
         assertEquals("0.0", "" + HandleMath.snapped(-0.1f, 0.5f), "no -0.0 for the Inspector");
     }
 

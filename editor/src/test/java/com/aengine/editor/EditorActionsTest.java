@@ -233,4 +233,17 @@ class EditorActionsTest {
         assertTrue(actions.key(key, mods, false));
         actions.runAsked();
     }
+
+    @Test
+    void xChangesTheAxesAndFGoesToTheSelection() {
+        press(Keys.X, 0);
+        assertTrue(editor.localAxes);
+        assertTrue(actions.find("view.localAxes").isChecked());
+        assertFalse(actions.key(Keys.F, 0, false), "nothing is selected");
+        editor.selected = true;
+        press(Keys.F, 0);
+        assertEquals(List.of("focus"), editor.done);
+        assertFalse(actions.key(Keys.X, 0, true), "typed, they are the field's");
+        assertFalse(actions.key(Keys.F, 0, true));
+    }
 }

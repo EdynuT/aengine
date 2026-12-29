@@ -3,11 +3,15 @@ package com.aengine.editor;
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.CameraComponent;
+import com.aengine.ecs.components.MeshComponent;
+import com.aengine.ecs.components.SpriteComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.editor.handles.Handles;
+import com.aengine.editor.handles.Snapping;
 import com.aengine.editor.handles.Tool;
 import com.aengine.graphics.Camera;
 import com.aengine.utils.Logger;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import java.util.function.Consumer;
@@ -25,6 +29,10 @@ public final class EditorCommands implements EditorActions.Commands {
         void askToQuit();
         /** @return whether the right button is held to look around */
         boolean isLookingAround();
+        /** Goes to where something is seen whole. */
+        void frame(Vector3f centre, float radius);
+        /** Keeps, for the next start, whether drags go by steps. */
+        void keepSnapping(boolean on);
         /** Lets the user write an entity's name in the Hierarchy. */
         void renameEntity(int entity);
     }
@@ -39,6 +47,7 @@ public final class EditorCommands implements EditorActions.Commands {
     private final PlayMode playMode;
     private final ViewportPicking picking;
     private final Handles handles;
+    private final Snapping snapping;
     private final SceneFile scene;
     private final Host host;
 
@@ -50,11 +59,12 @@ public final class EditorCommands implements EditorActions.Commands {
      * @param playMode what plays the scene
      * @param picking  what holds an entity by the pointer: let go before the selection changes
      * @param handles  the same, by a handle
+     * @param snapping the steps both go by
      * @param scene    the scene's file
      * @param host     the editor's window and interface
      */
     public EditorCommands(Registry registry, Object lock, UndoHistory history, Consumer<UndoableEdit> recorder,
-                          PlayMode playMode, ViewportPicking picking, Handles handles, SceneFile scene, Host host) {
+                          PlayMode playMode, ViewportPicking picking, Handles handles, Snapping snapping, SceneFile scene, Host host) {
         this.registry = registry;
         this.lock = lock;
         this.history = history;
@@ -62,6 +72,7 @@ public final class EditorCommands implements EditorActions.Commands {
         this.playMode = playMode;
         this.picking = picking;
         this.handles = handles;
+        this.snapping = snapping;
         this.scene = scene;
         this.host = host;
     }
@@ -94,6 +105,56 @@ public final class EditorCommands implements EditorActions.Commands {
     public void useTool(Tool tool) {
         letGo();
         handles.setTool(tool);
+    }
+
+    @Override public boolean isSnapping() { return snapping.isOn(); }
+
+    @Override
+    public void toggleSnapping() {
+        snapping.setOn(!snapping.isOn());
+        host.keepSnapping(snapping.isOn());
+    }
+
+    @Override public boolean areAxesLocal()    { return handles.areAxesLocal(); }
+    @Override public void toggleLocalAxes()    { handles.setLocalAxes(!handles.areAxesLocal()); }
+
+    /** What has no shape counts as this far across, and nothing as less than the other. */
+    private static final float NO_SHAPE = 1.0f, SMALLEST = 0.1f;
+
+    /** The selected entity, with what is inside it. */
+    @Override
+    public void focusSelection() {
+        int selected = EditorState.getSelectedEntity();
+        Vector3f least = new Vector3f(Float.POSITIVE_INFINITY), most = new Vector3f(Float.NEGATIVE_INFINITY), centre = new Vector3f();
+        synchronized (lock) {
+            reach(selected, least, most);
+            if (least.x > most.x) {
+                EntityTree.world(registry, selected, new Matrix4f()).getTranslation(centre);
+                least.set(centre).sub(NO_SHAPE / 2, NO_SHAPE / 2, NO_SHAPE / 2);
+                most.set(centre).add(NO_SHAPE / 2, NO_SHAPE / 2, NO_SHAPE / 2);
+            }
+        }
+        least.add(most, centre).mul(0.5f);
+        most.sub(centre);
+        if (host.camera().isOrthographic()) most.z = 0;   // it is not seen
+        if (centre.isFinite() && most.isFinite()) host.frame(centre, Math.max(most.length(), SMALLEST / 2));
+    }
+
+    /** Widens a box of the world to hold what an entity, and what is inside it, look like. */
+    private void reach(int entity, Vector3f least, Vector3f most) {
+        boolean mesh = registry.hasComponent(entity, MeshComponent.class);
+        if ((mesh || registry.hasComponent(entity, SpriteComponent.class)) && registry.hasComponent(entity, TransformComponent.class)) {
+            Matrix4f world = EntityTree.world(registry, entity, new Matrix4f());
+            for (int i = 0; i < 8; i++) {
+                Vector3f corner = new Vector3f((i & 1) - 0.5f, (i >> 1 & 1) - 0.5f, mesh ? (i >> 2) - 0.5f : 0);
+                world.transformPosition(corner);
+                least.min(corner);
+                most.max(corner);
+            }
+        }
+        Registry.FastEntityView inside = new Registry.FastEntityView();
+        EntityTree.childrenOf(registry, entity, inside);
+        for (int i = 0; i < inside.size(); i++) reach(inside.get(i), least, most);
     }
 
     @Override public boolean isLookingAround() { return host.isLookingAround(); }

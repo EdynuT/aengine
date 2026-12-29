@@ -1,12 +1,14 @@
 package com.aengine.editor;
 
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 import com.aengine.aegis.Aegis;
 import com.aengine.audio.AudioDevice;
 import com.aengine.core.Engine;
 import com.aengine.core.Input;
+import com.aengine.core.Keys;
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.MeshComponent;
@@ -20,8 +22,10 @@ import com.aengine.ecs.systems.ScriptSystem;
 import com.aengine.editor.gui.EditorShell;
 import com.aengine.editor.gui.GamePanel;
 import com.aengine.editor.gui.HierarchyPanel;
+import com.aengine.editor.gui.ShellFiles;
 import com.aengine.editor.handles.ColliderMarks;
 import com.aengine.editor.handles.Handles;
+import com.aengine.editor.handles.Snapping;
 import com.aengine.editor.handles.Tool;
 import com.aengine.graphics.Camera;
 import com.aengine.graphics.FrameBufferAPI;
@@ -67,6 +71,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
 
     private ViewportPicking picking;
     private Handles handles;
+    private final Snapping snapping = new Snapping();
     private SceneRenderer sceneRenderer;
     private final Grid grid = new Grid();
     private final ColliderMarks colliders = new ColliderMarks(registry);
@@ -118,12 +123,13 @@ public final class Editor extends Engine implements EditorCommands.Host {
         // interface: panels registered, the screen built from the layouts in line, the theme
         // and the language applied. See EditorShell.
         history = new UndoHistory(physicsThread.getSyncLock());
-        picking = new ViewportPicking(registry, physicsThread.getSyncLock(), recorder);
-        handles = new Handles(registry, physicsThread.getSyncLock(), recorder);
+        picking = new ViewportPicking(registry, physicsThread.getSyncLock(), recorder, snapping);
+        handles = new Handles(registry, physicsThread.getSyncLock(), recorder, snapping);
+        ShellFiles.readSnapping(snapping);
         scene = new SceneFile(registry, history, workspace.isFlat());
         viewFile = new ViewFile(workspace.path(), scene.name());
         viewFile.restore(view);
-        commands = new EditorCommands(registry, physicsThread.getSyncLock(), history, recorder, playMode, picking, handles, scene, this);
+        commands = new EditorCommands(registry, physicsThread.getSyncLock(), history, recorder, playMode, picking, handles, snapping, scene, this);
         shell = new EditorShell(getWindow(), commands);
         shell.showScene(scene.name(), workspace.path());
         shell.setSceneOverlay((aegis, x, y, width, height) -> {
@@ -286,6 +292,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
      */
     private void pointAtScene() {
         Camera camera = camera();
+        snapping.reverse(Input.isKeyPressed(Keys.CTRL_L) || Input.isKeyPressed(Keys.CTRL_R));
         if (shell.viewportPressed() && !handles.press(camera, shell.pressNdcX(), shell.pressNdcY())) {
             picking.press(camera, shell.pressNdcX(), shell.pressNdcY(), handles.tool() == Tool.MOVE);
         }
@@ -363,6 +370,8 @@ public final class Editor extends Engine implements EditorCommands.Host {
     // =========================================================================
 
     @Override public Camera camera() { return view.camera(); }
+    @Override public void frame(Vector3f centre, float radius) { view.frame(centre, radius); }
+    @Override public void keepSnapping(boolean on) { ShellFiles.saveSnapping(on); }
     @Override public boolean isLookingAround() { return view.isLookingAround(); }
     @Override public void askToQuit() { shell.askToQuit(); }
     @Override public void renameEntity(int entity) { shell.renameEntity(entity); }

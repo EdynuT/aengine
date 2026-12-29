@@ -52,6 +52,9 @@ final class MenuBar {
         menuView = ae.menu(bar, "menuView", "View");
         ae.actionItem(menuView, "menuItemGrid", "view.grid");
         ae.actionItem(menuView, "menuItemColliders", "view.colliders");
+        ae.actionItem(menuView, "menuItemSnap",      "view.snap");
+        ae.actionItem(menuView, "menuItemLocalAxes", "view.localAxes");
+        ae.actionItem(menuView, "menuItemFocus",     "view.focus");
         ae.separator(menuView, "separatorScene");
         ae.actionItem(menuView, "menuItemGame",      "view.game");
         ae.actionItem(menuView, "menuItemHierarchy", "view.hierarchy");

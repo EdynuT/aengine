@@ -93,6 +93,16 @@ public final class EditorActions {
        Tool tool();
        /** Uses another. */
        void useTool(Tool tool);
+       /** @return whether drags go by steps */
+       boolean isSnapping();
+       /** Has them do so, or no longer. */
+       void toggleSnapping();
+       /** @return whether the handles go by the entity's own axes, and not by the world's */
+       boolean areAxesLocal();
+       /** Changes between them. */
+       void toggleLocalAxes();
+       /** Goes to where the selected entity is seen whole. */
+       void focusSelection();
        /** @return whether the pointer holds an entity, or a handle of one */
        boolean isHolding();
        /** Puts back what is held, and lets go of it. */
@@ -221,6 +231,12 @@ public final class EditorActions {
 
        actions.add("view.grid", "Grid", "grid", null, commands::toggleGrid).checkedWhen(commands::isGridShown);
        actions.add("view.colliders", "All colliders", null, null, commands::toggleColliders).checkedWhen(commands::areCollidersShown);
+
+       actions.add("view.snap", "Snap to steps", "snap", null, commands::toggleSnapping).checkedWhen(commands::isSnapping);
+       actions.add("view.localAxes", "The entity's own axes", "axesLocal", "X", commands::toggleLocalAxes)
+              .checkedWhen(commands::areAxesLocal).yieldsToTyping();
+       actions.add("view.focus", "Go to the selected entity", null, "F", commands::focusSelection)
+              .enabledWhen(commands::hasSelection).yieldsToTyping();
 
        panel(actions, screen, "hierarchy", "Hierarchy");
        panel(actions, screen, "game",      "Game");

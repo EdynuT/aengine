@@ -11,6 +11,7 @@ import com.aengine.ecs.components.TransformComponent;
 import com.aengine.ecs.systems.AudioSystem;
 import com.aengine.ecs.systems.PhysicsSystem;
 import com.aengine.editor.handles.Handles;
+import com.aengine.editor.handles.Snapping;
 import com.aengine.editor.handles.Tool;
 import com.aengine.graphics.Camera;
 import com.aengine.physics.PhysicsThread;
@@ -35,6 +36,11 @@ class EditorCommandsTest {
         @Override public void askToQuit() { asked = true; }
         @Override public void renameEntity(int entity) {}
         @Override public boolean isLookingAround() { return false; }
+        @Override public void frame(Vector3f centre, float radius) { this.centre = new Vector3f(centre); this.radius = radius; }
+        @Override public void keepSnapping(boolean on) { kept = on; }
+        private Vector3f centre;
+        private float radius;
+        private Boolean kept;
     }
 
     @TempDir Path folder;
@@ -43,15 +49,16 @@ class EditorCommandsTest {
     private final UndoHistory history = new UndoHistory(lock);
     private final PlayMode play = new PlayMode(registry, new PhysicsThread(registry, new PhysicsSystem()), new AudioSystem());
     private final Window window = new Window();
-    private final ViewportPicking picking = new ViewportPicking(registry, lock, history::record);
-    private final Handles handles = new Handles(registry, lock, history::record);
+    private final Snapping snapping = new Snapping();
+    private final ViewportPicking picking = new ViewportPicking(registry, lock, history::record, snapping);
+    private final Handles handles = new Handles(registry, lock, history::record, snapping);
     private EditorCommands commands;
 
     @BeforeEach
     void anEmptyScene() {
         FileSystem.mountProject(folder.toString());
         commands = new EditorCommands(registry, lock, history, history::record, play,
-            picking, handles, new SceneFile(registry, history, false), window);
+            picking, handles, snapping, new SceneFile(registry, history, false), window);
     }
 
     @AfterEach
@@ -227,5 +234,42 @@ class EditorCommandsTest {
         assertEquals(new Vector3f(), position(cube));
         commands.undo();
         assertEquals(0, registry.getEntityCount(), "the last change is still that it was created");
+    }
+
+    @Test
+    void goingToAnEntityTakesInWhatIsInsideIt() {
+        commands.createEmpty();
+        int group = EditorState.getSelectedEntity();
+        position(group).set(100, 0, 0);
+        commands.focusSelection();
+        assertEquals(new Vector3f(100, 0, 0), window.centre, "with no shape, it is where it stands");
+        assertEquals(Math.sqrt(0.75), window.radius, 1e-5, "and one unit across");
+
+        int[] cubes = new int[2];
+        for (int i = 0; i < 2; i++) {
+            commands.createCube();
+            cubes[i] = EditorState.getSelectedEntity();
+            position(cubes[i]).set(i * 4, 1, 2);
+            assertTrue(EntityTree.put(registry, cubes[i], group));
+        }
+        EditorState.select(group);
+        commands.focusSelection();
+        assertEquals(0, window.centre.distance(2, 1, 2), 1e-4f);
+        assertEquals(new Vector3f(2.5f, 0.5f, 0.5f).length(), window.radius, 1e-4f);
+
+        registry.getComponent(cubes[0], TransformComponent.class).scale.set(0.001f);
+        EditorState.select(cubes[0]);
+        commands.focusSelection();
+        assertEquals(0.05f, window.radius, "nothing is smaller than a tenth across");
+    }
+
+    @Test
+    void theButtonOfTheStepsIsKeptForTheNextStart() {
+        assertFalse(commands.isSnapping());
+        commands.toggleSnapping();
+        assertTrue(commands.isSnapping());
+        assertEquals(true, window.kept);
+        commands.toggleSnapping();
+        assertEquals(false, window.kept);
     }
 }
