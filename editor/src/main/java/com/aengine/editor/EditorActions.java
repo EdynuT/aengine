@@ -69,6 +69,10 @@ public final class EditorActions {
        boolean isGridShown();
        /** Draws it, or no longer does. */
        void toggleGrid();
+       /** @return whether the scene has a ground that bodies stop on */
+       boolean isGroundSolid();
+       /** Gives it one, or takes it away. */
+       void toggleSolidGround();
        /** @return whether every collider is drawn over the scene, and not only the selected entity's */
        boolean areCollidersShown();
        /** Draws them, or no longer does. */
@@ -156,6 +160,9 @@ public final class EditorActions {
               .enabledWhen(() -> !commands.isPlaying() && commands.isSelectionInside());
        actions.add("edit.clearSelection", "Clear the selection", null, "Escape", commands::clearSelection)
               .enabledWhen(() -> commands.hasSelection() && screen.isSceneFocused()).yieldsToTyping();
+
+       actions.add("scene.solidGround", "Solid ground", null, null, commands::toggleSolidGround)
+              .enabledWhen(() -> !commands.isPlaying()).checkedWhen(commands::isGroundSolid);
 
        // What is created while the scene plays would vanish when it stops.
        actions.add("create.cube", "Cube", "cube", null, commands::createCube)

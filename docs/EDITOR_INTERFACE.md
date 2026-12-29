@@ -125,6 +125,7 @@ it was asked, and a test in `Main`. It becomes the first line above.
 | `edit.clearSelection` | Selects nothing | Esc |
 | `create.empty`, `create.child` | Creates an empty entity: in the scene, or inside the selected one | |
 | `create.cube`, `create.quad` | Creates an entity | |
+| `scene.solidGround` | Gives the scene a ground that bodies stop on, endless and at the grid, or takes it away. A new 3D scene has one, and a camera | |
 | `play.toggle` | Plays the scene, and stops it | F5 |
 | `play.pause`, `play.stop` | Pauses while playing; puts the scene back as it was | |
 | `view.hierarchy`, `view.assets`, `view.inspector`, `view.console` | Shows or hides a dock | |

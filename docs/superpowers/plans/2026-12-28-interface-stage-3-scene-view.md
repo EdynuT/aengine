@@ -28,7 +28,7 @@
 - **Of several cameras, the game uses the entity with the lowest number that has `primary` ticked.** With none, the Game tab says so and offers to create one.
 - **2D and 3D become two ways to look at the same scene,** changed with a button while working, as in Unity. This answers what the design left open. The flat view looks along -Z, without perspective. `--2d` and `--3d` still choose which scene file opens, and the view it opens in; choosing among scenes comes with stages 4 and 6.
 - **In an orthographic view, meshes are drawn first and sprites over them, in the Hierarchy's order,** whatever their Z: sprites are not tested against the depth, as in the 2D mode of today (`Renderer2D`'s ordered pipeline), and picking follows the same order. A 2D scene looks as it does today.
-- **The ground is the editor's,** as is the grid: the Game tab shows neither.
+- **The grid is the editor's:** the Game tab does not show it. It is only lines. The ground is the scene's (`scene.solidGround`, saved in its file): bodies stop on it and `SceneRenderer` draws it, so the Game tab shows it.
 - **Play brings the Game tab forward when the scene has a camera, and Stop goes back** to the tab that was there. When the layout shows both side by side, Play hides nothing: it only gives the Game the focus.
 - **Without a camera in the scene, sound is heard from the scene view's,** as today.
 - **Four tools, on the keys of Unity and Unreal:** Q Select, W Move, E Rotate, R Scale. The editor starts in Move, so dragging an entity by its body works as today; in the others a press only selects. While the right button is held no letter is a shortcut: not these four, nor X and F below.
@@ -81,7 +81,7 @@
 - Test: `EditorCameraTest`, `ViewportPickingTest`, `SceneFileTest`, `core/src/test/java/com/aengine/graphics/RenderScenes.java`
 
 **Interfaces:**
-- Produces `SceneRenderer`: `void begin(Camera)`, `void entities(Registry)`, `void end()`. The editor draws the ground, the grid and the outline between them.
+- Produces `SceneRenderer`: `void begin(Camera)`, `void entities(Registry)`, `void end()`. The editor draws the outline and the flat grid between the first two, and the 3D grid after `entities`.
 - Produces, in `EditorCamera`: `boolean isFlat()`, `void setFlat(boolean)`. Going flat keeps the middle of the view where it was; coming back restores the 3D view as it was left. In the flat view the wheel zooms towards the pointer, and dragging with the right button moves the scene with the pointer at any zoom.
 - Produces the actions `view.flat` (*2D*) and `view.grid` (*Grid*), both checked when on. In the flat view the grid has a line each unit and a stronger one each ten; lines closer than 8 pixels are not drawn.
 - Changes: `new Editor(Workspace, boolean flat)`, `new SceneFile(Registry, UndoHistory, boolean flat)`. `ViewportPicking` asks `camera.isOrthographic()`. `create.cube` no longer needs 3D.

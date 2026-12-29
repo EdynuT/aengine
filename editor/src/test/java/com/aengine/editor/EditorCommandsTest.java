@@ -71,6 +71,17 @@ class EditorCommandsTest {
     }
 
     @Test
+    void theGroundIsMadeSolidAndThatCanBeUndone() {
+        assertFalse(commands.isGroundSolid());
+        commands.toggleSolidGround();
+        assertTrue(commands.isGroundSolid());
+        commands.undo();
+        assertFalse(commands.isGroundSolid());
+        commands.redo();
+        assertTrue(commands.isGroundSolid());
+    }
+
+    @Test
     void aChildIsCreatedInsideAndTakenOutToBesideItsParent() {
         commands.createEmpty();
         int parent = EditorState.getSelectedEntity();

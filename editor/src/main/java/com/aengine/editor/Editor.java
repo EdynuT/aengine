@@ -3,6 +3,7 @@ package com.aengine.editor;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
+import com.aengine.aegis.Aegis;
 import com.aengine.audio.AudioDevice;
 import com.aengine.core.Engine;
 import com.aengine.core.Input;
@@ -53,7 +54,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
 
     private ViewportPicking picking;
     private SceneRenderer sceneRenderer;
-    private final Ground ground = new Ground();
+    private final Grid grid = new Grid();
     private final ColliderMarks colliders = new ColliderMarks(registry);
     /** Where the selected entity is in the world. */
     private final Matrix4f place = new Matrix4f();
@@ -118,6 +119,7 @@ public final class Editor extends Engine implements EditorCommands.Host {
             synchronized (physicsThread.getSyncLock()) {
                 colliders.draw(commands.areCollidersShown(), view.camera(), aegis, x, y, width, height);
             }
+            if (playMode.isPlaying()) framePlaying(aegis, x, y, width, height);
         });
 
         scriptSystem = new ScriptSystem();
@@ -175,12 +177,27 @@ public final class Editor extends Engine implements EditorCommands.Host {
 
             Camera camera = view.camera();
             sceneRenderer.begin(camera);
-            if (commands.isGridShown()) ground.draw(camera, Math.round(shell.viewportHeight() * shell.pixelScale()));
+            if (camera.isOrthographic()) drawGrid(camera);
             outlineSelection();   // before the entities: flat, sprites go over it as over its mesh
             sceneRenderer.entities(registry);
+            if (!camera.isOrthographic()) drawGrid(camera);
             sceneRenderer.end();
 
         } // release physicsThread.getSyncLock()
+    }
+
+    /** A frame around the scene while it plays, when what is edited would not last. */
+    private static void framePlaying(Aegis aegis, float x, float y, float width, float height) {
+        float w = 3.0f, in = w / 2, right = x + width, bottom = y + height;
+        Vector4f c = SELECTION_COLOR;
+        aegis.addLine(x, y + in, right, y + in, w, c.x, c.y, c.z, c.w);
+        aegis.addLine(x, bottom - in, right, bottom - in, w, c.x, c.y, c.z, c.w);
+        aegis.addLine(x + in, y, x + in, bottom, w, c.x, c.y, c.z, c.w);
+        aegis.addLine(right - in, y, right - in, bottom, w, c.x, c.y, c.z, c.w);
+    }
+
+    private void drawGrid(Camera camera) {
+        if (commands.isGridShown()) grid.draw(camera, Math.round(shell.viewportHeight() * shell.pixelScale()));
     }
 
     @Override

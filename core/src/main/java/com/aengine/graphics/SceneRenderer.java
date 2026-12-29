@@ -1,6 +1,8 @@
 package com.aengine.graphics;
 
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 import com.aengine.ecs.EntityOrder;
 import com.aengine.ecs.EntityTree;
@@ -26,17 +28,33 @@ public final class SceneRenderer {
     /** Where the entity being drawn is in the world. */
     private final Matrix4f place = new Matrix4f();
 
+    private static final Vector4f GROUND = new Vector4f(0.55f, 0.55f, 0.55f, 1.0f);
+    /** How far the ground is drawn around the camera. */
+    private static final float GROUND_SIZE = 1024.0f;
+    /** How thick its edge is drawn, as a part of the height seen. */
+    private static final float EDGE = 0.006f;
+    private Camera camera;
+
     /** Creates it; {@link Renderer2D} and {@link Renderer3D} are to be open before it draws. */
     public SceneRenderer() {}
 
     /** Starts an image seen through a camera. */
     public void begin(Camera camera) {
+        this.camera = camera;
         if (camera.isOrthographic()) Renderer2D.beginScene(camera);
         else                         Renderer3D.beginScene(camera);
     }
 
-    /** Draws every entity that has a mesh or a sprite. The registry must not change meanwhile. */
+    /** Draws the ground, if the scene has one, and every entity that has a mesh or a sprite. The registry must not change meanwhile. */
     public void entities(Registry registry) {
+        if (registry.isGroundSolid()) {
+            Vector3f eye = camera.getPosition();
+            // A plane has no thickness. Without perspective it is seen from its edge, as a thin line.
+            float thick = camera.isOrthographic() ? EDGE * 2.0f / camera.getProjection().m11() : 0.001f;
+            place.translation(eye.x, Registry.GROUND_Y - thick / 2, eye.z).scale(GROUND_SIZE, thick, GROUND_SIZE);
+            Renderer3D.drawMesh(MeshComponent.CUBE, place, GROUND);
+        }
+
         // Meshes: lit, with the entity's real position, rotation and scale.
         var meshes = registry.getEntitiesWith(TransformComponent.class, MeshComponent.class);
         for (int i = 0; i < meshes.size(); i++) {

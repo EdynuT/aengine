@@ -82,6 +82,7 @@ public final class SceneSerializer {
         }
 
         root.add("entities", entities);
+        if (registry.isGroundSolid()) root.addProperty(SceneLoader.SOLID_GROUND, true);
         return root;
     }
 
@@ -116,14 +117,14 @@ public final class SceneSerializer {
     }
 
     /**
-     * Before a scene file is written over: what it says besides its entities goes into the new
+     * Before a scene file is written over: what it says besides its entities and its ground goes into the new
      * one, and one that cannot be read, which the editor could not show, is copied beside it.
      */
     private static void keepWhatIsThere(Path file, JsonObject root) throws IOException {
         try {
             JsonObject old = SceneLoader.parse(Files.readString(file, StandardCharsets.UTF_8));
             for (Map.Entry<String, JsonElement> e : old.entrySet()) {
-                if (!e.getKey().equals("entities")) root.add(e.getKey(), e.getValue());
+                if (!e.getKey().equals("entities") && !e.getKey().equals(SceneLoader.SOLID_GROUND)) root.add(e.getKey(), e.getValue());
             }
         } catch (JsonParseException | CharacterCodingException e) {
             Path copy = file.resolveSibling(file.getFileName() + ".unreadable");

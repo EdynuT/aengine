@@ -13,6 +13,7 @@
   "action.edit.duplicate": "Duplicar",
   "action.edit.takeOut": "Tirar de dentro da outra",
   "action.edit.clearSelection": "Limpar a seleção",
+  "action.scene.solidGround": "Chão físico",
   "action.create.cube": "Cubo",
   "action.create.quad": "Quad",
   "action.create.camera": "Câmera",
@@ -65,8 +66,8 @@
 
   "menu.labelLayout": "Layout:",
   "status.labelEditing": "Editando",
-  "status.labelPlaying": "Executando",
-  "status.labelPaused": "Pausado",
+  "status.labelPlaying": "Executando: pare para editar",
+  "status.labelPaused": "Pausado: pare para editar",
   "status.labelFps": "FPS",
   "status.labelEntities": "Entidades",
   "status.labelSelected": "Selecionado:",

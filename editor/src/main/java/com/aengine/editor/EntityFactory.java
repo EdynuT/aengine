@@ -94,6 +94,14 @@ public final class EntityFactory {
         return id;
     }
 
+    /** What a new 3D scene has: solid ground, and a camera of the game that looks along it. */
+    public static void createNewScene(Registry registry) {
+        registry.setGroundSolid(true);
+        Camera view = Camera.perspective(60, 1, 0.1f, 100);
+        view.setPosition(0, 1, 8);
+        createCamera(registry, view);
+    }
+
     /** Names count from 1, and entities from 0. */
     private static String numbered(String what, int entity) { return what + " #" + (entity + 1); }
 

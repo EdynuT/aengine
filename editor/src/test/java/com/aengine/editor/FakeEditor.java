@@ -29,6 +29,9 @@ public final class FakeEditor implements EditorActions.Commands, EditorActions.S
     @Override public void clearSelection() { done.add("clearSelection"); }
     @Override public boolean hasSelection() { return selected; }
     @Override public void createCube()     { done.add("cube"); }
+    @Override public boolean isGroundSolid() { return ground; }
+    @Override public void toggleSolidGround() { ground = !ground; }
+    private boolean ground;
     @Override public void createQuad()     { done.add("quad"); }
     @Override public boolean isFlat()      { return flat; }
     @Override public void toggleFlat()     { flat = !flat; }

@@ -30,8 +30,8 @@ public final class EditorCommands implements EditorActions.Commands {
         void renameEntity(int entity);
     }
 
-    /** How high the ground is, in 3D: what is created stands on it. */
-    public static final float GROUND_Y = -1.5f;
+    /** How high the grid is, in 3D: what is created stands on it. */
+    public static final float GROUND_Y = Registry.GROUND_Y;
 
     private final Registry registry;
     private final Object lock;
@@ -80,7 +80,7 @@ public final class EditorCommands implements EditorActions.Commands {
     /** Whether the editor opens again once it has closed. */
     private boolean reopen;
 
-    /** How far ahead of the camera, along the ground, Create puts a new entity. */
+    /** How far ahead of the camera, along the grid, Create puts a new entity. */
     private static final float CREATE_DISTANCE = 5.0f;
 
     /**
@@ -126,7 +126,20 @@ public final class EditorCommands implements EditorActions.Commands {
 
     @Override public void togglePause()     { playMode.togglePause(); }
 
-    /** Whether the editor draws its ground and its grid. */
+    @Override public boolean isGroundSolid() { return registry.isGroundSolid(); }
+
+    @Override
+    public void toggleSolidGround() {
+        boolean solid = !registry.isGroundSolid();
+        synchronized (lock) { registry.setGroundSolid(solid); }
+        recorder.accept(new UndoableEdit() {
+            @Override public String name() { return solid ? "Make the ground solid" : "Take the ground away"; }
+            @Override public void undo()   { registry.setGroundSolid(!solid); }
+            @Override public void redo()   { registry.setGroundSolid(solid); }
+        });
+    }
+
+    /** Whether the editor draws its grid. */
     private boolean gridShown = true;
     /** Whether every collider is drawn, and not only the selected entity's. */
     private boolean collidersShown;
@@ -142,7 +155,7 @@ public final class EditorCommands implements EditorActions.Commands {
 
     /**
      * Creates an entity and selects it. In 3D it is put on the
-     * ground, {@link #CREATE_DISTANCE} ahead of where the camera looks, snapped to whole units
+     * grid, {@link #CREATE_DISTANCE} ahead of where the camera looks, snapped to whole units
      * so that entities line up; in the flat view, in its middle.
      */
     private void create(Kind kind) {
@@ -154,7 +167,7 @@ public final class EditorCommands implements EditorActions.Commands {
             double yaw = Math.toRadians(camera.getYaw());
             x = Math.round(eye.x + (float) Math.cos(yaw) * CREATE_DISTANCE);
             z = Math.round(eye.z + (float) Math.sin(yaw) * CREATE_DISTANCE);
-            // The ground's top is at its Y; a 1-unit entity's centre sits half a unit above.
+            // A 1-unit entity's centre sits half a unit above the grid.
             y = GROUND_Y + 0.5f;
         }
         int created;

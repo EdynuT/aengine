@@ -3,6 +3,7 @@ package com.aengine.ecs.systems;
 import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.ColliderComponent;
+import com.aengine.ecs.components.ColliderType;
 import com.aengine.ecs.components.GravityMode;
 import com.aengine.ecs.components.RigidbodyComponent;
 import com.aengine.ecs.components.TransformComponent;
@@ -196,6 +197,139 @@ public class PhysicsSystem {
         EntityTree.toParentSpace(registry, entity, own.position);
     }
 
+    /** The ground, as the narrow phase takes it: a box so big that its top is all that is met. */
+    private static final float GROUND_REACH = 1000.0f;
+    private final Place ground = new Place();
+    private final ColliderComponent groundCollider = new ColliderComponent(ColliderType.AABB, GROUND_REACH, GROUND_REACH, GROUND_REACH);
+
+    /** Keeps a collider on the ground, if a body moves it. However fast it fell, it does not go through. */
+    private void meetGround(Registry registry, int entity) {
+        Place place = place(registry, entity);
+        if (place.rigidbody == null || place.rigidbody.getInverseMass() == 0.0f) return;
+        place.followBody();
+        ColliderComponent collider = registry.getComponent(entity, ColliderComponent.class);
+        Vector3f at = place.at.position;
+        NarrowPhase.boundsHalfExtents(place.at, collider, bounds);
+        if (at.y + collider.offset.y - bounds.y >= Registry.GROUND_Y) return;
+
+        ground.at = ground.worked;
+        ground.at.position.set(at.x, Registry.GROUND_Y - GROUND_REACH, at.z);   // always under it
+        CollisionManifold.releaseFrame();
+        CollisionManifold m = CollisionManifold.lease();
+        if (NarrowPhase.test(entity, place.at, collider, EntityTree.NONE, ground.at, groundCollider, m)) {
+            resolve(m, place, collider, place.rigidbody.getInverseMass(), ground, groundCollider, 0.0f);
+        }
+    }
+
+    /** What a contact does to the two that touch: parts them, and changes how they move. */
+    private static void resolve(CollisionManifold m, Place placeA, ColliderComponent cA, float invMassA,
+                                Place placeB, ColliderComponent cB, float invMassB) {
+        RigidbodyComponent rbA = placeA.rigidbody, rbB = placeB.rigidbody;
+        cA.isColliding = true;
+        cB.isColliding = true;
+
+        // Triggers: register contact but apply no physical response
+        if (m.isTrigger) return;
+
+        float totalInvMass = invMassA + invMassB;
+
+        // ---------------------------------------------------------------
+        // Baumgarte Positional Correction
+        // Gradually bleeds out penetration depth without introducing energy.
+        // Only applied when penetration exceeds the slop threshold.
+        // ---------------------------------------------------------------
+        float correction = Math.max(m.depth - PENETRATION_SLOP, 0.0f)
+                           / totalInvMass
+                           * BAUMGARTE_CORRECTION;
+
+        if (invMassA > 0.0f) {
+            Vector3f pushedA = placeA.body.at.position;
+            // Push A in the -normal direction (away from B)
+            pushedA.x -= m.normal.x * correction * invMassA;
+            pushedA.y -= m.normal.y * correction * invMassA;
+            pushedA.z -= m.normal.z * correction * invMassA;
+        }
+        if (invMassB > 0.0f) {
+            Vector3f pushedB = placeB.body.at.position;
+            // Push B in the +normal direction (away from A)
+            pushedB.x += m.normal.x * correction * invMassB;
+            pushedB.y += m.normal.y * correction * invMassB;
+            pushedB.z += m.normal.z * correction * invMassB;
+        }
+
+        // ---------------------------------------------------------------
+        // Impulse-Based Velocity Projection
+        //
+        // Relative velocity of B w.r.t. A projected onto the contact normal.
+        // Convention: normal points FROM A TOWARD B.
+        //   vRel = dot(vB - vA, normal)
+        //   vRel < 0 → objects approaching → apply impulse
+        //   vRel > 0 → already separating → skip
+        //
+        // Impulse magnitude:
+        //   j = -(1 + e) * vRel / (1/mA + 1/mB)
+        // where e = min(restitution_A, restitution_B)
+        // ---------------------------------------------------------------
+        float vBx = (rbB != null) ? rbB.velocity.x : 0.0f;
+        float vBy = (rbB != null) ? rbB.velocity.y : 0.0f;
+        float vBz = (rbB != null) ? rbB.velocity.z : 0.0f;
+
+        float vAx = (rbA != null) ? rbA.velocity.x : 0.0f;
+        float vAy = (rbA != null) ? rbA.velocity.y : 0.0f;
+        float vAz = (rbA != null) ? rbA.velocity.z : 0.0f;
+
+        float vRelN = (vBx - vAx) * m.normal.x
+                    + (vBy - vAy) * m.normal.y
+                    + (vBz - vAz) * m.normal.z;
+
+        // B is over A, or A over B: the one above is held up.
+        if (rbB != null && m.normal.y >  HOLDS_UP) rbB.isGrounded = true;
+        if (rbA != null && m.normal.y < -HOLDS_UP) rbA.isGrounded = true;
+
+        // Already separating — no impulse needed
+        if (vRelN > 0.0f) return;
+
+        // Coefficient of restitution — use the lesser of the two materials
+        float e = 0.0f;
+        if (rbA != null && rbB != null) {
+            e = Math.min(rbA.restitution, rbB.restitution);
+        } else if (rbA != null) {
+            e = rbA.restitution;
+        } else if (rbB != null) {
+            e = rbB.restitution;
+        }
+
+        if (isConstant(rbA) || isConstant(rbB)) e = 0.0f;   // it would fall as fast, and bounce, for ever
+
+        float j = -(1.0f + e) * vRelN / totalInvMass;
+
+        float jx = m.normal.x * j;
+        float jy = m.normal.y * j;
+        float jz = m.normal.z * j;
+
+        if (rbA != null && !rbA.isKinematic) {
+            rbA.velocity.x -= jx * invMassA;
+            rbA.velocity.y -= jy * invMassA;
+            rbA.velocity.z -= jz * invMassA;
+        }
+        if (rbB != null && !rbB.isKinematic) {
+            rbB.velocity.x += jx * invMassB;
+            rbB.velocity.y += jy * invMassB;
+            rbB.velocity.z += jz * invMassB;
+        }
+
+        // Friction: against how they slide on each other, at most until they no longer do.
+        float slideX = (vBx - vAx) - vRelN * m.normal.x;
+        float slideY = (vBy - vAy) - vRelN * m.normal.y;
+        float slideZ = (vBz - vAz) - vRelN * m.normal.z;
+        float slide = (float) Math.sqrt(slideX * slideX + slideY * slideY + slideZ * slideZ);
+        if (slide < 1e-6f) return;
+        float friction = rbA == null ? rbB.friction : rbB == null ? rbA.friction : Math.min(rbA.friction, rbB.friction);
+        float held = Math.min(friction * j, slide / totalInvMass) / slide;
+        if (invMassA > 0.0f) rbA.velocity.add(slideX * held * invMassA, slideY * held * invMassA, slideZ * held * invMassA);
+        if (invMassB > 0.0f) rbB.velocity.sub(slideX * held * invMassB, slideY * held * invMassB, slideZ * held * invMassB);
+    }
+
     /** Whether the step moves the entity: it is a body, and not a kinematic one. */
     private static boolean isMoved(Registry registry, int entity) {
         RigidbodyComponent body = registry.getComponent(entity, RigidbodyComponent.class);
@@ -362,109 +496,11 @@ public class PhysicsSystem {
             CollisionManifold m = CollisionManifold.lease();
             if (!NarrowPhase.test(entA, tA, cA, entB, tB, cB, m)) continue;
 
-            cA.isColliding = true;
-            cB.isColliding = true;
+            resolve(m, placeA, cA, invMassA, placeB, cB, invMassB);
+        }
 
-            // Triggers: register contact but apply no physical response
-            if (m.isTrigger) continue;
-
-            float totalInvMass = invMassA + invMassB;
-
-            // ---------------------------------------------------------------
-            // Baumgarte Positional Correction
-            // Gradually bleeds out penetration depth without introducing energy.
-            // Only applied when penetration exceeds the slop threshold.
-            // ---------------------------------------------------------------
-            float correction = Math.max(m.depth - PENETRATION_SLOP, 0.0f)
-                               / totalInvMass
-                               * BAUMGARTE_CORRECTION;
-
-            if (invMassA > 0.0f) {
-                Vector3f pushedA = placeA.body.at.position;
-                // Push A in the -normal direction (away from B)
-                pushedA.x -= m.normal.x * correction * invMassA;
-                pushedA.y -= m.normal.y * correction * invMassA;
-                pushedA.z -= m.normal.z * correction * invMassA;
-            }
-            if (invMassB > 0.0f) {
-                Vector3f pushedB = placeB.body.at.position;
-                // Push B in the +normal direction (away from A)
-                pushedB.x += m.normal.x * correction * invMassB;
-                pushedB.y += m.normal.y * correction * invMassB;
-                pushedB.z += m.normal.z * correction * invMassB;
-            }
-
-            // ---------------------------------------------------------------
-            // Impulse-Based Velocity Projection
-            //
-            // Relative velocity of B w.r.t. A projected onto the contact normal.
-            // Convention: normal points FROM A TOWARD B.
-            //   vRel = dot(vB - vA, normal)
-            //   vRel < 0 → objects approaching → apply impulse
-            //   vRel > 0 → already separating → skip
-            //
-            // Impulse magnitude:
-            //   j = -(1 + e) * vRel / (1/mA + 1/mB)
-            // where e = min(restitution_A, restitution_B)
-            // ---------------------------------------------------------------
-            float vBx = (rbB != null) ? rbB.velocity.x : 0.0f;
-            float vBy = (rbB != null) ? rbB.velocity.y : 0.0f;
-            float vBz = (rbB != null) ? rbB.velocity.z : 0.0f;
-
-            float vAx = (rbA != null) ? rbA.velocity.x : 0.0f;
-            float vAy = (rbA != null) ? rbA.velocity.y : 0.0f;
-            float vAz = (rbA != null) ? rbA.velocity.z : 0.0f;
-
-            float vRelN = (vBx - vAx) * m.normal.x
-                        + (vBy - vAy) * m.normal.y
-                        + (vBz - vAz) * m.normal.z;
-
-            // B is over A, or A over B: the one above is held up.
-            if (rbB != null && m.normal.y >  HOLDS_UP) rbB.isGrounded = true;
-            if (rbA != null && m.normal.y < -HOLDS_UP) rbA.isGrounded = true;
-
-            // Already separating — no impulse needed
-            if (vRelN > 0.0f) continue;
-
-            // Coefficient of restitution — use the lesser of the two materials
-            float e = 0.0f;
-            if (rbA != null && rbB != null) {
-                e = Math.min(rbA.restitution, rbB.restitution);
-            } else if (rbA != null) {
-                e = rbA.restitution;
-            } else if (rbB != null) {
-                e = rbB.restitution;
-            }
-
-            if (isConstant(rbA) || isConstant(rbB)) e = 0.0f;   // it would fall as fast, and bounce, for ever
-
-            float j = -(1.0f + e) * vRelN / totalInvMass;
-
-            float jx = m.normal.x * j;
-            float jy = m.normal.y * j;
-            float jz = m.normal.z * j;
-
-            if (rbA != null && !rbA.isKinematic) {
-                rbA.velocity.x -= jx * invMassA;
-                rbA.velocity.y -= jy * invMassA;
-                rbA.velocity.z -= jz * invMassA;
-            }
-            if (rbB != null && !rbB.isKinematic) {
-                rbB.velocity.x += jx * invMassB;
-                rbB.velocity.y += jy * invMassB;
-                rbB.velocity.z += jz * invMassB;
-            }
-
-            // Friction: against how they slide on each other, at most until they no longer do.
-            float slideX = (vBx - vAx) - vRelN * m.normal.x;
-            float slideY = (vBy - vAy) - vRelN * m.normal.y;
-            float slideZ = (vBz - vAz) - vRelN * m.normal.z;
-            float slide = (float) Math.sqrt(slideX * slideX + slideY * slideY + slideZ * slideZ);
-            if (slide < 1e-6f) continue;
-            float friction = rbA == null ? rbB.friction : rbB == null ? rbA.friction : Math.min(rbA.friction, rbB.friction);
-            float held = Math.min(friction * j, slide / totalInvMass) / slide;
-            if (invMassA > 0.0f) rbA.velocity.add(slideX * held * invMassA, slideY * held * invMassA, slideZ * held * invMassA);
-            if (invMassB > 0.0f) rbB.velocity.sub(slideX * held * invMassB, slideY * held * invMassB, slideZ * held * invMassB);
+        if (registry.isGroundSolid()) {
+            for (int i = 0; i < N; i++) meetGround(registry, collidables.get(i));
         }
 
         // Bodies inside other entities: their transforms say the new place from the parent.

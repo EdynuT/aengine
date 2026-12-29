@@ -40,8 +40,8 @@ final class StatusBar {
 
         margin(panel, "boxStatusLeft");
         labelEditing = ae.label(panel, "labelEditing", "Editing");
-        labelPlaying = ae.label(panel, "labelPlaying", "Playing");
-        labelPaused  = ae.label(panel, "labelPaused",  "Paused");
+        labelPlaying = ae.label(panel, "labelPlaying", "Playing: stop it to edit");
+        labelPaused  = ae.label(panel, "labelPaused",  "Paused: stop it to edit");
         ae.separator(panel, "separatorState");
         dim(ae.label(panel, "labelEntities", "Entities"));
         labelEntitiesValue = number(panel, "labelEntitiesValue");

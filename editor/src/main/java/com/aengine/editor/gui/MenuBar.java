@@ -39,6 +39,8 @@ final class MenuBar {
         ae.actionItem(menuEdit, "menuItemDuplicate", "edit.duplicate");
         ae.actionItem(menuEdit, "menuItemTakeOut", "edit.takeOut");
         ae.actionItem(menuEdit, "menuItemDelete", "edit.delete");
+        ae.separator(menuEdit, "separatorGround");
+        ae.actionItem(menuEdit, "menuItemSolidGround", "scene.solidGround");
 
         int menuCreate = ae.menu(bar, "menuCreate", "Create");
         ae.actionItem(menuCreate, "menuItemCreateEmpty", "create.empty");

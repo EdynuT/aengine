@@ -30,6 +30,9 @@ public class SceneLoader {
     /** What {@link PrefabLoader} answers for a file it cannot read. */
     static final int NOT_READ = -1;
 
+    /** The key of what {@link Registry#isGroundSolid} answers. */
+    public static final String SOLID_GROUND = "solidGround";
+
     private SceneLoader() {}
 
     /**
@@ -101,6 +104,8 @@ public class SceneLoader {
      * One whose prefab cannot be read is an entity all the same, and saving writes the prefab
      * back.</p>
      *
+     * <p>{@code "solidGround": true} gives the scene its ground: see {@link Registry#isGroundSolid}.</p>
+     *
      * <p>An entity may hold others, written the same two ways, in a {@code "children"} list: they
      * are inside it (see {@link EntityTree}), and their transforms are measured from it. A prefab
      * may hold them too.</p>
@@ -115,6 +120,7 @@ public class SceneLoader {
             readAll(activeRegistry, entities, EntityTree.NONE, "entity ", new ArrayDeque<>(),
                 problem -> Logger.warn(Logger.System.CORE, "Scene [%s], %s", sceneName, problem));
         }
+        if (root.get(SOLID_GROUND) instanceof JsonPrimitive p && p.isBoolean()) activeRegistry.setGroundSolid(p.getAsBoolean());
         Logger.info(Logger.System.CORE, "Scene [%s] loaded successfully into active ECS.", sceneName);
     }
 

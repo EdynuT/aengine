@@ -33,11 +33,10 @@ public final class SceneFile {
     /** @return the file's name, without its folder */
     public String name() { return path.substring(path.lastIndexOf('/') + 1); }
 
-    /** Adds the file's entities to the registry. */
+    /** Adds the file's entities to the registry, or what a new 3D scene starts with if it has no file yet. */
     public void open() {
-        // The scene Save scene wrote last time, if there is one: a new project has none in 3D.
-        if (path.equals(SCENE_3D) && !FileSystem.resolve(path).exists()) return;
-        SceneLoader.load(registry, path);
+        if (path.equals(SCENE_3D) && !FileSystem.resolve(path).exists()) EntityFactory.createNewScene(registry);
+        else SceneLoader.load(registry, path);
     }
 
     /**

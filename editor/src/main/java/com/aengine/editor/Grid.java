@@ -8,15 +8,19 @@ import com.aengine.graphics.Renderer2D;
 import com.aengine.graphics.Renderer3D;
 
 /**
- * What the editor draws under the scene, to judge places and sizes by: in 3D a ground with a grid,
- * and in the flat view a grid behind everything. The game shows neither.
+ * What the editor draws under the scene, to judge places and sizes by: in 3D the lines of a
+ * level grid, seen over the ground at its height, and in the flat view a grid behind everything. It
+ * is nothing to stand on, and the game does not show it.
  */
-final class Ground {
+final class Grid {
 
-    private static final Vector3f POSITION = new Vector3f(0.0f, EditorCommands.GROUND_Y, 0.0f);
-    private static final Vector3f TURN = new Vector3f();
     private static final Vector3f SIZE = new Vector3f(1024.0f, 1.0f, 1024.0f);
-    private static final Vector4f COLOR = new Vector4f(0.50f, 0.50f, 0.50f, 1.0f);
+    private static final Vector4f COLOR = new Vector4f(0.0f, 0.0f, 0.0f, 0.8f);
+    /**
+     * How much nearer the camera than it is the 3D grid is drawn, as a part of the distance, so that
+     * the ground at its height does not hide it here and there.
+     */
+    private static final float NEARER = 0.002f;
 
     /** The flat grid's lines: one each unit, one each ten, and the two through the middle of the world. */
     private static final Vector4f UNIT = new Vector4f(0.0f, 0.0f, 0.0f, 0.13f);
@@ -28,14 +32,19 @@ final class Ground {
     private final Vector3f at = new Vector3f(), size = new Vector3f();
 
     /**
-     * Draws it, in an image that has begun and holds nothing yet.
+     * Draws it, in an image that has begun: in the flat view before the entities, and in 3D after
+     * them, as they are seen between its lines.
      *
      * @param camera what it is seen through
      * @param pixels how many pixels high the image is
      */
     void draw(Camera camera, int pixels) {
-        if (!camera.isOrthographic()) Renderer3D.drawPlane(POSITION, TURN, SIZE, COLOR);
-        else if (pixels > 0)          flat(camera, pixels);
+        if (camera.isOrthographic()) {
+            if (pixels > 0) flat(camera, pixels);
+            return;
+        }
+        float y = EditorCommands.GROUND_Y;
+        Renderer3D.drawGrid(at.set(camera.getPosition()).setComponent(1, y + (camera.getPosition().y - y) * NEARER), SIZE, COLOR);
     }
 
     private void flat(Camera camera, int pixels) {

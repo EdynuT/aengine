@@ -8,7 +8,7 @@ import com.aengine.utils.FileUtils;
 import com.aengine.utils.Logger;
 
 /**
- * Draws simple 3D geometry — a flat plane (used for the editor grid) and lit meshes — alongside
+ * Draws simple 3D geometry — a grid (the editor's) and lit meshes — alongside
  * the 2D batch.
  *
  * <p>Each call is its own draw, not batched. Before drawing, it flushes
@@ -38,7 +38,7 @@ public class Renderer3D {
     /** The built-in meshes, by the name a {@link MeshComponent} gives. */
     private static final java.util.Map<String, MeshAPI> meshes = new java.util.HashMap<>();
 
-    /** Scratch model matrix for {@link #drawPlane} and {@link #drawMesh}; render thread only. */
+    /** Scratch model matrix for {@link #drawGrid} and {@link #drawMesh}; render thread only. */
     private static final Matrix4f TRANSFORM = new Matrix4f();
 
     /** What {@link PipelineAPI#push} takes for the grid and for meshes; render thread only. */
@@ -63,7 +63,7 @@ public class Renderer3D {
         String vertSrc = FileUtils.readResource("/shaders/engine/grid.vert");
         String fragSrc = FileUtils.readResource("/shaders/engine/grid.frag");
         gridShader = RenderContext.createShader(vertSrc, fragSrc, true);
-        gridPipeline = RenderContext.createPipeline(PipelineDescription.of(gridShader, GRID_LAYOUT).withDepth());
+        gridPipeline = RenderContext.createPipeline(PipelineDescription.of(gridShader, GRID_LAYOUT).withDepth().withBlend());
 
         // Mesh shader. Kept inline rather than in a resource file because it is short: transform
         // the vertex and its normal, then a diffuse term from one directional light plus ambient.
@@ -137,31 +137,20 @@ public class Renderer3D {
     }
 
     /**
-     * Draws a flat 1x1 plane lying in the XZ plane (facing up) through the grid shader,
-     * which draws grid lines rather than a solid fill.
+     * Draws the lines of a grid on a level plane, one each unit and stronger ones farther
+     * apart, and the two through the middle of the world. Between them what is behind is seen,
+     * so draw it after what is solid.
      *
-     * @param position centre in world units
-     * @param rotation rotation in degrees, applied X then Y then Z
-     * @param scale    size on each axis; a plane has no height, so Y has no visible effect
-     * @param color    grid line colour, RGBA from 0 to 1
+     * @param position the plane's centre in world units
+     * @param size     how far it reaches on X and on Z; Y has no visible effect
+     * @param color    the lines' colour, RGBA from 0 to 1
      */
-    public static void drawPlane(Vector3f position, Vector3f rotation, Vector3f scale, Vector4f color) {
+    public static void drawGrid(Vector3f position, Vector3f size, Vector4f color) {
         // Force the 2D renderer to clear its queue to preserve depth testing order
         Renderer2D.flush();
 
         gridPipeline.bind();
-
-        // Hardware-side spatial transformation
-        Matrix4f transform = TRANSFORM.identity()
-            .translate(position)
-            .rotateX((float) Math.toRadians(rotation.x))
-            .rotateY((float) Math.toRadians(rotation.y))
-            .rotateZ((float) Math.toRadians(rotation.z))
-            .scale(scale);
-
-        gridPipeline.push(DRAW.clear().mat4(transform).vec4(color));
-
-        // Bypass Renderer2D entirely: its own draw.
+        gridPipeline.push(DRAW.clear().mat4(TRANSFORM.identity().translate(position).scale(size)).vec4(color));
         gridPlane.draw();
     }
 

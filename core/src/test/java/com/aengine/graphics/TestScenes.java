@@ -17,7 +17,7 @@ final class TestScenes {
     static final Vector4f BACKGROUND = new Vector4f(0.10f, 0.11f, 0.13f, 1.0f);
 
     private static final Vector3f NONE = new Vector3f();
-    private static final Vector4f GRID = new Vector4f(0.45f, 0.45f, 0.45f, 1.0f);
+    private static final Vector4f GRID = new Vector4f(0.0f, 0.0f, 0.0f, 1.0f);
 
     /** Draws an image over a rectangle, sampled as a texture. */
     private static final String IMAGE_VERTEX = """
@@ -137,10 +137,10 @@ final class TestScenes {
         Renderer3D.endScene();
     }
 
-    /** The ground, to go with another scene seen by the same camera. */
+    /** A grid, to go with another scene seen by the same camera. */
     static void grid(Camera camera) {
         Renderer3D.beginScene(camera);
-        Renderer3D.drawPlane(NONE, NONE, new Vector3f(200, 1, 200), GRID);
+        Renderer3D.drawGrid(NONE, new Vector3f(200, 1, 200), GRID);
         Renderer3D.endScene();
     }
 

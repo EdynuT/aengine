@@ -2,7 +2,9 @@ package com.aengine.editor;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.aengine.ecs.EntityTree;
 import com.aengine.ecs.Registry;
+import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.NameComponent;
 import com.aengine.ecs.serialization.SceneLoader;
 import com.aengine.utils.FileSystem;
@@ -81,6 +83,31 @@ class SceneFileTest {
         UndoHistory history = new UndoHistory(new Object());
         assertEquals("level_01.scene", new SceneFile(registry, history, true).name());
         assertEquals("scene_3d.scene", new SceneFile(registry, history, false).name());
+    }
+
+    @Test
+    void aNew3DSceneHasGroundAndACameraUntilItIsSavedWithoutThem() throws Exception {
+        Registry scene = new Registry();
+        SceneFile file = new SceneFile(scene, new UndoHistory(new Object()), false);
+        file.open();
+        assertTrue(scene.isGroundSolid());
+        assertNotEquals(EntityTree.NONE, CameraComponent.inUse(scene));
+        assertTrue(file.isSaved(), "nothing of the user's would be lost");
+
+        assertTrue(file.save());
+        assertTrue(opened().isGroundSolid());
+        scene.destroyEntity(CameraComponent.inUse(scene));
+        scene.setGroundSolid(false);
+        assertTrue(file.save());
+        assertEquals(0, opened().getEntityCount(), "what was deleted does not come back");
+        assertFalse(opened().isGroundSolid());
+    }
+
+    /** The 3D scene as its file says it is. */
+    private static Registry opened() {
+        Registry read = new Registry();
+        new SceneFile(read, new UndoHistory(new Object()), false).open();
+        return read;
     }
 
     @Test

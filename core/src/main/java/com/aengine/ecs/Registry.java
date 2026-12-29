@@ -22,6 +22,10 @@ import java.util.TreeSet;
  */
 public final class Registry {
 
+    /** How high the ground is, in world units. */
+    public static final float GROUND_Y = -1.5f;
+
+    private boolean solidGround;
     private int entityCounter = 0;
     /** Destroyed IDs waiting to be reused, the lowest first. */
     private final TreeSet<Integer> freeEntities = new TreeSet<>();
@@ -303,8 +307,20 @@ public final class Registry {
         return pool != null && pool.has(entity);
     }
 
-    /** Destroys every entity, to make room for another scene. */
+    /**
+     * Whether the scene has a ground: level, endless, at {@link #GROUND_Y}. Bodies with a
+     * collider stop on it, and it is drawn. Without one they fall for ever.
+     *
+     * @return whether it has one; a new scene does not
+     */
+    public boolean isGroundSolid() { return solidGround; }
+
+    /** Gives the scene its ground, or takes it away: see {@link #isGroundSolid}. */
+    public void setGroundSolid(boolean solid) { solidGround = solid; }
+
+    /** Destroys every entity and takes the ground away, to make room for another scene. */
     public void clearScene() {
+        solidGround = false;
         Logger.info(Logger.System.CORE, "Teardown of dynamic scene entities...");
         List<Integer> toDestroy = new ArrayList<>();
         

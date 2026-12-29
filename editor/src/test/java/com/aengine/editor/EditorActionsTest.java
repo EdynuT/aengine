@@ -44,7 +44,7 @@ class EditorActionsTest {
     void nothingChangesTheSceneWhilePlaying() {
         editor.undoable = editor.redoable = editor.selected = editor.inside = true;
         String[] changing = { "scene.save", "edit.undo", "edit.redo", "edit.delete", "edit.duplicate", "edit.rename", "edit.takeOut",
-            "create.cube", "create.quad", "create.empty", "create.child" };
+            "scene.solidGround", "create.cube", "create.quad", "create.empty", "create.child" };
         for (String name : changing) assertTrue(actions.find(name).isEnabled(), name + " while editing");
         editor.playing = true;
         for (String name : changing) assertFalse(actions.find(name).isEnabled(), name + " while playing");
