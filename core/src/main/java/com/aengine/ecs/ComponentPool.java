@@ -88,7 +88,7 @@ public final class ComponentPool<T> {
      * @param entity the entity whose component should be removed
      */
     public void remove(int entity) {
-        if (entity >= entityToDense.length || entityToDense[entity] == -1) {
+        if (!has(entity)) {
             return;
         }
 
@@ -118,7 +118,7 @@ public final class ComponentPool<T> {
      * @return the component, or {@code null} if the entity has none in this pool
      */
     public T get(int entity) {
-        if (entity >= entityToDense.length || entityToDense[entity] == -1) {
+        if (!has(entity)) {
             return null;
         }
         return denseComponents[entityToDense[entity]];
@@ -127,12 +127,11 @@ public final class ComponentPool<T> {
     /**
      * Tells whether an entity has a component in this pool.
      *
-     * @param entity the entity ID to look up
+     * @param entity the entity ID to look up; a negative one is no entity, and has none
      * @return {@code true} if a component is stored for the entity
      */
     public boolean has(int entity) {
-        if (entity >= entityToDense.length) return false;
-        return entityToDense[entity] != -1;
+        return entity >= 0 && entity < entityToDense.length && entityToDense[entity] != -1;
     }
 
     /**

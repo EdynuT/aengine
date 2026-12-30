@@ -1,7 +1,10 @@
 package com.aengine.ecs;
 
+import com.aengine.ecs.components.TransformComponent;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
@@ -48,5 +51,15 @@ class RegistryTest {
         assertEquals(a, registry.createEntity());
         assertEquals(b, registry.createEntity());
         assertEquals(c, registry.createEntity());
+    }
+
+    @Test
+    void whatIsNoEntityHasNoComponents() {
+        Registry registry = new Registry();
+        registry.addComponent(registry.createEntity(), new TransformComponent());
+        assertNull(registry.getComponent(EntityTree.NONE, TransformComponent.class));
+        assertFalse(registry.hasComponent(EntityTree.NONE, TransformComponent.class));
+        registry.removeComponent(EntityTree.NONE, TransformComponent.class);
+        assertEquals(EntityTree.NONE, EntityTree.parentOf(registry, EntityTree.NONE));
     }
 }
