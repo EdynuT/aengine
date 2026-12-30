@@ -56,4 +56,10 @@ class WorkspaceTest {
         workspace.open();
         return workspace;
     }
+
+    @Test
+    void aProjectsNameMayHaveAPercentSign() {
+        assertFalse(opened("100% game", null).isFlat());
+        assertTrue(Files.isDirectory(folder.resolve("100% game/assets")));
+    }
 }

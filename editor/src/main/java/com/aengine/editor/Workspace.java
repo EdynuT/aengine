@@ -33,7 +33,7 @@ public final class Workspace {
         this.asked = flat;
         if (path == null) {
             path = System.getProperty("user.home") + File.separator + DEFAULT_PROJECT;
-            Logger.warn(Logger.System.CORE, "No host initialization parameters detected. Binding fallback workspace: " + path);
+            Logger.warn(Logger.System.CORE, "No host initialization parameters detected. Binding fallback workspace: %s", path);
         }
         this.path = path;
     }
@@ -80,7 +80,7 @@ public final class Workspace {
         try {
             File projectDir = new File(path);
             if (!projectDir.exists() || !projectDir.isDirectory()) {
-                Logger.warn(Logger.System.CORE, "Target workspace not found. Deploying Project Wizard Bootstrap at: " + path);
+                Logger.warn(Logger.System.CORE, "Target workspace not found. Deploying Project Wizard Bootstrap at: %s", path);
                 ProjectWizard.createProject(projectDir.getAbsoluteFile().getParent(), projectDir.getName(), asked != null && asked);
             }
             
