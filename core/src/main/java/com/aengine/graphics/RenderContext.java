@@ -1,7 +1,16 @@
 package com.aengine.graphics;
 
+import com.aengine.graphics.opengl.OpenGLDevice;
+import com.aengine.graphics.opengl.OpenGLFrameBuffer;
+import com.aengine.graphics.opengl.OpenGLDynamicMesh;
+import com.aengine.graphics.opengl.OpenGLMemoryTexture;
+import com.aengine.graphics.opengl.OpenGLMesh;
+import com.aengine.graphics.opengl.OpenGLPipeline;
 import com.aengine.graphics.opengl.OpenGLShader;
 import com.aengine.graphics.opengl.OpenGLTexture;
+import com.aengine.graphics.opengl.OpenGLUniformBuffer;
+import com.aengine.graphics.vulkan.VulkanDevice;
+import com.aengine.graphics.vulkan.VulkanUnavailable;
 import com.aengine.utils.FileUtils;
 import com.aengine.utils.Logger;
 
@@ -53,7 +62,7 @@ public class RenderContext {
     public static GraphicsDevice device() {
         if (device == null) {
             switch (activeAPI) {
-                case OPENGL -> device = new com.aengine.graphics.opengl.OpenGLDevice();
+                case OPENGL -> device = new OpenGLDevice();
                 case VULKAN -> device = vulkanDevice();
                 case DIRECTX12 -> throw new UnsupportedOperationException("DirectX 12 device not implemented yet.");
                 default -> throw new IllegalStateException("Unknown Graphics API target.");
@@ -62,16 +71,16 @@ public class RenderContext {
         return device;
     }
 
-    private static com.aengine.graphics.vulkan.VulkanDevice vulkan() { return (com.aengine.graphics.vulkan.VulkanDevice) device(); }
+    private static VulkanDevice vulkan() { return (VulkanDevice) device(); }
 
     /** The Vulkan device, or OpenGL's, from now on, on a machine that cannot use Vulkan. */
     private static GraphicsDevice vulkanDevice() {
         try {
-            return new com.aengine.graphics.vulkan.VulkanDevice();
-        } catch (com.aengine.graphics.vulkan.VulkanUnavailable e) {
+            return new VulkanDevice();
+        } catch (VulkanUnavailable e) {
             Logger.warn(Logger.System.RENDERER, "Vulkan cannot be used: %s. Using OpenGL.", e.getMessage());
             activeAPI = GraphicsAPI.OPENGL;
-            return new com.aengine.graphics.opengl.OpenGLDevice();
+            return new OpenGLDevice();
         }
     }
 
@@ -84,7 +93,7 @@ public class RenderContext {
      */
     public static FrameBufferAPI createFrameBuffer(int width, int height) {
         switch (activeAPI) {
-            case OPENGL: return new com.aengine.graphics.opengl.OpenGLFrameBuffer(width, height);
+            case OPENGL: return new OpenGLFrameBuffer(width, height);
             case VULKAN:
                 return vulkan().createFrameBuffer(width, height);
             case DIRECTX12:
@@ -103,7 +112,7 @@ public class RenderContext {
      */
     public static DynamicMeshAPI createDynamicMesh(int maxVertexWords, int maxIndices, VertexAttribute[] layout) {
         switch (activeAPI) {
-            case OPENGL: return new com.aengine.graphics.opengl.OpenGLDynamicMesh(
+            case OPENGL: return new OpenGLDynamicMesh(
                                         maxVertexWords, maxIndices, layout);
             case VULKAN:
                 return vulkan().createDynamicMesh(maxVertexWords, maxIndices);
@@ -123,7 +132,7 @@ public class RenderContext {
      */
     public static DynamicMeshAPI createDynamicMesh(int maxVertexWords, int[] indices, VertexAttribute[] layout) {
         switch (activeAPI) {
-            case OPENGL: return new com.aengine.graphics.opengl.OpenGLDynamicMesh(
+            case OPENGL: return new OpenGLDynamicMesh(
                                         maxVertexWords, indices, layout);
             case VULKAN:
                 return vulkan().createDynamicMesh(maxVertexWords, indices);
@@ -143,7 +152,7 @@ public class RenderContext {
      */
     public static MeshAPI createMesh(float[] vertices, int[] indices, VertexAttribute[] layout) {
         switch (activeAPI) {
-            case OPENGL: return new com.aengine.graphics.opengl.OpenGLMesh(vertices, indices, layout);
+            case OPENGL: return new OpenGLMesh(vertices, indices, layout);
             case VULKAN:
                 return vulkan().createMesh(vertices, indices, layout);
             case DIRECTX12:
@@ -205,8 +214,8 @@ public class RenderContext {
      */
     public static PipelineAPI createPipeline(PipelineDescription description) {
         switch (activeAPI) {
-            case OPENGL: return new com.aengine.graphics.opengl.OpenGLPipeline(
-                                        (com.aengine.graphics.opengl.OpenGLDevice) device(), description);
+            case OPENGL: return new OpenGLPipeline(
+                                        (OpenGLDevice) device(), description);
             case VULKAN:
                 return vulkan().createPipeline(description);
             case DIRECTX12:
@@ -223,7 +232,7 @@ public class RenderContext {
      */
     public static UniformBufferAPI createUniformBuffer(UniformBlock block) {
         switch (activeAPI) {
-            case OPENGL: return new com.aengine.graphics.opengl.OpenGLUniformBuffer(block);
+            case OPENGL: return new OpenGLUniformBuffer(block);
             case VULKAN:
                 return vulkan().createUniformBuffer(block);
             case DIRECTX12:
@@ -251,7 +260,7 @@ public class RenderContext {
     public static TextureAPI createTexture(int width, int height, TextureFormat format,
                                            java.nio.ByteBuffer pixels) {
         switch (activeAPI) {
-            case OPENGL: return new com.aengine.graphics.opengl.OpenGLMemoryTexture(
+            case OPENGL: return new OpenGLMemoryTexture(
                                         width, height, format, pixels);
             case VULKAN:
                 return vulkan().createTexture(width, height, format, pixels);

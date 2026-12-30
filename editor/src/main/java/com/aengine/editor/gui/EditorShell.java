@@ -67,7 +67,6 @@ public final class EditorShell {
 
     private final int surfaceScene;
     private final GamePanel game;
-    private final EditorActions.Commands commands;
     private final EditorActions.Screen screen = new Screen();
     private final ShellKeys keys;
     // This frame's outcome.
@@ -85,8 +84,7 @@ public final class EditorShell {
      * @param commands what the editor does to the scene when an action asks
      */
     public EditorShell(Window window, EditorActions.Commands commands) {
-        this.window   = window;
-        this.commands = commands;
+        this.window = window;
         aegis = new Aegis(MAX_QUADS);
         keys = new ShellKeys(aegis, commands, screen);
         aegis.bakeFor(window.getContentScale());   // text and icons baked once, for this screen's scale
