@@ -8,6 +8,7 @@ import com.aengine.ecs.components.AudioSourceComponent;
 import com.aengine.ecs.components.CameraComponent;
 import com.aengine.ecs.components.TransformComponent;
 import com.aengine.graphics.AssetManager;
+import com.aengine.utils.Logger;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -82,8 +83,14 @@ public final class AudioSystem extends System {
             if (audio.requiresHardwareInit) release(audio);   // another file may have been chosen while one played
             if (audio.requiresHardwareInit && audio.audioPath != null) {
                 audio.bufferId = AssetManager.loadAudioBuffer(audio.audioPath);
-                if (audio.bufferId != -1) {
-                    audio.sourceId = alGenSources();
+                int source = audio.bufferId == -1 ? 0 : alGenSources();
+                if (source == 0 && audio.bufferId != -1) {   // the device has only so many, 256 as a rule
+                    Logger.error(Logger.System.CORE, "Too many sounds at once: %s is not played", audio.audioPath);
+                    alDeleteBuffers(audio.bufferId);
+                    audio.bufferId = -1;
+                }
+                if (source != 0) {
+                    audio.sourceId = source;
                     sounding.removeIf(s -> s.audio == audio);
                     sounding.add(new Sounding(entityID, audio));
                     alSourcei(audio.sourceId, AL_BUFFER, audio.bufferId);

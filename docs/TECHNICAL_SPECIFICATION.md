@@ -691,6 +691,8 @@ on. **The sound never reaches zero**: `maxDistance` is where it stops getting qu
   refused.
 - **No streaming:** the whole file goes into one buffer.
 - **Each source loads its own buffer**, freed with it. One sound on ten entities is ten copies.
+- **The device has a limited number of sources**, 256 as a rule. A sound beyond them is logged and does
+  not play.
 
 ---
 

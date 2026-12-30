@@ -12,6 +12,7 @@ import com.aengine.audio.AudioDevice;
 import com.aengine.ecs.Registry;
 import com.aengine.ecs.components.AudioSourceComponent;
 import com.aengine.ecs.components.TransformComponent;
+import com.aengine.graphics.AssetManager;
 import com.aengine.utils.FileSystem;
 
 import org.junit.jupiter.api.AfterEach;
@@ -23,6 +24,9 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 /** The memory a sound takes, on OpenAL's device that plays nothing (ALSOFT_DRIVERS, in build.gradle). */
 class AudioBufferTest {
@@ -120,5 +124,39 @@ class AudioBufferTest {
         sound.requiresHardwareInit = true;
         audio.update(registry, 0.016f);
         assertTrue(sound.isPlaying, "the right path plays afterwards");
+    }
+
+    @Test
+    void aFileOpenALRefusesIsNotASound() throws Exception {
+        int[][] refused = {{1, 0, 100}, {1, -1, 100}, {1, 44100, 101}, {2, 44100, 102}};   // channels, rate, bytes
+        for (int[] of : refused) {
+            ByteBuffer file = ByteBuffer.allocate(20 + of[2]).order(ByteOrder.nativeOrder());
+            file.putInt(0x41415544).putInt(0).putInt(of[0]).putInt(of[1]).putInt(of[2]);
+            Files.write(project.resolve("bad.aaud"), file.array());
+            assertEquals(-1, AssetManager.loadAudioBuffer("bad.aaud"), Arrays.toString(of));
+            assertEquals(AL_NO_ERROR, alGetError());
+        }
+    }
+
+    @Test
+    void moreSoundsThanTheDeviceHasOnlyLeavesSomeOut() {
+        List<AudioSourceComponent> all = new ArrayList<>();
+        for (int i = 0; i < 400; i++) {
+            AudioSourceComponent one = new AudioSourceComponent();
+            one.audioPath = "a.aaud";
+            int entity = registry.createEntity();
+            registry.addComponent(entity, new TransformComponent());
+            registry.addComponent(entity, one);
+            all.add(one);
+        }
+        audio.update(registry, 0.016f);
+        assertTrue(all.stream().anyMatch(a -> a.sourceId == -1), "the device has fewer than 400");
+        for (AudioSourceComponent a : all) {
+            assertNotEquals(0, a.sourceId, "0 is no source");
+            assertEquals(a.sourceId == -1, a.bufferId == -1, "what does not play keeps no memory");
+        }
+        alGetError();   // the source there was not
+        audio.releaseAll();
+        assertEquals(AL_NO_ERROR, alGetError());
     }
 }

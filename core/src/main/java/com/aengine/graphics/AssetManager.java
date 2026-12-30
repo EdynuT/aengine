@@ -100,8 +100,15 @@ public class AssetManager {
             pcmData.limit(payloadSize);
 
             // Generate hardware buffer
+            org.lwjgl.openal.AL10.alGetError();   // an earlier error is not this sound's
             int bufferId = org.lwjgl.openal.AL10.alGenBuffers();
             org.lwjgl.openal.AL10.alBufferData(bufferId, format, pcmData, sampleRate);
+            int refused = org.lwjgl.openal.AL10.alGetError();
+            if (refused != org.lwjgl.openal.AL10.AL_NO_ERROR) {
+                Logger.error(Logger.System.ASSET, "OpenAL refused %s (0x%x): %d bytes at %d Hz", vfsPath, refused, payloadSize, sampleRate);
+                if (bufferId != 0) org.lwjgl.openal.AL10.alDeleteBuffers(bufferId);
+                return -1;
+            }
 
             return bufferId;
 
