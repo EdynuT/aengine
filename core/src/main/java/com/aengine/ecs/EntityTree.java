@@ -203,7 +203,9 @@ public final class EntityTree {
             xy = yz * zx - yx * zz;
             xz = yx * zy - yy * zx;
         } else if (noY) {
+            yx = zy * xz - zz * xy;
             yy = zz * xx - zx * xz;
+            yz = zx * xy - zy * xx;
         } else if (noZ) {
             zx = xy * yz - xz * yy;
             zy = xz * yx - xx * yz;
@@ -214,7 +216,10 @@ public final class EntityTree {
         double turnY, turnZ;
         if (cosX > NO_LENGTH) {
             turnY = Math.atan2(zx, zz);
-            turnZ = Math.atan2(xy, yy);
+            // From what is left once Y is undone: near 90 degrees of X, xy and yy are little more than
+            // rounding, as zx and zz are, and a Z of its own would not make up for the Y they gave.
+            double sinY = Math.sin(turnY), cosY = Math.cos(turnY);
+            turnZ = Math.atan2(sinY * yz - cosY * yx, cosY * xx - sinY * xz);
         } else {
             turnY = Math.atan2(-xz, xx);   // at 90 degrees of X, Y and Z turn about the same line
             turnZ = 0;

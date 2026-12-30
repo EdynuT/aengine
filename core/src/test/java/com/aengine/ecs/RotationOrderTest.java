@@ -99,4 +99,20 @@ class RotationOrderTest {
     private static Matrix4f turned(float x, float y, float z) {
         return new TransformComponent(new Vector3f(), new Vector3f(x, y, z), new Vector3f(1)).modelMatrix(new Matrix4f());
     }
+
+    /** At 90 degrees of X, the terms Y and Z are usually read from are only what rounding left there. */
+    @Test
+    void whatIsTakenApartLyingFlatIsNotTurned() {
+        float[] left = {2e-6f, -1e-6f, 3e-6f, -2e-6f};
+        for (int y = -180; y < 180; y += 30) {
+            for (int z = -180; z < 180; z += 30) {
+                TransformComponent t = new TransformComponent();
+                t.rotation.set(90, y, z);
+                Matrix4f flat = t.modelMatrix(new Matrix4f()).m01(left[0]).m11(left[1]).m20(left[2]).m22(left[3]);
+                TransformComponent back = new TransformComponent();
+                EntityTree.takeApart(flat, back);
+                assertTrue(flat.equals(back.modelMatrix(new Matrix4f()), 1e-4f), y + ", " + z + " became " + back.rotation);
+            }
+        }
+    }
 }
