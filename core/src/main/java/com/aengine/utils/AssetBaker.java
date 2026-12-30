@@ -16,6 +16,9 @@ import java.nio.ByteBuffer;
 import java.nio.ShortBuffer;
 import java.nio.IntBuffer;
 import java.nio.channels.FileChannel;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -53,7 +56,8 @@ public final class AssetBaker {
      *
      * <p>Files are baked in parallel, one thread per CPU core, and the call blocks until
      * all are done or 60 seconds pass. Every file is re-baked, changed or not. Failures are
-     * logged and counted, not thrown.</p>
+     * logged and counted, not thrown. Of two that differ only in extension, as {@code box.jpg} and
+     * {@code box.png}, the first by name is baked, and the other is logged.</p>
      *
      * @param sourceDirPath folder with source images and sounds
      * @param targetDirPath folder to write {@code .atex} and {@code .aaud} files into
@@ -74,7 +78,7 @@ public final class AssetBaker {
         long startTime = System.nanoTime();
         Logger.info(Logger.System.ASSET, "Engaging Multi-Threaded Asset Baker. Allocated threads: %d", optimalThreads);
 
-        scanAndSubmit(sourceDir, sourceDir, new File(targetDirPath), compilerPool, successCount, failCount);
+        scanAndSubmit(sourceDir, sourceDir, new File(targetDirPath), compilerPool, successCount, failCount, new HashMap<>());
 
         compilerPool.shutdown();
         try {
@@ -89,15 +93,18 @@ public final class AssetBaker {
     }
 
     private static void scanAndSubmit(File currentDir, File rootSourceDir, File rootTargetDir, 
-                                      ExecutorService pool, AtomicInteger successTracker, AtomicInteger failTracker) {
+                                      ExecutorService pool, AtomicInteger successTracker, AtomicInteger failTracker,
+                                      Map<String, File> sourceOf) {
         File[] files = currentDir.listFiles();
         if (files == null) return;
+        Arrays.sort(files);   // so which of two of one name is baked is the same each time
 
         for (File file : files) {
             if (file.isDirectory()) {
-                scanAndSubmit(file, rootSourceDir, rootTargetDir, pool, successTracker, failTracker);
+                scanAndSubmit(file, rootSourceDir, rootTargetDir, pool, successTracker, failTracker, sourceOf);
             } else {
                 String name = file.getName().toLowerCase();
+                if (isTaken(file, name, sourceOf)) continue;
                 if (name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg")) {
                     pool.execute(() -> {
                         if (compileTexture(file, rootSourceDir, rootTargetDir)) successTracker.incrementAndGet();
@@ -111,6 +118,17 @@ public final class AssetBaker {
                 }
             }
         }
+    }
+
+    /** Whether another source is baked into the file this one would be: two threads would write it at once. */
+    private static boolean isTaken(File file, String name, Map<String, File> sourceOf) {
+        boolean sound = name.endsWith(".ogg") || name.endsWith(".wav");
+        if (!sound && !name.endsWith(".png") && !name.endsWith(".jpg") && !name.endsWith(".jpeg")) return false;
+        String path = file.getPath();
+        File first = sourceOf.putIfAbsent(path.substring(0, path.lastIndexOf('.')) + (sound ? ".aaud" : ".atex"), file);
+        if (first == null) return false;
+        Logger.warn(Logger.System.ASSET, "%s is not baked: %s has the same name, and is", path, first.getName());
+        return true;
     }
 
     /**

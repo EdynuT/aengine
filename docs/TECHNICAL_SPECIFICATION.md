@@ -736,6 +736,8 @@ It turns the originals into files that go to the driver without decoding.
 
 - **In parallel:** one thread for each logical core; it waits at most 60 s.
 - **It bakes everything again** each time the project opens, changed or not.
+- **Two files that differ only in extension**, as `box.jpg` and `box.png`, would be baked into one. The
+  first by name is, and the other is logged.
 - **No compression:** 1024 × 1024 takes 4 MiB, plus 20 bytes. The version is written and **not
   checked** on reading.
 - **WAV** of 8, 24 or 32 bits is converted if Java can; if not, it is skipped with a warning.
