@@ -26,6 +26,8 @@ open.
 | 15 | Materials: textures and reflections on geometry | Idea; order of work sketched |
 | 16 | An empty entity as one body, and bodies that turn when hit | What it does decided; how to turn bodies open |
 | 17 | More for the scene view | Ideas, left out of stage 3 of the interface |
+| 18 | Importing models | Direction sketched; not started |
+| 19 | Building levels in the editor | Ideas; blockout first |
 
 ---
 
@@ -498,8 +500,9 @@ it. Today a mesh has one flat colour and takes diffuse light only: nothing shine
 - Lights the user can place: today there is one, fixed.
 - Whether sprites take materials too.
 
-It goes with importing models, as the cube is the only mesh today. Step 5 is among the needs the render
-graph in entry 13 waits for, and entry 5 matters more here, as each material brings several textures.
+It goes with importing models (entry 18), as the cube is the only mesh today. Step 5 is among the needs
+the render graph in entry 13 waits for, and entry 5 matters more here, as each material brings several
+textures.
 
 ---
 
@@ -554,3 +557,66 @@ things in a level, and each can be added to what the stage made:
   is the shape of what a camera is shown to see.
 - **Snapping to a surface or to another entity,** besides the steps.
 - **The steps on a screen:** they are written by hand in `editor.json` until the settings of stage 6.
+
+---
+
+## 18. Importing models
+
+**What:** bringing in what was made in Blender and the like. `MeshComponent` only knows the built-in
+cube today, and a project's `assets/src/models` folder is created but nothing reads it.
+
+**Direction:**
+
+- **Open formats at the door.** glTF 2.0 (`.glb`, `.gltf`) for meshes, hierarchy, basic PBR materials
+  and animations; PNG or KTX2 for textures; WAV or OGG for sound. PNG, WAV and OGG are read already.
+- **Importing is apart from running.** The editor or the build turns the file into a format of the
+  engine's own, as `AssetBaker` does with images and sounds, and the game reads only that. The baked
+  copy keeps a hash of the original and how it was imported: scale, axes and collision.
+- **One convention, settled on import.** Scale in metres, Y up, triangles counter-clockwise seen from
+  the front, and tangents, are checked and put right before the file is baked, so nothing after it has
+  to ask.
+- **Materials are mapped, not copied.** One from outside rarely matches the engine's shader. Its
+  textures are imported and connected to the engine's standard material.
+- **Originals and licences kept apart.** The raw files stay out of the source code, and each package
+  has its licence and where it came from written beside it, so a game made with it can be shipped.
+
+**What is known:**
+
+- The mesh's vertex has a position and a normal. Textures need a UV and normal maps a tangent, which
+  are steps 1 and 3 of entry 15; a model in one flat colour needs neither.
+- The hash is the one entry 12 asks for, and KTX2 is still open in entry 5.
+- A glTF hierarchy fits entities inside entities, which exist. Animations have nothing to play them.
+- Colliders are boxes and spheres, so a model needs one of those, or a new shape made from its mesh.
+
+**Open:**
+
+- What reads glTF: a library, whose licence has to fit the engine's, or a reader of our own.
+- Whether a model comes in as one mesh, or as a prefab with an entity for each part.
+- Where the import settings and the licence are kept: a file beside the original, or one for the project.
+
+---
+
+## 19. Building levels in the editor
+
+**What:** shaping a level without leaving the editor. Final models still come from outside (entry 18);
+this is for trying out a place, and for what is better made where it stands.
+
+- **Blockout (greyboxing).** Boxes, ramps and cylinders to test scale and how the player gets around,
+  replaced by the final house later. The nearest to what exists: the cube is there, and the others
+  need a mesh and a collider that fits, as only boxes and spheres collide today.
+- **Tools for the surroundings.** Terrain brushes, splines for roads and fences, foliage scattered over
+  a surface, and architectural modules that snap to a grid. Each is a piece of work of its own.
+- **Simple CSG or BSP.** Quick cuts, as a door out of a wall, to prototype buildings. For the finished
+  game the result is usually baked, or replaced by a clean mesh exported from elsewhere.
+- **Light parametric editing.** The height of a wall, the thickness of a door or the seed of something
+  procedural, changed as values in code or data, and the mesh made again from them.
+
+**What is known:**
+
+- The handles already move in steps, which is most of what modules on a grid need. Snapping to another
+  entity is in entry 17.
+- Everything but the ready-made shapes needs meshes made while the editor runs, and saved with the
+  project. `MeshComponent` names a mesh and cannot hold one.
+- Much foliage means drawing one mesh many times in a single call.
+
+**Open:** the order after blockout, and whether these come with the editor or as plugins (entry 6).
