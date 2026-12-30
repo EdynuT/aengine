@@ -708,7 +708,7 @@ on. **The sound never reaches zero**: `maxDistance` is where it stops getting qu
 - The check is on the text of the normalized path; symbolic links are not resolved.
 
 `FileSystem.find()` does the same for a path that somebody typed or that came in a file, such as a
-sound's or a prefab's: it logs a wrong one and gives `null`, so that it does not end the program.
+sound's, a script's or a prefab's: it logs a wrong one and gives `null`, so that it does not end the program.
 
 `ioResourceToBuffer` reads the file through a `FileChannel` straight into native memory, outside the
 Java heap. The caller frees it with `memFree`.

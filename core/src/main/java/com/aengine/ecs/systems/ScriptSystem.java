@@ -19,8 +19,8 @@ import java.util.Map;
  * and a {@link ScriptComponent} is handed to the runtime that matches its script's file
  * extension.</p>
  *
- * <p>A script whose extension has no runtime is reported once as an error and then
- * switched off by setting its {@code scriptPath} to {@code null}.</p>
+ * <p>A script whose extension has no runtime, or whose path leaves the project, is reported once as
+ * an error and then switched off by setting its {@code scriptPath} to {@code null}.</p>
  */
 public class ScriptSystem {
 
@@ -53,7 +53,7 @@ public class ScriptSystem {
         void update(ScriptComponent script, float deltaTime);
     }
 
-    private final Map<String, ScriptRuntime> runtimes = new HashMap<>();
+    final Map<String, ScriptRuntime> runtimes = new HashMap<>();
 
     /** Creates the system and registers every scripting plugin found on the classpath. */
     public ScriptSystem() {
@@ -68,7 +68,7 @@ public class ScriptSystem {
             Class<?> clazz = Class.forName(fullyQualifiedClassName);
             ScriptRuntime runtime = (ScriptRuntime) clazz.getDeclaredConstructor().newInstance();
             runtimes.put(extension, runtime);
-            Logger.info(Logger.System.CORE, "Scripting runtime bound for extension: " + extension);
+            Logger.info(Logger.System.CORE, "Scripting runtime bound for extension: %s", extension);
         } catch (ClassNotFoundException | NoClassDefFoundError e) {
             // The plugin is not installed.
         } catch (Throwable e) {
@@ -102,7 +102,11 @@ public class ScriptSystem {
             }
 
             if (script.internalRuntimeState == null) {
-                File file = FileSystem.resolve(script.scriptPath);
+                File file = FileSystem.find(script.scriptPath);
+                if (file == null) {   // logged; once, as it is not looked for again
+                    script.scriptPath = null;
+                    continue;
+                }
                 if (file.exists()) {
                     runtime.initialize(script, transform, file);
                 }
