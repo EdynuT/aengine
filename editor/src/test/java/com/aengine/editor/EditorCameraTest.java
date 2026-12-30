@@ -219,4 +219,12 @@ class EditorCameraTest {
         camera.frame(new Vector3f(1, 2, 3), 0.05f);
         assertTrue(camera.camera().getPosition().distance(1, 2, 3) >= 0.2f, "past the nearest it sees");
     }
+
+    @Test
+    void whatIsTooBigToBeSeenWholeLeavesTheViewWhereItIs() {
+        Vector3f was = new Vector3f(camera.camera().getPosition());
+        camera.frame(new Vector3f(1, 2, 3), Float.POSITIVE_INFINITY);
+        camera.frame(new Vector3f(1, 2, 3), Float.MAX_VALUE);
+        assertEquals(was, camera.camera().getPosition());
+    }
 }

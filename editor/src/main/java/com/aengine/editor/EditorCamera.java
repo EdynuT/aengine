@@ -183,7 +183,8 @@ public final class EditorCamera {
         double half = Math.atan(up * Math.min(aspect, 1.0f));   // the narrower of the two ways
         float distance = Math.max(room / (float) Math.sin(half), radius + 0.2f);   // past the nearest it sees
         look();
-        camera.setPosition(centre.x - forward.x * distance, centre.y - forward.y * distance, centre.z - forward.z * distance);
+        Vector3f at = new Vector3f(forward).mul(-distance).add(centre);
+        if (at.isFinite()) camera.setPosition(at.x, at.y, at.z);   // what is too big to be seen whole leaves it where it is
     }
 
     private void project() {
