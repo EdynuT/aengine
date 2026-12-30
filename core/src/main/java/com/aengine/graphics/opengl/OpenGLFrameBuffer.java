@@ -10,7 +10,8 @@ import com.aengine.utils.Logger;
  * An off-screen render target: a colour texture plus a depth-and-stencil buffer.
  *
  * <p>The editor renders the scene into one and shows its colour texture inside the
- * viewport panel. Draw into it between {@link #bind()} and {@link #unbind()}; read the
+ * viewport panel. Draw into it in a pass of
+ * {@link com.aengine.graphics.GraphicsDevice#beginPass GraphicsDevice.beginPass}; read the
  * result through {@link #getTextureID()}.</p>
  *
  * <p>The OpenGL {@link FrameBufferAPI}. Every method must run on the GL thread.</p>

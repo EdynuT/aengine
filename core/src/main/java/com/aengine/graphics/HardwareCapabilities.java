@@ -169,7 +169,7 @@ public final class HardwareCapabilities {
     public static int getMaxTextureSize() { return maxTextureSize; }
 
     /**
-     * Returns the largest render buffer width or height, which bounds a {@link FrameBuffer}.
+     * Returns the largest render buffer width or height, which bounds a {@link FrameBufferAPI}.
      *
      * @return {@code GL_MAX_RENDERBUFFER_SIZE} in pixels; 0 before {@link #initialize()}
      */
